@@ -1,0 +1,9 @@
+.local/
+.DS_Store
+node_modules
+
+# 内部资料：方案、开发记录、样稿和本机配置，只留在本机，不公开
+/docs/
+/prototype/
+/Hooty-项目总结.md
+/.claude/

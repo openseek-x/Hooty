@@ -1,0 +1,13 @@
+{
+  "name": "hooty-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "bash scripts/setup.sh",
+    "dev": "bash scripts/dev.sh start",
+    "apply": "bash scripts/dev.sh apply",
+    "status": "bash scripts/dev.sh status",
+    "stop": "bash scripts/dev.sh stop",
+    "check": "bash scripts/dev.sh check"
+  }
+}

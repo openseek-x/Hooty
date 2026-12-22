@@ -1,0 +1,204 @@
+// 设置都放在“个人资料”那个弹窗里：左边多出“AI”和“更多”两组，点进某一项也留在弹窗里。
+// 每一栏的内容都是上游现成的表单和列表，这里只决定放哪几样、怎么排。
+
+import type { FacetSelf, KindName, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
+import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "@earendil-works/pi-roam/v1/prompt";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BuildIcon,
+	DescriptionIcon,
+	DraftIcon,
+	ErrorLine,
+	FolderIcon,
+	MenuIcon,
+	NeurologyIcon,
+	NotAvailable,
+	PlugConnectIcon,
+	RowHeading,
+	RowNote,
+	SettingsIcon,
+	useManagedThings,
+	useMessages,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
+import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
+import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { type PreferenceSectionProps, preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
+import { WorkspaceSettingsPane } from "@earendil-works/pi-roam/v1/web/things";
+import { type ReactNode, useMemo } from "react";
+import { messages } from "./messages.ts";
+import { Note } from "./note.tsx";
+import { Projects } from "./project-settings.tsx";
+import styles from "./settings.module.css";
+import { InEffect, InPlace, Things } from "./settings-parts.tsx";
+
+/** 上游没有公开 mcp.json 文件这一类，只能写它的名字。 */
+const McpFiles = { kind: "thing", name: "pi.mcp.files" as KindName } as const;
+
+/** 左边多出来的栏目，按这个顺序排。 */
+const SECTIONS = [
+	{ name: "models", title: "models", group: "ai", icon: NeurologyIcon, component: Models },
+	{ name: "instructions", title: "instructions", group: "ai", icon: DescriptionIcon, component: Instructions },
+	{ name: "skills", title: "skills", group: "ai", icon: BuildIcon, component: Skills },
+	{ name: "prompts", title: "prompts", group: "ai", icon: DraftIcon, component: Prompts },
+	{ name: "external-tools", title: "externalTools", group: "ai", icon: PlugConnectIcon, component: ExternalTools },
+	{ name: "projects", title: "projectSettings", group: "more", icon: FolderIcon, component: Projects },
+	{ name: "advanced", title: "advanced", group: "more", icon: MenuIcon, component: Advanced },
+] as const;
+
+type SectionName = (typeof SECTIONS)[number]["name"];
+
+/** 打开设置弹窗的某一栏；`inner` 是这一栏里更具体的位置（哪个项目）。 */
+function openSettings(name: SectionName, ...inner: readonly string[]): void {
+	openModalRoute(MeModalRoute, [...meRoute.format({ kind: "section", name }), ...inner]);
+}
+
+/** 打开设置：电脑上直接到“模型”，手机上先看有哪些栏目。 */
+export function openSettingsHome(narrow: boolean): void {
+	if (narrow) openModalRoute(MeModalRoute);
+	else openSettings("models");
+}
+
+/** 登记各个栏目，并把项目“⋯”菜单里的“设置”换成打开弹窗。 */
+export function settingsSections(self: FacetSelf): void {
+	for (const { name, title, group, icon, component } of SECTIONS)
+		preferenceSection(self, {
+			name,
+			title: messages.message(title),
+			group: messages.message(group),
+			icon,
+			component,
+		});
+	self.contribute(CodingRailActions, [
+		{
+			id: "pi.coding.settings",
+			title: messages.message("settings"),
+			order: 90,
+			icon: SettingsIcon,
+			appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Project.name,
+			run: async (row) => openSettings("projects", row.workspace),
+		},
+	]);
+}
+
+function Models(props: PreferenceSectionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<Global {...props} back={t("models")}>
+			{(pi) => (
+				<>
+					<InEffect kind={SessionDefaultsKind} workspace={pi} />
+					<RowHeading>{t("providers")}</RowHeading>
+					<Things add={t("addProvider")} kind={ModelProvider} workspace={pi} />
+				</>
+			)}
+		</Global>
+	);
+}
+
+function Instructions(props: PreferenceSectionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<Global {...props} back={t("instructions")}>
+			{(pi) => (
+				<>
+					<Note hint={t("globalNoteHint")} label={t("instructions")} tip={t("globalNoteTip")} workspace={pi} />
+					<RowHeading>{t("fromFiles")}</RowHeading>
+					<InEffect kind={AgentsFilesKind} workspace={pi} />
+				</>
+			)}
+		</Global>
+	);
+}
+
+function Skills(props: PreferenceSectionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<Global {...props} back={t("skills")}>
+			{(pi) => <InEffect kind={SkillsKind} workspace={pi} />}
+		</Global>
+	);
+}
+
+function Prompts(props: PreferenceSectionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<Global {...props} back={t("prompts")}>
+			{(pi) => <InEffect kind={TemplatesKind} workspace={pi} />}
+		</Global>
+	);
+}
+
+function ExternalTools(props: PreferenceSectionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<Global {...props} back={t("externalTools")}>
+			{(pi) => (
+				<>
+					<Things add={t("addTool")} kind={McpServerKind} workspace={pi} />
+					<RowNote>{t("toolsTip")}</RowNote>
+					<RowHeading>{t("fromFiles")}</RowHeading>
+					<InEffect kind={McpFiles} workspace={pi} />
+				</>
+			)}
+		</Global>
+	);
+}
+
+/** 上面几栏已经有的，“高级”里不再重复。 */
+const ELSEWHERE: readonly KindName[] = [
+	SessionDefaultsKind.name,
+	InstructionsKind.name,
+	AgentsFilesKind.name,
+	SkillsKind.name,
+	TemplatesKind.name,
+	McpServerKind.name,
+	McpFiles.name,
+];
+
+function Advanced(props: PreferenceSectionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<Global {...props} back={t("advanced")}>
+			{(pi) => <Everything pi={pi} />}
+		</Global>
+	);
+}
+
+/** 上游完整的全局设置页，去掉已经单独成栏的。 */
+function Everything({ pi }: { readonly pi: WorkspaceId }) {
+	const providers = useManagedThings(pi, { kind: ModelProvider });
+	const rows = providers.kind === "ready" ? providers.rows : undefined;
+	const omit = useMemo(() => new Set([...ELSEWHERE, ...(rows ?? []).map(({ kind }) => kind)]), [rows]);
+	return (
+		<div className={styles.advanced}>
+			<WorkspaceSettingsPane manage={PLACE_MANAGE} omitKinds={omit} workspace={pi} />
+		</div>
+	);
+}
+
+const PLACE_MANAGE = ["opensWith"] as const;
+
+/** 全局的一栏：先找到全局这一层，再画内容。 */
+function Global({
+	children,
+	...props
+}: PreferenceSectionProps & { readonly back: string; readonly children: (pi: WorkspaceId) => ReactNode }) {
+	const hold = useWorkspace("" as WorkspaceId, INFO);
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+	if (info?.present !== true) return <NotAvailable />;
+	return (
+		<InPlace {...props} at={TOP} workspace={info.workspace}>
+			{children(info.workspace)}
+		</InPlace>
+	);
+}
+
+const TOP: readonly string[] = [];
+const INFO = ["info"] as const;

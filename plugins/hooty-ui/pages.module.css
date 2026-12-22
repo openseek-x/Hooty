@@ -1,0 +1,188 @@
+/* 设置、菜单、弹窗和看文件。:root:root 的用处见 shell.module.css。 */
+:root:root {
+	/* ---------- 看文件：标题不要大到像海报 ---------- */
+	[data-text-context="prose"] :is(h1, h2, h3, h4) {
+		font-family: var(--semantic-font-family-ui);
+		font-weight: 600;
+		letter-spacing: 0;
+	}
+
+	[data-text-context="prose"] h1 {
+		font-size: 22px;
+		line-height: 30px;
+	}
+
+	[data-text-context="prose"] h2 {
+		margin-block: 26px 8px;
+		font-size: 17px;
+		line-height: 26px;
+	}
+
+	[data-text-context="prose"] :is(h3, h4) {
+		font-size: 15px;
+		line-height: 24px;
+	}
+
+	/* ---------- 设置：一组一个圆角框 ---------- */
+	/* 上游的行列表没有统一的 data 标记，只能按类名片段找（things/rows.module.css 的 .list）。 */
+	ul[class*="rows_list"] {
+		overflow: hidden;
+		border: 1px solid var(--semantic-color-border-secondary);
+		border-radius: var(--semantic-dimension-radius-large);
+	}
+
+	ul[class*="rows_list"]:where(:not(:first-child, h3 + *)) {
+		margin-block-start: 6px;
+	}
+
+	ul[class*="rows_list"] > li:last-child {
+		border-block-end: 0;
+	}
+
+	ul[class*="rows_list"] > li > [class*="rows_row"] {
+		min-block-size: 44px;
+		padding-inline-start: 14px;
+		border-radius: 0;
+		font: 400 14px / 20px var(--semantic-font-family-ui);
+	}
+
+	ul[class*="rows_list"] > li > [class*="rows_row"]:where(:not([data-more], [data-aside])) {
+		padding-inline-end: 14px;
+	}
+
+	ul[class*="rows_list"] > li > [class*="rows_more"]:where(:not([data-narrow] + *)) {
+		inset-inline-end: 10px;
+	}
+
+	ul[class*="rows_list"] > li > [class*="rows_row"][data-narrow] {
+		min-block-size: 48px;
+	}
+
+	ul[class*="rows_list"] > li > [class*="rows_row"][data-current] {
+		font-weight: 500;
+	}
+
+	h3[class*="rows_heading"] {
+		padding: 26px 6px 8px;
+		font: 600 13px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-things-head] {
+		padding-inline: 6px;
+	}
+
+	:is([data-things-head], [class*="thing_settings_headText"], [class*="plugins_page_headText"]) h2 {
+		font: 600 22px / 30px var(--semantic-font-family-ui);
+	}
+
+	/* 总设置：上游写的是地名“全局”，这里只写“设置”，不要图标和重复的副标题。 */
+	[data-things-workspace-settings]:has([data-things-account]) > [data-things-head] > * {
+		display: none;
+	}
+
+	[data-things-workspace-settings]:has([data-things-account]) > [data-things-head]::before {
+		content: var(--hooty-settings, "");
+		font: 600 22px / 30px var(--semantic-font-family-ui);
+	}
+
+	/* ---------- 菜单和小面板 ---------- */
+	/* 选模型那一类面板自己没有 role，只能按类名片段找；小提示（tooltip）除外。 */
+	:is([role="menu"], [role="listbox"], [role="dialog"], [class*="module_popup"]:not([class*="tooltip-module"]))[data-side] {
+		border: 0;
+		border-radius: 14px;
+		background: var(--hooty-raised);
+		box-shadow: var(--semantic-shadow-popup);
+	}
+
+	[role="menu"][data-side] {
+		padding: 6px;
+	}
+
+	:is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]) {
+		border-radius: 8px;
+		font: 400 14px / 20px var(--semantic-font-family-ui);
+	}
+
+	[role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
+		min-block-size: 32px;
+		padding-inline: 8px;
+		gap: 8px;
+	}
+
+	[role="menu"] [role="separator"] {
+		margin: 6px 8px;
+	}
+
+	[role="menu"] [role="group"] > :first-child:not([role]) {
+		padding: 6px 8px 2px;
+		color: var(--semantic-color-text-secondary);
+		font: 400 12px / 18px var(--semantic-font-family-ui);
+	}
+
+	/* ---------- 弹窗、按钮、填写框 ---------- */
+	@media (width >= 48rem) {
+		:is([role="dialog"], [role="alertdialog"]):not([data-side]) {
+			border-radius: 18px;
+		}
+	}
+
+	/* 次要按钮用正文色和灰边，蓝色只留给链接。 */
+	[data-hierarchy]:where(:not([data-icon-button])) {
+		--semantic-color-text-information: var(--semantic-color-text-primary);
+		--semantic-color-border-information: var(--semantic-color-border-primary);
+
+		border-radius: var(--semantic-dimension-radius-medium);
+	}
+
+	/* 发送、停止是圆的（chat.module.css），所以这里的优先级要低。 */
+	:where([data-hierarchy])[data-icon-button] {
+		border-radius: 8px;
+	}
+
+	/* 个人资料和偏好的左边一列，和侧边栏同一种样子。 */
+	[role="dialog"] [class*="side-navigation-module_groupLabel"] {
+		color: var(--semantic-color-text-secondary);
+		font: 400 12px / 18px var(--semantic-font-family-ui);
+	}
+
+	[role="dialog"] [class*="side-navigation-module_link"] {
+		border-radius: var(--semantic-dimension-radius-medium);
+		color: var(--semantic-color-text-primary);
+		font: 400 14px / 20px var(--semantic-font-family-ui);
+	}
+
+	[role="dialog"] [class*="side-navigation-module_link"][data-active] {
+		font-weight: 500;
+	}
+
+	:is([class*="input-module_control"], [class*="text-area-module_textarea"], [class*="search-module_root"]) {
+		border: 1px solid var(--semantic-color-border-secondary);
+		border-radius: var(--semantic-dimension-radius-medium);
+		background: var(--hooty-raised);
+	}
+
+	[data-notice] {
+		border-radius: 12px;
+	}
+
+	/* ---------- 提问卡：等你回话时睁大眼睛，状态挨着标题 ---------- */
+	/* 已经答复、拒绝、过期的卡片右边是带 data-variant 的小标签，不进这里。 */
+	[data-reveal-border] {
+		border-radius: var(--semantic-dimension-radius-large);
+	}
+
+	[data-reveal-border] > :first-child:not(:has([data-variant])) {
+		justify-content: flex-start;
+		gap: 10px;
+	}
+
+	[data-reveal-border] > :first-child:not(:has([data-variant])) [aria-hidden="true"]:has(> svg) {
+		inline-size: 26px;
+		block-size: 14px;
+		background: url("./eyes-wide.svg") center / contain no-repeat;
+	}
+
+	[data-reveal-border] > :first-child:not(:has([data-variant])) [aria-hidden="true"] > svg {
+		display: none;
+	}
+}

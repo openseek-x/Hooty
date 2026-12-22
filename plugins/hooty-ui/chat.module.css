@@ -1,0 +1,292 @@
+/* 新会话页、对话和输入框。靠 data 标记定位；:root:root 的用处见 shell.module.css。 */
+:root:root {
+	/* ---------- 宽度：正文和输入框都是 720，左右对齐 ---------- */
+	[data-coding-session],
+	:has(> [data-coding-start-composer]) {
+		--semantic-dimension-size-max-width-content-medium: 720px;
+	}
+
+	:is([data-main-foot], [data-coding-start-composer]) {
+		--transcript-composer-hang: 0;
+		--transcript-composer-hang-inset: 0px;
+	}
+
+	/* ---------- 输入框：白底、细边、大圆角，一行按钮都在框里 ---------- */
+	[data-composer] {
+		position: relative;
+	}
+
+	[data-composer-field] {
+		padding: 8px 10px 10px;
+		border: 1px solid var(--semantic-color-border-secondary);
+		border-radius: 22px;
+		background: var(--hooty-raised);
+		box-shadow: var(--hooty-lift);
+	}
+
+	[data-composer-field]:focus-within {
+		border-color: var(--semantic-color-border-primary);
+	}
+
+	[data-composer] :is([data-composer-send], [data-composer-stop]) {
+		border-radius: 50%;
+		background: var(--semantic-color-background-fill-primary);
+		color: var(--semantic-color-text-on-primary-fill);
+	}
+
+	[data-composer] :is([data-composer-send], [data-composer-stop]) svg {
+		color: inherit;
+	}
+
+	[data-composer] :is([data-composer-send], [data-composer-stop]):hover {
+		background: var(--semantic-color-background-fill-primary-hover);
+	}
+
+	[data-composer] [data-composer-send][data-disabled] {
+		background: var(--semantic-color-background-fill-secondary-active);
+		color: var(--hooty-raised);
+		opacity: 1;
+	}
+
+	/* 页脚叠进框里：左边让出“+”，右边让出发送按钮。空的地方不挡住点按。 */
+	[data-composer-footer] {
+		position: absolute;
+		inset-block-end: 17px;
+		inset-inline: 46px 52px;
+		display: flex;
+		flex-wrap: nowrap;
+		align-items: center;
+		justify-content: flex-end;
+		inline-size: auto;
+		block-size: 32px;
+		margin: 0;
+		padding: 0;
+		pointer-events: none;
+	}
+
+	[data-composer-footer] > * {
+		pointer-events: auto;
+	}
+
+	[data-providers-model-trigger] {
+		min-inline-size: 0;
+		block-size: 32px;
+		padding-inline: 10px;
+		border-radius: var(--semantic-dimension-radius-medium);
+		color: var(--semantic-color-text-secondary);
+		font: 400 13px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-composer] [data-providers-model-trigger] :is(span, bdi) {
+		color: inherit;
+		font: inherit;
+	}
+
+	/* 提供商名字留在菜单里，框里只写模型名。 */
+	[data-composer] [data-providers-name] ~ span {
+		display: none;
+	}
+
+	/* 用量和费用平时在会话信息里看；上下文快用满（上游在 80% 变黄）时才在这里出现。 */
+	[data-composer-figures]:not(:has(:is([data-semantic="warning"], [data-semantic="negative"]))) {
+		display: none;
+	}
+
+	/* ---------- 新会话 ---------- */
+	[data-coding-start-composer] {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+
+	[data-coding-start-composer] > :has(> [data-coding-start-places]) {
+		display: contents;
+	}
+
+	[data-coding-start-composer] > *,
+	[data-coding-start-composer] > * > :is(svg, h2, [data-coding-start-places], [data-error-line]) {
+		grid-column: 1;
+	}
+
+	/* 上游的标志是一个写死的图形，藏起来换成猫头鹰。 */
+	:is([data-coding-start-composer], [data-coding-start-denied]) > * > svg[viewBox="0 0 4 4"] {
+		grid-row: 1;
+		justify-self: center;
+		align-self: center;
+		inline-size: 82px;
+		block-size: 53px;
+		margin-block-end: 14px;
+		background: var(--hooty-owl) center / contain no-repeat;
+	}
+
+	:is([data-coding-start-composer], [data-coding-start-denied]) > * > svg[viewBox="0 0 4 4"] > * {
+		opacity: 0;
+	}
+
+	:is([data-coding-start-composer], [data-coding-start-denied]) h2 {
+		grid-row: 2;
+		justify-self: center;
+		margin-block-end: 26px;
+		font: 600 24px / 32px var(--semantic-font-family-ui);
+		text-align: center;
+	}
+
+	[data-coding-start-composer] [data-error-line] {
+		grid-row: 3;
+		justify-self: center;
+		margin-block-end: 12px;
+	}
+
+	/* 还没登录模型时的提示卡。 */
+	[data-coding-start-login] {
+		grid-row: 4;
+		margin-block-end: 6px;
+		border-color: var(--semantic-color-border-secondary);
+		border-radius: var(--semantic-dimension-radius-large);
+	}
+
+	[data-sessions-first-login] {
+		padding: 10px 8px;
+	}
+
+	[data-sessions-first-login] > * {
+		margin: 0;
+		padding: 0;
+	}
+
+	[data-sessions-first-login] h3 {
+		font: 600 17px / 26px var(--semantic-font-family-ui);
+	}
+
+	[data-coding-start-composer] > [data-composer] {
+		grid-row: 5;
+		inline-size: 100%;
+		justify-self: stretch;
+	}
+
+	/* 在哪个项目、哪个文件夹里做：叠在输入框左下，“+”的旁边。 */
+	[data-coding-start-composer] [data-coding-start-places] {
+		z-index: 1;
+		grid-row: 5;
+		align-self: end;
+		justify-self: start;
+		flex-wrap: nowrap;
+		gap: 2px;
+		inline-size: auto;
+		max-inline-size: calc(100% - 210px);
+		margin: 0 0 21px 48px;
+		color: var(--semantic-color-text-secondary);
+	}
+
+	[data-coding-start-places] > * {
+		min-inline-size: 0;
+	}
+
+	/* “在……中工作”这些连接词不写，按钮自己说得清。 */
+	[data-coding-start-places] > span > span:not(:has(button)) {
+		display: none;
+	}
+
+	[data-coding-start-places] button {
+		min-inline-size: 0;
+		color: inherit;
+		font: 400 13px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-coding-start-composer] > [data-composer-below] {
+		grid-row: 6;
+		margin-block-start: 18px;
+	}
+
+	[data-onboarding-show-around] {
+		border: 0;
+		background: none;
+		color: var(--semantic-color-text-secondary);
+		font: 400 13px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-onboarding-show-around]:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+		color: var(--semantic-color-text-primary);
+	}
+
+	[data-onboarding-show-around] svg {
+		display: none;
+	}
+
+	/* ---------- 对话 ---------- */
+	[data-transcript-edge="start"] {
+		visibility: hidden;
+		block-size: 0;
+	}
+
+	[data-transcript-user="own"] > * {
+		border-radius: 18px 18px 6px 18px;
+		background: var(--semantic-color-background-activity);
+	}
+
+	/* 时间不占位置，移上去时浮在气泡左边；排队中的备注照常显示。 */
+	[data-transcript-user="own"] > * > :last-child:has(> time) {
+		position: absolute;
+		inset-block-end: 10px;
+		inset-inline: auto calc(100% + 8px);
+		margin: 0;
+		opacity: 0;
+		white-space: nowrap;
+	}
+
+	[data-transcript-user="own"]:is(:hover, :focus-within) > * > :last-child:has(> time) {
+		opacity: 1;
+	}
+
+	[data-transcript-user="own"] > * > :first-child :is(div, p)::after {
+		display: none;
+	}
+
+	[data-transcript-markdown] :is(p, li) {
+		line-height: 1.75;
+	}
+
+	[data-transcript-activity] {
+		border-radius: var(--semantic-dimension-radius-medium);
+		font: 400 13px / 20px var(--semantic-font-family-ui);
+	}
+
+	/* 时间、用时平时不显示，鼠标移上去或用键盘选中时出现。 */
+	@media (hover: hover) {
+		[data-transcript-answer-foot] time,
+		[data-transcript-activity]:not([data-active]) > :last-child > span {
+			opacity: 0;
+			transition: opacity 150ms;
+		}
+
+		:is([data-transcript-answer]:is(:hover, :focus-within) [data-transcript-answer-foot] time),
+		[data-transcript-activity]:is(:hover, :focus-visible) > :last-child > span {
+			opacity: 1;
+		}
+	}
+}
+
+.location {
+	display: flex;
+	flex: none;
+	align-items: center;
+	margin-inline-end: auto;
+}
+
+.model {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	min-inline-size: 0;
+}
+
+/* 改工作位置失败的提示写在框的下面，不挤占这一行。 */
+.location > [data-error-line] {
+	position: absolute;
+	inset-block-start: 100%;
+	inset-inline: 0;
+	margin-block-start: 14px;
+}

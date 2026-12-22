@@ -1,0 +1,222 @@
+/* 侧边栏的列表和顶上一行。列表和标签本身是上游画的，这里只改样子，全部靠 data 标记定位。
+   外面套一层 :root:root 是为了压过上游同级的规则：插件样式按名字排在上游插件前面加载。 */
+:root:root {
+	/* ---------- 侧边栏：比内容区暗一点，靠底色分开，不画竖线 ---------- */
+	[data-coding-sidebar] {
+		border: 0;
+		background: var(--semantic-color-background-surface);
+	}
+
+	[data-coding-sidebar] > :last-child {
+		border: 0;
+	}
+
+	/* 拖动宽度的把手还在：鼠标移上去、用键盘选中时才显出来。 */
+	[data-coding-splitter]:not(:hover, :focus-visible, :active) {
+		background: transparent;
+	}
+
+	/* 出错的红色图标除外。 */
+	:is([data-coding-rail-actions], [data-coding-places]) svg:where(:not([data-session-mark] *)) {
+		color: var(--semantic-color-text-secondary);
+	}
+
+	[data-coding-rail-actions] :is([data-coding-new], [data-command-menu-button]) {
+		min-block-size: 32px;
+		border-radius: var(--semantic-dimension-radius-medium);
+		color: var(--semantic-color-text-primary);
+		font: 400 14px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-coding-rail-actions] :is([data-coding-new], [data-command-menu-button]) > :last-child {
+		font: inherit;
+	}
+
+	[data-coding-rail-actions] > :has(> [data-coding-new]),
+	:is([data-coding-item], [data-coding-archived-row]) > :first-child,
+	[data-coding-archive-fold] {
+		border-radius: var(--semantic-dimension-radius-medium);
+	}
+
+	:is([data-coding-row], [data-coding-archive-name], [data-coding-archived-name]) {
+		color: var(--semantic-color-text-primary);
+		font: 400 14px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-coding-row][aria-current="page"] {
+		font-weight: 500;
+	}
+
+	[data-coding-archive-name] {
+		color: var(--semantic-color-text-secondary);
+	}
+
+	/* 会话行右边的“多久以前”平时不显示，读屏软件仍会读；有状态时右边是眼睛。 */
+	[data-coding-item] [data-coding-status] + span {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	/* 分组名：根一级的第一个项目上面写“项目”，第一个会话上面写“最近”。文字由 web.tsx 按语言给出。 */
+	[data-coding-places] > nav > ul > :nth-child(1 of [data-coding-item-of="place"])::before {
+		content: var(--hooty-projects, "");
+	}
+
+	[data-coding-places] > nav > ul > :nth-child(1 of [data-coding-item-of="session"])::before {
+		content: var(--hooty-recent, "");
+	}
+
+	[data-coding-places] > nav > ul > :is(:nth-child(1 of [data-coding-item-of="place"]), :nth-child(1 of [data-coding-item-of="session"]))::before {
+		display: block;
+		padding-block: 12px 4px;
+		padding-inline-start: var(--rail-row-start, 14px);
+		color: var(--semantic-color-text-secondary);
+		font: 400 12px / 18px var(--semantic-font-family-ui);
+	}
+
+	[data-coding-archive] {
+		margin-block-start: 8px;
+	}
+
+	/* ---------- 顶上 ---------- */
+	/* 侧边栏底部已经有头像，顶上不再重复。手机壳里共用的那条菜单除外，它是菜单里的一行。 */
+	&:has([data-hooty-you]) [data-title-bar]:not([data-shared-phone-bar]) [data-account] {
+		display: none;
+	}
+
+	[data-title-bar],
+	[data-coding-title-row] {
+		border-color: transparent;
+		box-shadow: none;
+	}
+
+	[data-title-bar-slot="title"] h1 {
+		font: 600 16px / 24px var(--semantic-font-family-ui);
+	}
+
+	[data-pane-tabs] {
+		background: transparent;
+	}
+
+	[data-pane-tabs]::after,
+	[data-pane-tab]::before {
+		border-color: transparent;
+	}
+
+	/* 标签是小圆角块，不画框线，预览标签不用斜体（中文斜体难看）。 */
+	[data-pane-tab] {
+		align-self: center;
+		block-size: 28px;
+		margin-inline-start: 8px;
+		border-radius: 8px;
+		background: transparent;
+	}
+
+	[data-pane-tab][data-active] {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+
+	[data-pane-tab] [role="tab"] {
+		padding-inline-start: 10px;
+		font: 400 13px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-pane-tab] [data-pane-title] {
+		font-style: normal;
+	}
+
+	/* 只有对话一个视图时不摆标签，直接写会话名。 */
+	[data-pane-solo="transcript"] [data-pane-tab] {
+		max-inline-size: 100%;
+		margin-inline-start: 6px;
+		background: transparent;
+		color: var(--semantic-color-text-primary);
+	}
+
+	[data-pane-solo="transcript"] [role="tab"] {
+		cursor: default;
+		font: 600 14px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-pane-tabs][data-pane-solo="transcript"] > [data-pane-group-end] {
+		margin-inline: auto 8px;
+	}
+
+	/* ---------- 手机 ---------- */
+	[data-coding-drawer] {
+		border: 0;
+		background: var(--semantic-color-background-surface);
+	}
+
+	[data-coding-strip] {
+		background: transparent;
+	}
+
+	[data-coding-strip]::after,
+	[data-coding-chip]::before {
+		border-color: transparent;
+	}
+
+	[data-coding-chip] {
+		align-self: center;
+		block-size: 32px;
+		margin-inline-start: 8px;
+		border-radius: 8px;
+		background: transparent;
+	}
+
+	[data-coding-chip][data-active] {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+
+	[data-coding-chip] [role="tab"] {
+		block-size: 100%;
+		font: 400 14px / 20px var(--semantic-font-family-ui);
+	}
+
+	[data-coding-chip] [role="tab"] > span {
+		font-style: normal;
+	}
+
+	/* 只有对话一个视图时不摆“聊天”，只留“+”，和电脑上一样靠右。 */
+	[data-coding-strip]:has([data-coding-strip-views]:empty) {
+		justify-content: flex-end;
+		padding-inline-end: 12px;
+
+		> [role="tablist"] {
+			display: none;
+		}
+	}
+
+	[data-pane-divider] {
+		background: var(--semantic-color-border-secondary);
+	}
+}
+
+.home {
+	flex: none;
+	inline-size: 38px;
+	block-size: 25px;
+	margin-inline: 4px 8px;
+	border-radius: 6px;
+	background: var(--hooty-owl) center / contain no-repeat;
+}
+
+.home:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+:root:root .share {
+	gap: 4px;
+	padding-inline: 10px;
+	color: var(--semantic-color-text-primary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+}
+
+.others {
+	color: var(--semantic-color-text-secondary);
+}

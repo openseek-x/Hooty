@@ -1,0 +1,75 @@
+/* “正在运行”那一行上游在深色和跟随系统时各有一条更高的规则，所以要三个 :root。 */
+/* 眼睛由两层图叠成：眼眶不动，眼珠左右移。没有替换点的“正在运行”那一行也用同一套画法。 */
+.eyes,
+:root:root:root [data-transcript-working] > [data-working] {
+	display: inline-block;
+	flex: none;
+	inline-size: 22px;
+	block-size: 12px;
+	background:
+		url("./eyes-pupils.svg") 0 0 / 22px 12px no-repeat,
+		url("./eyes-rings.svg") 0 0 / 22px 12px no-repeat;
+	animation: none;
+}
+
+.eyes:not([data-working]) {
+	opacity: 0.55;
+}
+
+:root:root:root [data-transcript-working] {
+	inline-size: 22px;
+	block-size: 12px;
+}
+
+.slot {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: 22px;
+}
+
+.done {
+	inline-size: 22px;
+	block-size: 12px;
+	background: var(--semantic-color-text-positive);
+	mask: url("./eyes-done.svg") center / contain no-repeat;
+}
+
+.failed {
+	inline-size: 16px;
+	block-size: 16px;
+	color: var(--semantic-color-text-negative);
+}
+
+/* 只有眼睛会自己动；系统开了“减少动态效果”就停在正中。 */
+@media (prefers-reduced-motion: no-preference) {
+	.eyes[data-working],
+	:root:root:root [data-transcript-working] > [data-working] {
+		animation: look 1.8s infinite;
+	}
+}
+
+@keyframes look {
+	0%,
+	40%,
+	100% {
+		background-position:
+			-1.5px 0,
+			0 0;
+	}
+	50%,
+	90% {
+		background-position:
+			1.5px 0,
+			0 0;
+	}
+}
+
+/* 高对比模式会去掉背景色，眯起来的眼睛改用系统文字色。 */
+@media (forced-colors: active) {
+	.done {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}

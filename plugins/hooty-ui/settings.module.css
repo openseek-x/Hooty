@@ -1,0 +1,33 @@
+/* 弹窗里的设置。样式只管排版，颜色和圆角都用已有的变量。 */
+/* 四周留出焦点框的位置，不然会被滚动区切掉；箭头正好和小标题对齐。 */
+.back {
+	margin-block: 4px 6px;
+	margin-inline-start: 4px;
+}
+
+.note {
+	display: flex;
+	flex-direction: column;
+	inline-size: 100%;
+}
+
+.note textarea {
+	inline-size: 100%;
+	min-block-size: 124px;
+	resize: vertical;
+}
+
+.actions {
+	display: flex;
+	gap: 6px;
+}
+
+/* 上游的整页内容放进来，和其他栏一样宽，不再缩进一圈。 */
+:root:root :is(.advanced, .pane) > * {
+	max-inline-size: none;
+}
+
+/* 上游的全局设置页自带“你”那一组和大标题，弹窗里已经有了。 */
+:root:root .advanced :is([data-things-head], [data-things-account], h3:has(+ [data-things-account])) {
+	display: none;
+}

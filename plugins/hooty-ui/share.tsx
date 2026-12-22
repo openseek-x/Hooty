@@ -1,0 +1,117 @@
+// 会话的“共享”放到顶上右边，不再占输入框上方一行。谁在看、共享给几个人、是不是私有，仍写在按钮上和提示里。
+// 点开的还是上游的共享面板。会话被放进别的页面里时没有顶栏可用，按钮留在原处。
+
+import { Button, Tooltip } from "@earendil-works/elanor-react";
+import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
+import { SessionHere as Here, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ErrorLine,
+	LockIcon,
+	PersonIcon,
+	Share,
+	SheetFrame,
+	useHeld,
+	useMe,
+	useMessages,
+	useNarrowViewport,
+	usePeople,
+	useSheet,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
+import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useHostedView } from "@earendil-works/pi-roam/v1/web/kit";
+import { useMemo } from "react";
+import { messages } from "./messages.ts";
+import styles from "./shell.module.css";
+
+export const SHARE_ITEM = "hooty.share";
+const SHEET = "hooty-share";
+
+export function SessionShare({ session }: { readonly session: SessionId }) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const hosted = useHostedView();
+	const sheet = useSheet();
+	const me = useMe();
+	const reader = me?.kind === "person" ? me.person : undefined;
+	const presence = useHeld(SessionPresence, { session }, COUNT);
+	const place = useWorkspace(session, INFO);
+	const people = usePeople(session);
+	// 自己也算在场，减掉。
+	const others = presence.kind === "ready" ? Math.max(0, presence.held.data.count - 1) : 0;
+	const info = place.kind === "ready" ? place.held.data.info : undefined;
+	const mayShare = place.kind === "ready" && place.held.can.share !== undefined;
+	const secret = info?.present === true && info.private;
+	// 只数直接加到这个会话上的人和群组，不算所有者和自己（上游同一条规则）。
+	const granted =
+		people.kind === "ready"
+			? people.rows.filter(
+					({ from, owner, party }) =>
+						from === null &&
+						!owner &&
+						(party.kind === "group" || (party.kind === "person" && party.person !== reader)),
+				).length
+			: 0;
+	const facts = [
+		...(secret ? [t("private")] : []),
+		...(others > 0 ? [t("here", others)] : []),
+		...(granted > 0 ? [t("access", granted)] : []),
+	];
+	const button =
+		mayShare || others > 0 || granted > 0 ? (
+			<Tooltip.Root>
+				<Tooltip.Trigger
+					render={
+						<Button
+							aria-label={[t("share"), ...facts].join(" · ")}
+							className={styles.share}
+							data-coding-here={String(others)}
+							data-coding-here-granted={String(granted)}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => sheet.open(SHEET)}
+						/>
+					}
+				>
+					{secret ? <LockIcon data-coding-here-glyph="lock" /> : narrow ? <PersonIcon /> : null}
+					{narrow ? null : t("share")}
+					{others > 0 ? <span className={styles.others}>{others}</span> : null}
+				</Tooltip.Trigger>
+				<Tooltip.Portal>
+					<Tooltip.Positioner side="bottom">
+						<Tooltip.Popup>{facts.length > 0 ? facts.join(" · ") : t("share")}</Tooltip.Popup>
+					</Tooltip.Positioner>
+				</Tooltip.Portal>
+			</Tooltip.Root>
+		) : null;
+	return (
+		<>
+			{hosted ? button : <TitleBarItem id={SHARE_ITEM}>{button}</TitleBarItem>}
+			{sheet.isOpen(SHEET) ? (
+				<SheetFrame onClose={sheet.close} title={t("share")}>
+					<SharePanel reader={reader} session={session} />
+				</SheetFrame>
+			) : null}
+		</>
+	);
+}
+
+/** 上游的共享面板，加上谁正在看（只在打开时才读整份名单）。 */
+function SharePanel({ session, reader }: { readonly session: SessionId; readonly reader: PersonId | undefined }) {
+	const hold = useHeld(Here, { session }, LIST);
+	const rows = hold.kind === "ready" ? hold.held.data.list.rows : undefined;
+	const here = useMemo(
+		() => new Set<PersonId>([...(reader === undefined ? [] : [reader]), ...(rows ?? []).map((row) => row.person)]),
+		[rows, reader],
+	);
+	return (
+		<>
+			<ErrorLine text={hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? hold.why : undefined} />
+			<Share here={here} inSheet workspace={session} />
+		</>
+	);
+}
+
+const COUNT = ["count"] as const;
+const INFO = ["info"] as const;
+const LIST = ["list"] as const;

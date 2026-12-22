@@ -1,0 +1,126 @@
+/* 侧边栏的头和脚，见 rail.tsx。 */
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	order: -1;
+	min-block-size: 32px;
+	margin-block-end: 12px;
+	padding-inline: var(--rail-row-start, 10px) 4px;
+}
+
+.brand {
+	inline-size: 38px;
+	block-size: 25px;
+	border-radius: 6px;
+	background: var(--hooty-owl) center / contain no-repeat;
+}
+
+.toggle {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.foot {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-inline-size: 0;
+	/* 头像的左边和上面各行的文字对齐。 */
+	padding: 6px 10px 2px;
+	color: var(--semantic-color-text-secondary);
+
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.foot[data-compact] {
+	flex-direction: column;
+	padding-inline: 0;
+}
+
+.foot [aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+.you {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 9px;
+	min-inline-size: 0;
+	margin-inline-end: auto;
+	padding: 2px 10px 2px 2px;
+	border: 0;
+	border-radius: 16px;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: 400 14px / 20px var(--semantic-font-family-ui);
+	cursor: pointer;
+}
+
+.foot[data-compact] .you {
+	--person-initial-size: 24px;
+
+	margin: 0;
+	padding: 0;
+}
+
+.you > :first-child {
+	flex: none;
+	background: var(--semantic-color-background-fill-secondary-active);
+	font-weight: 600;
+}
+
+.you:focus-visible,
+.brand:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.inbox {
+	position: relative;
+	display: inline-flex;
+}
+
+.dot {
+	position: absolute;
+	inset-block-start: -2px;
+	inset-inline-end: -2px;
+	inline-size: 7px;
+	block-size: 7px;
+	border-radius: 50%;
+	background: var(--semantic-color-text-link);
+}
+
+@media (hover: hover) {
+	.you:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* 手机上的点按区域至少 40。 */
+@media (width < 48rem) {
+	.foot :global([data-icon-button]) {
+		inline-size: 40px;
+		block-size: 40px;
+	}
+
+	.you {
+		min-block-size: 40px;
+	}
+}
+
+@media (forced-colors: active) {
+	.dot {
+		background: Highlight;
+		forced-color-adjust: none;
+	}
+}

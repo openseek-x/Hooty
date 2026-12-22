@@ -1,0 +1,94 @@
+// Hooty 的界面。只用上游公开的替换点；够不着的地方用样式，靠 data 标记定位。
+
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { Components, componentOf, homePath, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { TitleBarView, type TitleBarViewProps } from "@earendil-works/pi-roam/v1/web/chrome";
+import { CodingRailSections, RailFootView, SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
+import { SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
+import {
+	ComposerFooterView,
+	type ComposerFooterViewProps,
+	composerPart,
+	WorkingMark,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { useLayoutEffect } from "react";
+import chat from "./chat.module.css";
+import { StartHint } from "./hint.tsx";
+import { Mark, Working } from "./marks.tsx";
+import { messages } from "./messages.ts";
+import "./pages.module.css";
+import { hooty } from "./plugin.ts";
+import { RailFoot, RailHead } from "./rail.tsx";
+import { settingsSections } from "./settings.tsx";
+import { SessionShare, SHARE_ITEM } from "./share.tsx";
+import shell from "./shell.module.css";
+import "./theme.module.css";
+
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	self.contribute(Components, [
+		componentOf(TitleBarView, TitleBar, { replaces: true }),
+		componentOf(RailFootView, RailFoot, { replaces: true }),
+		componentOf(SessionHere, SessionShare, { replaces: true }),
+		componentOf(ComposerFooterView, ComposerFooter, { replaces: true }),
+		componentOf(WorkingMark, Working, { replaces: true }),
+		componentOf(SessionMark, Mark, { replaces: true }),
+	]);
+	self.contribute(CodingRailSections, [{ slot: "header", part: hooty.id("rail-head"), order: 0, component: RailHead }]);
+	settingsSections(self);
+	composerPart(self, { slot: "below", part: hooty.id("start-hint"), component: StartHint });
+});
+
+/** 顶栏：标志换成猫头鹰；手机上“共享”放到右边，不和打开侧边栏的按钮挤在一起。 */
+function TitleBar(props: TitleBarViewProps) {
+	const { t } = useMessages(messages);
+	const href = useLinkHref();
+	const { BuiltIn, form, items } = props;
+	useWords();
+	const home =
+		props.home === null ? null : (
+			<a aria-label={t("home")} className={shell.home} data-title-bar-home="" href={href(homePath([]))} />
+		);
+	const share = form === "phone" ? items.find(({ id }) => id === SHARE_ITEM) : undefined;
+	if (share === undefined) return <BuiltIn {...props} home={home} />;
+	return (
+		<BuiltIn
+			{...props}
+			connection={
+				<>
+					{props.connection}
+					{share.node}
+				</>
+			}
+			home={home}
+			items={items.filter((item) => item !== share)}
+		/>
+	);
+}
+
+/** 画在上游列表和标题里的几个词，只能用 CSS 的 content；文字随界面语言走，由变量带过去。 */
+function useWords() {
+	const { t } = useMessages(messages);
+	const projects = t("projects");
+	const recent = t("recent");
+	const settings = t("settings");
+	useLayoutEffect(() => {
+		const { style } = document.documentElement;
+		style.setProperty("--hooty-projects", JSON.stringify(projects));
+		style.setProperty("--hooty-recent", JSON.stringify(recent));
+		style.setProperty("--hooty-settings", JSON.stringify(settings));
+	}, [projects, recent, settings]);
+}
+
+/** 输入框里的一行：左边是工作位置，右边是模型。用量只在快用满时出现，平时到会话信息里看。 */
+function ComposerFooter({ pickers, location, figures }: ComposerFooterViewProps) {
+	return (
+		<>
+			<div className={chat.location}>{location}</div>
+			<div className={chat.model}>
+				{figures}
+				{pickers}
+			</div>
+		</>
+	);
+}
