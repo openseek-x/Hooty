@@ -63,7 +63,7 @@ export function RailNew({ model }: { readonly model: RailModel }) {
 				onClick={action.press}
 			>
 				<span className={styles.name} data-coding-new-label="">
-					{t("new")}
+					{t(action.startsSession ? "newSession" : "new")}
 				</span>
 			</Button>
 			{narrow ? (

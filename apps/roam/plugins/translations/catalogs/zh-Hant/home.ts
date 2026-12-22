@@ -46,7 +46,7 @@ export const catalog = {
 		enableRadiusModels: "啟用 Radius 模型",
 		radiusModelsOff: "Radius 模型已停用：請在「全域 → Radius 連線」中啟用。",
 		connected: "已連線",
-		sessionDefaults: "工作階段預設值",
+		sessionDefaults: "新工作階段預設",
 		global: "全域",
 		continue: "繼續",
 		radius: "Radius",

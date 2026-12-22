@@ -1,8 +1,8 @@
 // How the page names kinds, things and workspaces: never by an id.
 // The root is named by its own word: its stored name, "Root", is for agents and logs.
 
-import { type KindName, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { DescriptionIcon, useMessages, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { hostLanguage, type KindName, PI_WORKSPACE, renderMessage, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { DescriptionIcon, useHost, useMessages, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, useCallback, useMemo } from "react";
 import { messages } from "./messages.ts";
 import { useMessageText } from "./texts.ts";
@@ -25,6 +25,7 @@ export function useNames(): Names {
 	const text = useMessageText();
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
+	const language = hostLanguage(useHost());
 	// One object while the titles and the language stay: lists memoize their rows on it.
 	return useMemo(() => {
 		const kind = (name: string) => {
@@ -33,10 +34,17 @@ export function useNames(): Names {
 		};
 		return {
 			kind,
-			thing: (of: KindName, name: string | undefined) => (name === undefined || name === "" ? kind(of) : name),
+			thing: (of: KindName, name: string | undefined) => {
+				if (name === undefined || name === "") return kind(of);
+				// Hooty：自带的条目存的是英文名（"Skills"），没被改过名时按界面语言显示它的类型名。
+				const title = things?.get(of)?.value.title;
+				const now = language.read();
+				if (title === undefined || now === undefined) return name;
+				return name === renderMessage(title, { ...now, locale: "en", chain: ["en"] }) ? kind(of) : name;
+			},
 			place: (of: KindName, name: string) => (of === Pi.name ? kind(of) : name),
 		};
-	}, [t, text, things, workspaces]);
+	}, [t, text, things, workspaces, language]);
 }
 
 /**

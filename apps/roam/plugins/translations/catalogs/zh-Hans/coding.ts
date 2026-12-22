@@ -127,7 +127,7 @@ export const catalog = {
 		newThing: "新建…",
 		openSettings: "打开设置",
 		openRowMenu: "打开行菜单",
-		newSession: "新建会话",
+		newSession: "新会话",
 		pinSession: "置顶会话",
 		unpinSession: "取消置顶会话",
 		renameProject: "重命名项目…",

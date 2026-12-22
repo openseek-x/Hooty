@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		workEnded: "此会话的工作已结束：会话已被归档或移除。",
-		agentTools: "Agent 工具",
+		agentTools: "内置工具",
 		tickSwitchesRead: "查看哪些工具已开启",
 		tickSwitchesUse: "使用已开启的工具",
 		tickSwitchesEdit: "开启或关闭工具",

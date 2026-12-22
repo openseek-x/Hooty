@@ -9,7 +9,7 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		agentTitle: "Agent",
-		defaultsTitle: "工作階段預設值",
+		defaultsTitle: "新工作階段預設",
 		defaultsFolderNotPlaced: "在所屬的機器上找不到此資料夾。",
 		defaultsHidden: "沒有繼承的預設值時，新的工作階段一開始為共用、沒有模型，並在這部裝置上使用新的暫存資料夾。",
 		sessionTitle: "工作階段",
@@ -75,7 +75,7 @@ export const catalog = {
 		markWorking: "處理中",
 		choiceLocation: "工作位置",
 		choiceModel: "模型",
-		choiceDefaults: "工作階段預設值",
+		choiceDefaults: "新工作階段預設",
 		followFolder: (machine: string, folder: string) => `在新位置的資料夾中工作（${machine}:${folder}）`,
 		mayNotConfigure: "您沒有設定此工作階段中 Agent 的權限。",
 		renameSession: "重新命名工作階段",

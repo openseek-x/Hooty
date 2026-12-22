@@ -433,8 +433,9 @@ const LevelView = memo(function LevelView({
 		<SideNavigation.Root className={styles.level} data-coding-level={level.workspace}>
 			<SideNavigation.List>
 				{things ? <ContentItems held={held} model={model} /> : null}
-				{level.sessions.map(item)}
+				{/* Hooty：项目在前，会话在后。 */}
 				{level.places.map(item)}
+				{level.sessions.map(item)}
 			</SideNavigation.List>
 			{children}
 			{things ? (

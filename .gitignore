@@ -2,6 +2,12 @@
 .DS_Store
 node_modules
 
+# 构建产物和测试耗时记录
+dist/
+.artifacts/
+*.tsbuildinfo
+/apps/roam/test/timings.json
+
 # 内部资料：方案、开发记录、样稿和本机配置，只留在本机，不公开
 /docs/
 /prototype/

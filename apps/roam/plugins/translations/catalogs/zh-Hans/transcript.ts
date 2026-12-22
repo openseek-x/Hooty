@@ -113,7 +113,7 @@ export const catalog = {
 		statusError: "失败",
 		statusInterrupted: "已中断",
 		statusCancelled: "已取消",
-		ranScript: "已运行脚本",
+		ranScript: "运行了脚本",
 		runningScript: "正在运行脚本",
 		questionAsked: "Agent 已提问",
 		questionAsking: "正在提问",
@@ -143,7 +143,7 @@ export const catalog = {
 		answerAllow: "允许",
 		settledAnswered: "已答复",
 		settledApproved: "已批准",
-		ranScripts: (count: number) => (count === 1 ? "已运行脚本" : `已运行 ${formatNumber(count)} 个脚本`),
+		ranScripts: (count: number) => (count === 1 ? "运行了脚本" : `运行了 ${formatNumber(count)} 个脚本`),
 		scriptCalls: (count: number, failed: number) =>
 			`${formatNumber(count)} 次调用${failed === 0 ? "" : `，${formatNumber(failed)} 次失败`}`,
 		script: "脚本",
@@ -166,7 +166,7 @@ export const catalog = {
 		detailLevel: (level: number): string =>
 			level === 1 ? "仅回答" : level === 2 ? "标准" : level === 3 ? "含思考过程" : "全部步骤",
 		message: "消息",
-		placeholder: "给 Pi 发消息…",
+		placeholder: "接着说…",
 		placeholderTo: (name: string) => `给${spaced(name)}发消息…`,
 		placeholderChat: "给此处的用户发消息… @Pi 可向 Pi 提问",
 		chatMode: "聊天模式",

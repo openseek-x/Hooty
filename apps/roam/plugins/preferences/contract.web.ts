@@ -59,6 +59,8 @@ export function preferenceView(self: FacetSelf, entry: PreferenceView): void {
 export type PreferenceSection = {
 	readonly name: string;
 	readonly title: MessageData;
+	/** Hooty：所在分组的标题。同名的排在一组，放在“你的偏好设置”后面；不写就还在“你的偏好设置”里。 */
+	readonly group?: MessageData;
 	readonly icon: ComponentType;
 	readonly component: ComponentType<PreferenceSectionProps>;
 };

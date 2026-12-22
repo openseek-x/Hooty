@@ -9,7 +9,7 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		agentTitle: "Agent",
-		defaultsTitle: "会话默认值",
+		defaultsTitle: "新会话默认",
 		defaultsFolderNotPlaced: "在其所在的机器上找不到该文件夹。",
 		defaultsHidden: "没有继承的默认值时，新会话开始时为共享状态、未设置模型，并使用本设备上的新临时文件夹。",
 		sessionTitle: "会话",
@@ -75,7 +75,7 @@ export const catalog = {
 		markWorking: "工作中",
 		choiceLocation: "工作位置",
 		choiceModel: "模型",
-		choiceDefaults: "会话默认值",
+		choiceDefaults: "新会话默认",
 		followFolder: (machine: string, folder: string) => `在新位置的文件夹中工作（${machine}:${folder}）`,
 		mayNotConfigure: "你无权配置此会话的 Agent。",
 		renameSession: "重命名会话",

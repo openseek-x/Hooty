@@ -109,7 +109,8 @@ export function RailThingsCommands({
 }) {
 	useCommand(HideThings, shown === "none" ? undefined : () => show("none"));
 	useCommand(ShowContent, shown === "content" ? undefined : () => show("content"));
-	useCommand(ShowAllThings, shown === "all" ? undefined : () => show("all"));
+	// Hooty：不提供“显示所有条目”，设置条目都在设置弹窗里，不列在侧边栏。
+	useCommand(ShowAllThings, undefined);
 	return null;
 }
 

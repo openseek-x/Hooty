@@ -18,7 +18,7 @@ export const catalog = {
 		empty: "还没有指令。",
 		saving: "正在保存…",
 		saved: "已保存",
-		agentsFilesTitle: "AGENTS.md 文件",
+		agentsFilesTitle: "给 AI 的说明",
 		agentsFilesNote:
 			"Pi 按顺序将文件加入提示词：每台机器先加入一次 ~/.config/pi 中的文件，再从上级文件夹依次加入，直到工作文件夹。",
 		agentsFilesReading: "正在读取…",
@@ -51,7 +51,7 @@ export const catalog = {
 		noDescription: "无描述。",
 		nameTaken: (by: string) => `名称已被${spaced(by)}占用。`,
 		skillMention: "技能",
-		templatesTitle: "提示词模板",
+		templatesTitle: "常用提示词",
 		templatesHidden: "此处已停用：此处及下级不提供任何提示词模板。",
 		templatesNote: "在消息开头输入 / 即可从会话所在机器上选择模板。名称相同时，项目模板优先。",
 		templatesUser: "主目录模板",

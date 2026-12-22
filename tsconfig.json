@@ -1,5 +1,4 @@
 {
-  "extends": "./pi/apps/roam/tsconfig.json",
-  "compilerOptions": { "typeRoots": ["./pi/node_modules/@types"], "skipLibCheck": true },
-  "include": ["plugins/**/*.ts", "plugins/**/*.tsx", "pi/apps/roam/src/api/v1/web/css.d.ts"]
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "module": "NodeNext", "moduleResolution": "NodeNext" }
 }

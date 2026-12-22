@@ -100,9 +100,12 @@ export const SessionArea = memo(function SessionArea({
 			})),
 		[grid, entries],
 	);
+	// Hooty：电脑上顶栏第一个标签写会话名；手机的标题栏已经写了会话名，标签仍写“聊天”。
+	const own = useWorkspace(session, moves.narrow ? NO_NAME : NAME);
+	const sessionName = moves.narrow || own.kind !== "ready" ? t("chat") : own.held.data.info?.name || t("chat");
 	const panes = useMemo(
 		(): readonly Pane[] => [
-			{ pane: TRANSCRIPT, title: t("chat"), closable: false, content: transcript },
+			{ pane: TRANSCRIPT, title: sessionName, closable: false, content: transcript },
 			...views.flatMap(({ pane, view, entry }): Pane[] => {
 				if (view.kind === "part" && entry === undefined) return [];
 				return [
@@ -133,7 +136,21 @@ export const SessionArea = memo(function SessionArea({
 				];
 			}),
 		],
-		[views, grid.unseen, names.of, kept.of, kept.set, t, text, transcript, act, conversation, session, moves.narrow],
+		[
+			views,
+			grid.unseen,
+			names.of,
+			kept.of,
+			kept.set,
+			t,
+			text,
+			transcript,
+			act,
+			conversation,
+			session,
+			moves.narrow,
+			sessionName,
+		],
 	);
 	const kinds = useMemo(() => new Map(views.map(({ pane, view }) => [pane, view.kind])), [views]);
 	const area = useRef<HTMLDivElement>(null);
@@ -204,6 +221,12 @@ export const SessionArea = memo(function SessionArea({
 		</SessionTabsProvider>
 	);
 });
+
+/** What the transcript's tab reads of the session: its name. */
+const NAME: readonly "info"[] = ["info"];
+
+/** A phone reads no name: its title bar says it. */
+const NO_NAME: readonly "info"[] = [];
 
 /** What New… reads of the session: what the reader may make there. */
 const MAKES = ["makes"] as const;

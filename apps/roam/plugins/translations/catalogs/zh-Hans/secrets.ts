@@ -21,7 +21,7 @@ export const catalog = {
 			"你的登录凭据使用此密钥加密，而此密钥从不包含在备份中。请将它保存在安全的地方：恢复此 Pi 时需要用它来找回你的登录凭据。",
 		recoveryKeyCopy: "复制",
 		recoveryKeyCopied: "已复制",
-		vault: "保险库",
+		vault: "密码和密钥",
 		inventory: "已保存的机密",
 		thing: "条目",
 		kind: "类型",

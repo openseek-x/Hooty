@@ -73,7 +73,7 @@ export const catalog = {
 		sourceGoneProblem: "Pi 用來登入此伺服器的帳號已不在 Pi 中。",
 		keptField: (file: string) => `其網址設定於${afterHan(file)}，無法在此變更。`,
 		managedBy: (label: string) => `網址與登入：${label}`,
-		filesTitle: "mcp.json",
+		filesTitle: "外部工具",
 		filesTickRead: "查看哪些檔案的伺服器會執行",
 		filesTickEdit: "變更哪些檔案的伺服器會執行",
 		filesNote: "工作階段會從 Agent 工作的機器啟動程式並連線到伺服器。請只使用您信任的檔案。",

@@ -2,12 +2,27 @@
   "name": "hooty-workspace",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "apps/roam"
+  ],
   "scripts": {
     "setup": "bash scripts/setup.sh",
     "dev": "bash scripts/dev.sh start",
     "apply": "bash scripts/dev.sh apply",
     "status": "bash scripts/dev.sh status",
     "stop": "bash scripts/dev.sh stop",
-    "check": "bash scripts/dev.sh check"
+    "check": "bash scripts/dev.sh check",
+    "upstream": "bash scripts/upstream.sh",
+    "postinstall": "node scripts/fix-deps.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.5",
+    "@types/node": "22.19.19",
+    "@types/ws": "8.18.2",
+    "supports-color": "10.2.2",
+    "typescript": "7.1.1-rc"
+  },
+  "overrides": {
+    "protobufjs": "7.6.6"
   }
 }

@@ -736,8 +736,8 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useNames names a thing without a name by its kind",
 		file: "src/things/names.ts",
-		find: 'name === undefined || name === "" ? kind(of) : name',
-		replace: "name === undefined ? kind(of) : name",
+		find: 'if (name === undefined || name === "") return kind(of);',
+		replace: "if (name === undefined) return kind(of);",
 		tests: [HOOKS.names],
 		fails: "dataset.names ===",
 	},

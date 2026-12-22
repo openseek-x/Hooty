@@ -851,7 +851,10 @@ function menuOf(row: RailRow, { own, parent, pin }: BuiltInMenuLevels, inputs: M
 					inputs,
 				)
 			: thingItems(row, own.value, inputs);
-	const items = [...base.items, ...pluginItems(row, inputs)].sort((a, b) => a.order - b.order).map(({ item }) => item);
+	// Hooty：插件给了同一个 id 的，用插件的，自带的那项让位。
+	const added = pluginItems(row, inputs);
+	const kept = base.items.filter(({ item }) => !added.some((each) => each.item.id === item.id));
+	const items = [...kept, ...added].sort((a, b) => a.order - b.order).map(({ item }) => item);
 	return { kind: "ready", items, end: base.end };
 }
 

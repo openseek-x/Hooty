@@ -1,6 +1,6 @@
 # Hooty
 
-基于 Pi Roam 的 AI 工作平台。界面优先用独立插件实现，插件做不到或硬绕更麻烦的地方才小改 `pi/`。当前是源码开发环境，不是独立发行的桌面客户端。
+基于 Pi Roam 的 AI 工作平台。界面优先用独立插件实现，插件做不到或硬绕更麻烦的地方才小改 `apps/roam/`。当前是源码开发环境，不是独立发行的桌面客户端。
 
 ## 本机预览
 
@@ -8,7 +8,7 @@
 npm run dev      # 启动独立实例，或给已运行的实例生成新的本机登录链接
 npm run status   # 查看端口、版本和进程
 npm run apply    # 编辑 plugins/hooty-ui 后同步并热加载
-npm run check    # 插件检查、类型检查、组件测试、浏览器测试，并列出相对上游改过的文件
+npm run check    # 插件检查、类型检查、组件测试、浏览器测试、格式检查，并列出相对上游改过的文件
 npm run stop     # 只停止 Hooty 开发实例
 ```
 
@@ -16,7 +16,9 @@ npm run stop     # 只停止 Hooty 开发实例
 
 ## 目录
 
-- `pi/`：Git 子模块，指向 [openseek-x/pi](https://github.com/openseek-x/pi) 的 `hooty` 分支。它是 [Pi 官方仓库](https://github.com/earendil-works/pi) 的 fork，在正式版本 `v1.11.0`（`968e93846beaa5c881d32ed95dd8b7be072e323f`）上加了下面列的改动。怎么跟进上游见“升级上游”。
+- `apps/roam/`：[Pi 官方仓库](https://github.com/earendil-works/pi)里的 Pi Roam，正式版本 `v1.11.0`（`968e93846beaa5c881d32ed95dd8b7be072e323f`），加了下面列的改动。它的底层包（`pi-durable`、`pi-ai`、`chord` 等）从 npm 安装，版本和它配套，不在本仓库里。
+- `apps/roam-mac/`、`apps/roam-windows/`：同一版本的 macOS 和 Windows 桌面外壳，目前和上游一字不差，名称、图标、签名和更新地址都还是 Pi 的。
+- `apps/LICENSE`：上面三个目录的 MIT 许可证，版权归上游。
 - `plugins/hooty-ui/`：Hooty 的界面插件，每个文件管什么见它自己的 [README](plugins/hooty-ui/README.md)。`test/pages.test.ts`（布局）和 `test/settings.test.ts`（设置）在临时实例和真实浏览器里把电脑和手机各走一遍，不调用真实模型。
 - `branding/`：Hooty 字标、猫头鹰、应用图标的原始素材。插件里用的猫头鹰和眼睛是按它重画的 SVG。
 - `.local/dev/`：开发实例的独立配置、登录凭据、数据库、日志与运行用插件副本，已忽略。不要编辑此处的插件，`apply` 会覆盖生成副本。独立实例并不是文件系统沙箱，授权后的工具仍然以本机用户运行。
@@ -25,7 +27,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 `npm run check` 最后会列出全部改动。每处只改必要的几行，不重构、不挪文件、不改内部包名。
 
-| 文件（`pi/apps/roam/` 下） | 改了什么 | 为什么不用插件 |
+| 文件（`apps/roam/` 下） | 改了什么 | 为什么不用插件 |
 |---|---|---|
 | `plugins/home/server.ts` | 全新安装默认打开新会话 | 上游只允许在没设置过时占位，插件抢不过自带首页 |
 | `plugins/coding/rail-sections.tsx` | 侧边栏先列项目，再列会话 | 列表顺序写死，用样式调会和键盘顺序对不上 |
@@ -42,20 +44,35 @@ npm run stop     # 只停止 Hooty 开发实例
 
 ## 升级上游
 
-先停止开发实例并备份 `.local/dev/`，再把 `hooty` 分支上的改动挪到新的正式版本上：
+只跟正式版本，整版合并，再去掉不要的；每次只挑几处合，以后会越来越难合。先停止开发实例并备份 `.local/dev/`，然后：
 
 ```sh
-git -C pi remote add upstream https://github.com/earendil-works/pi.git   # 只需一次
-git -C pi fetch upstream --tags
-git -C pi switch hooty
-git -C pi rebase --onto <新版本标签> <旧版本标签> hooty
+npm run upstream -- <新版本标签>            # 把上游原版记到本地 upstream 分支，不碰当前文件
+git merge upstream                          # 和我们的改动合并，有冲突就逐个处理
+npm install --ignore-scripts                # 底层包跟着换成配套版本，并更新 package-lock.json
+npm run setup && npm run check              # 重装、检查，最后看一遍页面
 ```
 
-有冲突就逐个处理，然后跑 setup 和 check，最后看一遍页面。
+- 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
+- `upstream` 分支只放上游原版，不要在上面改东西。
 
 ## 在新机器上初始化
 
-先运行 `npm run setup`。需要 Git、Bash、rsync、npm 和 Node >= 26.15.1。脚本优先使用 macOS 已安装的 Pi Roam 随包 Node 和 pi-env 守护程序（可指定 `HOOTY_RUNTIME`），没有可用的预编译 pi-env 时需要 Cargo。源码构建会联网安装依赖和获取模型目录。根目录 `node_modules` 链接到 `pi/node_modules`，无需另跑根目录的 npm install。
+```sh
+npm run setup
+```
+
+需要 Git、Bash、rsync、npm 和 Node >= 26.15.1，不需要 Cargo。脚本优先使用 macOS 已安装的 Pi Roam 自带的 Node（可用 `HOOTY_RUNTIME` 指定）。它按 `package-lock.json` 安装依赖，不运行第三方包的安装脚本，再跑一次 `scripts/fix-deps.mjs`：npm 上的 Pi 包写了源码入口却没带源码，不处理的话从源码启动会报找不到文件。
+
+## 桌面外壳
+
+macOS 开发版可以直接编译，需要 Xcode：
+
+```sh
+cd apps/roam-mac && xcodebuild -scheme Pi -derivedDataPath build/dd build
+```
+
+Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个平台的正式安装包也还没做：上游的打包脚本要用它自己仓库里的 `packages/`、签名证书和更新地址，要先改成我们的。
 
 ## 现在做到哪
 
@@ -63,4 +80,4 @@ git -C pi rebase --onto <新版本标签> <旧版本标签> hooty
 - 设置都放进了“个人资料”那个弹窗。⌘K 里的“设置”打开的仍是上游的整页设置。
 - 会话停下来等你回话时，左边列表仍显示“正在做”的眼睛：上游没有给出“在等人”这个状态，要改功能才行。
 - 设置里的备份、公开网址、Radius、本设备还在；Radius 仍是上游的远端服务。
-- 尚未替换原生应用的名称、图标、签名、更新和远端服务。
+- 桌面外壳的名称、图标、签名、更新地址和远端服务都还没换。

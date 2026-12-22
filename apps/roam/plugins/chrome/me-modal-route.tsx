@@ -119,7 +119,7 @@ function useGroups(sections: readonly PreferenceSection[] | undefined): readonly
 				heading: t("yourPreferences"),
 				sections: [
 					{ kind: "preferences", key: "preferences", title: t("preferences"), Icon: SettingsIcon },
-					...(sections ?? []).map(
+					...ungrouped(sections ?? []).map(
 						(entry): Listed => ({
 							kind: "section",
 							entry,
@@ -130,6 +130,7 @@ function useGroups(sections: readonly PreferenceSection[] | undefined): readonly
 					),
 				],
 			},
+			...namedGroups(sections ?? [], text),
 			{
 				heading: t("signInsAndSecurity"),
 				sections: [
@@ -140,6 +141,23 @@ function useGroups(sections: readonly PreferenceSection[] | undefined): readonly
 		],
 		[t, text, sections],
 	);
+}
+
+/** Hooty：没写分组的栏目，留在“你的偏好设置”里。 */
+function ungrouped(sections: readonly PreferenceSection[]): readonly PreferenceSection[] {
+	return sections.filter(({ group }) => group === undefined);
+}
+
+/** Hooty：写了分组的栏目，按分组标题各成一组。 */
+function namedGroups(sections: readonly PreferenceSection[], text: ReturnType<typeof useMessageText>): Group[] {
+	const groups = new Map<string, Listed[]>();
+	for (const entry of sections) {
+		if (entry.group === undefined) continue;
+		const heading = text(entry.group);
+		const listed: Listed = { kind: "section", entry, key: entry.name, title: text(entry.title), Icon: entry.icon };
+		groups.set(heading, [...(groups.get(heading) ?? []), listed]);
+	}
+	return Array.from(groups, ([heading, sections]) => ({ heading, sections }));
 }
 
 /** What the modal route shows for `asked` (see `Shown`): on a desktop its start is the first section. */

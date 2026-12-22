@@ -112,7 +112,7 @@ export const catalog = {
 		statusError: "失敗",
 		statusInterrupted: "已中斷",
 		statusCancelled: "已取消",
-		ranScript: "已執行指令碼",
+		ranScript: "執行了指令碼",
 		runningScript: "正在執行指令碼",
 		questionAsked: "Agent 已提出問題",
 		questionAsking: "正在提出問題",
@@ -144,7 +144,7 @@ export const catalog = {
 		settledAnswered: "已回覆",
 		settledApproved: "已核准",
 		ranScripts: (count: number, _place: "first" | "later") =>
-			count === 1 ? "已執行指令碼" : `已執行 ${formatNumber(count)} 個指令碼`,
+			count === 1 ? "執行了指令碼" : `執行了 ${formatNumber(count)} 個指令碼`,
 		scriptCalls: (count: number, failed: number) =>
 			`${formatNumber(count)} 次呼叫${failed === 0 ? "" : `，${formatNumber(failed)} 次失敗`}`,
 		script: "指令碼",
@@ -167,7 +167,7 @@ export const catalog = {
 		detailLevel: (level: number): string =>
 			level === 1 ? "僅顯示回覆" : level === 2 ? "標準" : level === 3 ? "包含思考過程" : "顯示所有步驟",
 		message: "訊息",
-		placeholder: "傳訊息給 Pi…",
+		placeholder: "接著說…",
 		placeholderTo: (name: string) => `傳訊息給${afterHan(name)}…`,
 		placeholderChat: "傳訊息給這裡的使用者…提及 @Pi 可詢問 Pi",
 		chatMode: "聊天模式",

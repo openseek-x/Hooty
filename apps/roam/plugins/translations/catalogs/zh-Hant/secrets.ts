@@ -21,7 +21,7 @@ export const catalog = {
 			"您的登入資訊以此金鑰加密，而此金鑰絕不會包含在備份中。請妥善保管：還原此 Pi 時需要它才能取回您的登入資訊。",
 		recoveryKeyCopy: "複製",
 		recoveryKeyCopied: "已複製",
-		vault: "保險庫",
+		vault: "密碼和金鑰",
 		inventory: "已儲存的機密",
 		thing: "項目",
 		kind: "類型",

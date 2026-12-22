@@ -45,7 +45,7 @@ export const catalog = {
 		enableRadiusModels: "启用 Radius 模型",
 		radiusModelsOff: "Radius 模型已关闭：请在“全局 → Radius 连接”中开启。",
 		connected: "已连接",
-		sessionDefaults: "会话默认值",
+		sessionDefaults: "新会话默认",
 		global: "全局",
 		continue: "继续",
 		radius: "Radius",

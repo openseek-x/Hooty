@@ -1,12 +1,8 @@
-# Prefer the same Node release and pi-env daemon as the installed macOS build.
+# 优先用本机已安装的 Pi Roam 自带的 Node，版本和上游一致。
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 RUNTIME=${HOOTY_RUNTIME:-'/Applications/Pi Roam.app/Contents/Resources/runtime'}
 if [[ -x "$RUNTIME/node/bin/node" ]]; then
   export PATH="$RUNTIME/node/bin:$PATH"
-fi
-DAEMONS="$RUNTIME/pi-roam/node_modules/@earendil-works/pi-env/bin"
-if [[ -d "$DAEMONS" && -z ${PI_ROAM_PI_ENV_DAEMONS:-} ]]; then
-  export PI_ROAM_PI_ENV_DAEMONS="$DAEMONS"
 fi
 # 浏览器测试用的 Chromium：没指定时用 Playwright 已下载的那个。
 if [[ -z ${CHROMIUM_BIN:-} ]]; then
