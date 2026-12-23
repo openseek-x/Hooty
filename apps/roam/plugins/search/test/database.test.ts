@@ -279,6 +279,54 @@ describe("search index", () => {
 		assert.deepEqual(db.history({ ...args, query: "...", limit: 20 }), { hits: [], more: false, indexedThrough: 50 });
 	});
 
+	it("finds Chinese words inside a sentence and shows the text as it was written", () => {
+		const text = "帮我把这个月的销售表整理一下，做一份周会上能用的报告。Q3数据在report.xlsx里";
+		db.index({
+			session: SESSION,
+			conversation: MAIN,
+			generation: db.bookmark(SESSION, MAIN)!.generation,
+			after: 0,
+			through: ids.entry(4),
+			messages: [
+				{ ...MESSAGE, entry: ids.entry(3), text },
+				{ ...MESSAGE, entry: ids.entry(4), text: "请翻译这份合同" },
+			],
+		});
+		const found = (query: string) => db.matches({ ...PAGE, query }).map(({ entry }) => entry);
+		for (const query of ["销售表", "报告", "表", "整理 周会", "Q3", "Q3数据", "数据在report"])
+			assert.deepEqual(found(query), [3], query);
+		assert.deepEqual(found("合同"), [4]);
+		// 字都在，但不挨着，不算。
+		for (const query of ["售销", "销表", "报纸"]) assert.deepEqual(found(query), [], query);
+		assert.equal(db.matches({ ...PAGE, query: "销售表" })[0]?.snippet, text);
+		assert.deepEqual(db.matchingSessions("报告"), [SESSION]);
+		const [hit] = db.history({ session: SESSION, conversation: MAIN, query: "销售*", limit: 5 }).hits;
+		assert.equal(hit?.snippet, text);
+	});
+
+	it("converts the earlier format at startup, keeping what was indexed", () => {
+		db.close();
+		{
+			using old = new DatabaseSync(path);
+			// 旧格式只差文字没有逐字分开。
+			old.prepare(
+				"INSERT INTO messages (session, conversation, entry, role, messageAt, text) VALUES (?, ?, 5, 'user', 100, ?)",
+			).run(SESSION, MAIN, "上个月的销售表");
+			old.prepare("INSERT INTO cursors (session, conversation, through) VALUES (?, ?, 5)").run(SESSION, MAIN);
+			old.exec("PRAGMA user_version = 1");
+		}
+		assert.throws(() => new SearchDatabase(path, "running"), /restart the server to rebuild it/);
+		db = new SearchDatabase(path, "startup");
+		assert.deepEqual(
+			db.matches({ ...PAGE, query: "销售表" }).map(({ entry, snippet }) => [entry, snippet]),
+			[[5, "上个月的销售表"]],
+		);
+		assert.equal(db.bookmark(SESSION, MAIN)?.through, 5);
+		// 删掉会话时索引也跟着清干净。
+		db.remove(SESSION);
+		assert.deepEqual(db.matches({ ...PAGE, query: "销售表" }), []);
+	});
+
 	it("leaves an incompatible index unchanged when opened after startup", () => {
 		db.close();
 		{

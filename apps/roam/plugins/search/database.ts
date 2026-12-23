@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { invalid, type SessionId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, invalid, reportError, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { hasCjk, joined, spaced } from "./cjk.ts";
 import type { HistoryMatches } from "./contract.ts";
 import { historyMatch } from "./history-query.ts";
 import { messageMatch } from "./message-query.ts";
@@ -54,7 +55,7 @@ export class SearchDatabase {
 				"INSERT INTO messages (session, conversation, entry, role, messageAt, text) VALUES (?, ?, ?, ?, ?, ?)",
 			);
 			for (const { entry, role, messageAt, text } of messages) {
-				if (entry > current.through) insert.run(session, conversation, entry, role, messageAt, text);
+				if (entry > current.through) insert.run(session, conversation, entry, role, messageAt, spaced(text));
 			}
 			db.prepare(`INSERT INTO cursors (session, conversation, through) VALUES (?, ?, ?)
 				ON CONFLICT(session, conversation) DO UPDATE SET through = excluded.through`).run(
@@ -98,10 +99,10 @@ export class SearchDatabase {
 		const match = messageMatch(query);
 		if (match === undefined) return [];
 		const rows = this.#database
-			.prepare(candidateQuery("", "LIMIT ? OFFSET ?"))
+			.prepare(candidateQuery("", "LIMIT ? OFFSET ?", excerptWords(query)))
 			.all({ marker: randomUUID() }, match, limit, offset);
 		// The private, versioned schema only accepts the strict message columns written by index(); SQLite adds the snippet.
-		return rows as unknown as Candidate[];
+		return (rows as unknown as Candidate[]).map(readable);
 	}
 
 	/** Finds each matching session once. No ranks or message text cross back into the server here. */
@@ -118,10 +119,10 @@ export class SearchDatabase {
 		const match = messageMatch(query);
 		if (match === undefined || sessions.length === 0) return [];
 		const rows = this.#database
-			.prepare(candidateQuery("AND m.session IN (SELECT value FROM json_each(?))", "LIMIT ?"))
+			.prepare(candidateQuery("AND m.session IN (SELECT value FROM json_each(?))", "LIMIT ?", excerptWords(query)))
 			.all({ marker: randomUUID() }, match, JSON.stringify(sessions), limit);
 		// As in matches(), all columns come from the strict schema plus SQLite's snippet.
-		return rows as unknown as Candidate[];
+		return (rows as unknown as Candidate[]).map(readable);
 	}
 
 	/** Ranks only hits of the calling conversation below its exclusive bound, then applies the limit. */
@@ -130,12 +131,12 @@ export class SearchDatabase {
 		const match = historyMatch(query);
 		if (match === undefined) return { hits: [], more: false, indexedThrough };
 		const rows = this.#database
-			.prepare(`SELECT m.entry, m.role, ${MATCH_SNIPPET} ${MATCH_FILTER}
+			.prepare(`SELECT m.entry, m.role, ${historySnippet(excerptWords(query))} ${MATCH_FILTER}
 				AND m.session = ? AND m.conversation = ? AND m.entry < ?
 				ORDER BY rank, m.entry DESC LIMIT ?`)
 			.all(match, session, conversation, before ?? Number.MAX_SAFE_INTEGER, limit + 1);
 		// These columns come from the strict messages table and the bounded SQLite snippet, as in matches().
-		const hits = rows.slice(0, limit) as unknown as HistoryMatches["hits"];
+		const hits = (rows.slice(0, limit) as unknown as HistoryMatches["hits"]).map(readable);
 		return { hits, more: rows.length > limit, indexedThrough };
 	}
 
@@ -157,15 +158,26 @@ export class SearchDatabase {
 }
 
 const MATCH_FILTER = `FROM message_search JOIN messages m ON m.rowid = message_search.rowid WHERE message_search MATCH ?`;
-const MATCH_SNIPPET = `substr(snippet(message_search, 0, '', '', '…', 24), 1, 300) AS snippet`;
+const historySnippet = (words: number) =>
+	`substr(snippet(message_search, 0, '', '', '…', ${words}), 1, 300) AS snippet`;
 const MATCH_FIELDS = "m.session, m.conversation, m.entry, m.role, m.messageAt";
 const MATCH_ORDER = `ORDER BY rank, m.messageAt DESC, m.session, m.entry DESC`;
 
+/** 摘录取多少个词：中文一个字算一个词，24 个字太短，取 SQLite 允许的最多 64 个。 */
+function excerptWords(query: string): number {
+	return hasCjk(query) ? 64 : 24;
+}
+
+/** 摘录去掉索引里加的零宽空格。 */
+function readable<T extends { readonly snippet: string }>(hit: T): T {
+	return { ...hit, snippet: joined(hit.snippet) };
+}
+
 /** Keep SQLite's whole excerpt when it fits. For oversized excerpts keep the first match in view. */
-function candidateQuery(filter: string, page: string): string {
+function candidateQuery(filter: string, page: string, words: number): string {
 	// A fresh marker distinguishes SQLite's match starts from ordinary transcript text.
 	return `WITH ranked AS MATERIALIZED (
-		SELECT ${MATCH_FIELDS}, rank, snippet(message_search, 0, $marker, '', '…', 24) AS marked
+		SELECT ${MATCH_FIELDS}, rank, snippet(message_search, 0, $marker, '', '…', ${words}) AS marked
 		${MATCH_FILTER} ${filter} ${MATCH_ORDER} ${page}
 	), excerpt AS (
 		SELECT *, replace(marked, $marker, '') AS text, instr(marked, $marker) AS firstMatch FROM ranked
@@ -180,7 +192,10 @@ function candidateQuery(filter: string, page: string): string {
 }
 
 /** Bump when the schema or the selection of indexed text changes. Derived data is rebuilt, not migrated. */
-const FORMAT = 1;
+const FORMAT = 2;
+
+/** 上游的格式：中文没有逐字分开。启动时就地改写成现在的，不用等每个会话再打开一次才搜得到。 */
+const UNSPACED = 1;
 
 function openDatabase(path: string, phase: OpenPhase): DatabaseSync {
 	const existing = existsSync(path);
@@ -190,7 +205,8 @@ function openDatabase(path: string, phase: OpenPhase): DatabaseSync {
 	}
 	let db = connect(path);
 	try {
-		const compatible = existing && db.prepare("PRAGMA user_version").get()?.user_version === FORMAT;
+		if (existing && phase === "startup" && formatOf(db) === UNSPACED) space(db);
+		const compatible = existing && formatOf(db) === FORMAT;
 		if (existing && !compatible) {
 			if (phase === "running") throw new Error("search: index format changed; restart the server to rebuild it");
 			db.close();
@@ -198,11 +214,39 @@ function openDatabase(path: string, phase: OpenPhase): DatabaseSync {
 			db = connect(path);
 		}
 		db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
-		if (!compatible) write(db, () => db.exec(SCHEMA));
+		if (!compatible) write(db, () => db.exec(SCHEMA + INDEX));
 		return db;
 	} catch (error) {
 		if (db.isOpen) db.close();
 		throw error;
+	}
+}
+
+function formatOf(db: DatabaseSync): unknown {
+	return db.prepare("PRAGMA user_version").get()?.user_version;
+}
+
+/** 把已有的消息改成逐字分开的写法并重建索引。没改成就留着旧格式，照常整个重建。 */
+function space(db: DatabaseSync): void {
+	try {
+		write(db, () => {
+			db.exec("DROP TRIGGER messages_insert; DROP TRIGGER messages_delete; DROP TABLE message_search;");
+			const update = db.prepare("UPDATE messages SET text = ? WHERE rowid = ?");
+			const next = db.prepare("SELECT rowid, text FROM messages WHERE rowid > ? ORDER BY rowid LIMIT 500");
+			for (let after = 0; ; ) {
+				const rows = next.all(after) as { rowid: number; text: string }[];
+				for (const { rowid, text } of rows) {
+					const now = spaced(text);
+					if (now !== text) update.run(now, rowid);
+				}
+				if (rows.length === 0) break;
+				after = rows.at(-1)!.rowid;
+			}
+			db.exec(INDEX);
+			db.exec("INSERT INTO message_search (message_search) VALUES ('rebuild')");
+		});
+	} catch (error) {
+		reportError("search: the index was not converted and is rebuilt", error, BACKGROUND_CONTEXT);
 	}
 }
 
@@ -242,6 +286,9 @@ const SCHEMA = `
 		PRIMARY KEY (session, conversation)
 	) STRICT;
 	CREATE TABLE deleted_sessions (session TEXT PRIMARY KEY) STRICT;
+`;
+
+const INDEX = `
 	CREATE VIRTUAL TABLE message_search USING fts5(text, content='messages', content_rowid='rowid');
 	CREATE TRIGGER messages_insert AFTER INSERT ON messages BEGIN
 		INSERT INTO message_search (rowid, text) VALUES (new.rowid, new.text);

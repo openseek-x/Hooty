@@ -6,6 +6,7 @@ import { ChatBubbleIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { CommandResultContent, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
 import { TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { joined, spaced } from "./cjk.ts";
 import type { SearchHit } from "./contract.ts";
 import { messageTerms } from "./message-query.ts";
 import { useMessageSearch } from "./message-search.ts";
@@ -21,7 +22,7 @@ export function MessageResults() {
 	const phrases = useMemo(
 		() =>
 			messageTerms(query)
-				.map(wordsOf)
+				.map((term) => wordsOf(spaced(term)))
 				.filter((phrase) => phrase.length > 0),
 		[query],
 	);
@@ -121,7 +122,9 @@ function MessageExcerpt({ snippet, phrases }: { readonly snippet: string; readon
 }
 
 /** Keep the excerpt's secondary color around each bold, primary-color match. */
-function highlightSnippet(snippet: string, phrases: QueryPhrases, fromMatch: boolean): ReactNode {
+function highlightSnippet(text: string, phrases: QueryPhrases, fromMatch: boolean): ReactNode {
+	// 和索引一样逐字切，画出来时再去掉零宽空格。
+	const snippet = spaced(text);
 	const tokens = [...snippet.matchAll(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)].map((match) => ({
 		word: foldName(match[0]),
 		start: match.index,
@@ -142,13 +145,13 @@ function highlightSnippet(snippet: string, phrases: QueryPhrases, fromMatch: boo
 	let cursor = 0;
 	for (const { start, end } of ranges) {
 		parts.push(
-			fromMatch && cursor === 0 && start > 0 ? "…\u00a0" : snippet.slice(cursor, start),
+			fromMatch && cursor === 0 && start > 0 ? "…\u00a0" : joined(snippet.slice(cursor, start)),
 			<Text key={start} render={<span />}>
-				<Strong>{snippet.slice(start, end)}</Strong>
+				<Strong>{joined(snippet.slice(start, end))}</Strong>
 			</Text>,
 		);
 		cursor = end;
 	}
-	parts.push(snippet.slice(cursor));
+	parts.push(joined(snippet.slice(cursor)));
 	return parts;
 }
