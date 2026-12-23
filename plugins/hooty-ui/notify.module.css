@@ -1,0 +1,14 @@
+/* 只在 AI 正在做的时候出现：输入框里这时是停止按钮。 */
+.nudge {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+[data-composer]:has([data-composer-stop]) ~ [data-composer-below] .nudge {
+	display: flex;
+}

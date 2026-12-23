@@ -33,6 +33,7 @@ import {
 	RailView,
 	SessionFrame,
 	SessionHere,
+	SessionRowMark,
 	SessionStripView,
 	StartComposer,
 } from "./contract.web.ts";
@@ -53,7 +54,7 @@ import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { CodingScreenTitleImpl } from "./screen-title.tsx";
 import { PlacedSessionFrame } from "./session-frame.tsx";
 import { SessionHere as SessionHereImpl } from "./session-here.tsx";
-import { preholdSession, SessionRowMark, SessionTime } from "./session-rows.tsx";
+import { preholdSession, SessionRowMarkView, SessionTime } from "./session-rows.tsx";
 import { SessionStripViewImpl } from "./session-strip-view.tsx";
 import { StartComposerImpl } from "./start-composer.tsx";
 
@@ -90,6 +91,7 @@ export default defineFacet((host, self) => {
 		componentOf(RailView, RailViewImpl),
 		componentOf(RailRowView, RailRowViewImpl),
 		componentOf(RailFootView, RailFootViewImpl),
+		componentOf(SessionRowMark, SessionRowMarkView),
 		componentOf(StartComposer, StartComposerImpl),
 		componentOf(SessionFrame, PlacedSessionFrame),
 		componentOf(TranscriptEntryLink, CodingTranscriptEntryLink),

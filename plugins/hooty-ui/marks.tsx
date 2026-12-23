@@ -1,5 +1,5 @@
 // 状态标记：全产品只用猫头鹰的眼睛。正在做：左右看；做完了：眯起来，点开看过就消失；出错：红色图标，不用眼睛。
-// “等你回话”的眼睛在提问卡片上，那里没有可替换的组件，由 chat.module.css 画。
+// “等你回话”瞪大眼睛：侧边栏里的由 waiting.tsx 画，提问卡片上没有可替换的组件，由 chat.module.css 画。
 
 import { Tooltip } from "@earendil-works/elanor-react";
 import { messages as sessions } from "@earendil-works/pi-roam/v1/sessions";

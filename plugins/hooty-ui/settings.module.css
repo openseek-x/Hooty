@@ -31,3 +31,8 @@
 :root:root .advanced :is([data-things-head], [data-things-account], h3:has(+ [data-things-account])) {
 	display: none;
 }
+
+/* 手机上说明会折成两行，右边选中的那档要写全，不能被挤成“危险的…”。 */
+:root:root [data-hooty-ask-before] {
+	grid-template-columns: minmax(0, 1fr) max-content;
+}

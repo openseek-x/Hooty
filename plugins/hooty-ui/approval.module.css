@@ -1,0 +1,14 @@
+/* 命令整条给人看，放不下就在框里滚动，不截断。 */
+.command {
+	margin: 0;
+	max-block-size: 16lh;
+	overflow: auto;
+	padding: 10px 12px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+}

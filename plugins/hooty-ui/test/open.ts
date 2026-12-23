@@ -7,6 +7,7 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type DESKTOP,
+	ids,
 	openPage,
 	owner,
 	type PHONE,
@@ -22,8 +23,8 @@ export const has = (selector: string) => `${q(selector)}!==null`;
 export const css = (selector: string, property: string, pseudo?: string) =>
 	`getComputedStyle(${q(selector)}${pseudo === undefined ? "" : `, ${JSON.stringify(pseudo)}`})[${JSON.stringify(property)}]`;
 
-/** 一个有项目、有会话、有模型的 Pi。 */
-export function open(viewport: typeof DESKTOP | typeof PHONE) {
+/** 一个有项目、有会话、有模型的 Pi。给了 `script`，会话就用上那个模型，一次次照着回答。 */
+export function open(viewport: typeof DESKTOP | typeof PHONE, script?: readonly string[]) {
 	return openPage(
 		{
 			viewport,
@@ -35,11 +36,13 @@ export function open(viewport: typeof DESKTOP | typeof PHONE) {
 				await server.host.root(async (c) => {
 					const store = await thingsStore(server.host, c);
 					const { pi } = store;
-					await testModelProvider(server, { workspace: pi, by, script: ["hooty-answer"] }, c);
+					const answers = { workspace: pi, by, script: script ?? ["hooty-answer"] };
+					const provider = await testModelProvider(server, answers, c);
+					const input = script && { model: { provider, model: ids.model("faux-1"), thinking: "off" } };
 					const who = { kind: "person", person: by.person } as const;
 					const folder = await mkdtemp(join(tmpdir(), "hooty-test-"));
 					await store.makeWorkspace({ kind: Project.name, workspace: pi, name: "P", input: { folder }, by: who }, c);
-					await store.makeWorkspace({ kind: SessionWorkspace.name, workspace: pi, name: "S", input: {}, by: who }, c);
+					await store.makeWorkspace({ kind: SessionWorkspace.name, workspace: pi, name: "S", input: input ?? {}, by: who }, c);
 				}, ctx);
 				return by;
 			},

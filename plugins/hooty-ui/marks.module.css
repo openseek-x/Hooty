@@ -36,6 +36,22 @@
 	mask: url("./eyes-done.svg") center / contain no-repeat;
 }
 
+.waiting {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}
+
+.wide {
+	flex: none;
+	inline-size: 22px;
+	block-size: 12px;
+	background: url("./eyes-wide.svg") center / contain no-repeat;
+}
+
 .failed {
 	inline-size: 16px;
 	block-size: 16px;

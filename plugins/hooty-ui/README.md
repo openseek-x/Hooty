@@ -1,6 +1,8 @@
 # Hooty
 
-只改样子和布局，加上弹窗里的设置。不加工具，也没有自己的数据：设置读写的都是上游原有的条目。
+样子和布局、弹窗里的设置，再加三件事：AI 运行危险命令前先问、侧边栏写明“等你回话”、做完发通知。
+
+自己的数据只有一条：“AI 运行命令前”选的是哪一档。其他设置读写的都是上游原有的条目；通知开关存在浏览器里。
 
 | 文件 | 管什么 |
 |---|---|
@@ -14,13 +16,33 @@
 | `settings-parts.tsx` | 上面两个共用的：原地点开条目、返回、同类条目的列表 |
 | `note.tsx` | 写给 AI 的说明，停笔就存，第一次写才新建 |
 | `settings.module.css` | 弹窗里这些栏目的排版 |
+| `guard-rules.ts` | 哪些命令要先问（删除、管理员权限、发到网上……），纯文本判断 |
+| `worker.ts` | 拦在 AI 运行命令之前：直接跑的、脚本里跑的、往终端里敲的都管，停下来等答复 |
+| `guard.ts`、`server.ts` | 那一档设置和审批请求的定义；只有主人能改，AI 改不了 |
+| `approval.tsx` | 问的那张卡片 |
+| `preferences.tsx` | “偏好设置”里的“确认和通知”一组；以后零散的开关也加在这里，不另开一栏 |
+| `waiting.tsx` | 从收件箱读出哪些会话在等人回话，画在侧边栏行尾，也给通知用 |
+| `notify.tsx`、`notify-*.ts`、`recent-sessions.ts` | 做完、出错、等回话时的系统通知 |
 | `messages.ts` | 上面这些的中英文 |
 | `theme.module.css` | 颜色、字、圆角（浅色、深色、跟随系统） |
 | `shell.module.css` | 侧边栏、顶上、手机标签和抽屉 |
 | `chat.module.css` | 新会话、对话、输入框 |
 | `pages.module.css` | 看文件、设置、菜单、弹窗、按钮、提问卡 |
 
+## 命令确认管到哪里
+
+- 默认只问危险的，设置里可以改成每条都问或不问。AI 改文件不问。
+- 它防的是手滑，不是沙箱：命令去跑一个事先写好的脚本，脚本里做了什么看不到。
+- 读不到设置时按默认的那一档；请求过期或被关掉，命令就不跑。
+
+## 通知的条件
+
+- 要在每个浏览器里各开一次，页面得开着。Mac 应用和手机浏览器发不了。
+- 正看着那个会话就不发；开着几个标签页也只发一条。
+
 ## 升级上游后要看的地方
+
+- 侧边栏行尾的标记靠上游改过的三处（`coding/contract.web.ts`、`coding/web.tsx`、`coding/session-rows.tsx`）才能替换。升级时丢了，类型检查会报错。
 
 - 样式主要靠 `data-*` 标记找位置。只有这几处没有标记，按类名片段找，上游改名就会失效：`rows_list`、`rows_row`、`rows_heading`、`rows_more`（设置里的行）、`thing_settings_headText`、`plugins_page_headText`（页面标题）、`module_popup`、`side-navigation-module_*`、`input-module_control`、`text-area-module_textarea`、`search-module_root`（组件库）。
 - 插件样式比上游先加载，所以整体包在 `:root:root` 里压过上游。

@@ -3,7 +3,7 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { Components, componentOf, homePath, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarView, type TitleBarViewProps } from "@earendil-works/pi-roam/v1/web/chrome";
-import { CodingRailSections, RailFootView, SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailSections, RailFootView, SessionHere, SessionRowMark } from "@earendil-works/pi-roam/v1/web/coding";
 import { SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	ComposerFooterView,
@@ -12,31 +12,41 @@ import {
 	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
+import { commandApproval } from "./approval.tsx";
 import chat from "./chat.module.css";
 import { StartHint } from "./hint.tsx";
 import { Mark, Working } from "./marks.tsx";
 import { messages } from "./messages.ts";
+import { Notifier, NotifyNudge } from "./notify.tsx";
 import "./pages.module.css";
 import { hooty } from "./plugin.ts";
+import { preferenceRows } from "./preferences.tsx";
 import { RailFoot, RailHead } from "./rail.tsx";
 import { settingsSections } from "./settings.tsx";
 import { SessionShare, SHARE_ITEM } from "./share.tsx";
 import shell from "./shell.module.css";
 import "./theme.module.css";
+import { AskingReader, RowMark } from "./waiting.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	self.contribute(Components, [
 		componentOf(TitleBarView, TitleBar, { replaces: true }),
 		componentOf(RailFootView, RailFoot, { replaces: true }),
+		componentOf(SessionRowMark, RowMark, { replaces: true }),
 		componentOf(SessionHere, SessionShare, { replaces: true }),
 		componentOf(ComposerFooterView, ComposerFooter, { replaces: true }),
 		componentOf(WorkingMark, Working, { replaces: true }),
 		componentOf(SessionMark, Mark, { replaces: true }),
 	]);
-	self.contribute(CodingRailSections, [{ slot: "header", part: hooty.id("rail-head"), order: 0, component: RailHead }]);
+	self.contribute(CodingRailSections, [
+		{ slot: "header", part: hooty.id("rail-head"), order: 0, component: RailHead },
+	]);
 	settingsSections(self);
+	preferenceRows(self);
+	commandApproval(self);
 	composerPart(self, { slot: "below", part: hooty.id("start-hint"), component: StartHint });
+	composerPart(self, { slot: "below", part: hooty.id("notify-nudge"), component: NotifyNudge });
 });
 
 /** 顶栏：标志换成猫头鹰；手机上“共享”放到右边，不和打开侧边栏的按钮挤在一起。 */
@@ -50,19 +60,28 @@ function TitleBar(props: TitleBarViewProps) {
 			<a aria-label={t("home")} className={shell.home} data-title-bar-home="" href={href(homePath([]))} />
 		);
 	const share = form === "phone" ? items.find(({ id }) => id === SHARE_ITEM) : undefined;
-	if (share === undefined) return <BuiltIn {...props} home={home} />;
+	const bar =
+		share === undefined ? (
+			<BuiltIn {...props} home={home} />
+		) : (
+			<BuiltIn
+				{...props}
+				connection={
+					<>
+						{props.connection}
+						{share.node}
+					</>
+				}
+				home={home}
+				items={items.filter((item) => item !== share)}
+			/>
+		);
 	return (
-		<BuiltIn
-			{...props}
-			connection={
-				<>
-					{props.connection}
-					{share.node}
-				</>
-			}
-			home={home}
-			items={items.filter((item) => item !== share)}
-		/>
+		<>
+			{bar}
+			<AskingReader />
+			<Notifier />
+		</>
 	);
 }
 

@@ -197,6 +197,9 @@ export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail
 /** One rail row over the model. Pin and Unpin belong to the built-in row view, not a replacement's menu. */
 export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
 
+/** 会话那一行末尾的状态标记（自带的在 `session-rows.tsx`）；替换的自己决定什么时候画、画什么，不画就显示时间。 */
+export const SessionRowMark = codingWeb.component<{ readonly row: RailRow }>("session-row-mark");
+
 /**
  * The rail's foot below the rail, the sidebar's or the phone drawer's, over its model (`RailFootModel`: where it is
  * drawn, Pi's Settings, Inbox, the things switch); the built-in draws the Pi mark, Collapse, Inbox, the things switch and ⚙.

@@ -18,7 +18,7 @@ import { SessionStatusMark } from "./session-status.tsx";
  * A session row's mark, at its end in its time's place: its status mark while it has one (unread, working, failed);
  * none for an idle row (its time shows) and an inert one.
  */
-export function SessionRowMark({ row }: { readonly row: RailRow }) {
+export function SessionRowMarkView({ row }: { readonly row: RailRow }) {
 	if (row.kind !== "workspace" || row.presence.kind !== "present") return null;
 	const status = markOf(row.presence);
 	return status === "idle" ? null : <SessionStatusMark reason={reasonOf(row.presence)} status={status} />;
