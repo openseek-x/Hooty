@@ -11,7 +11,7 @@ export const HOOTY_CLOUD: {
 	readonly site: string;
 	/** 国内验收网关和海外正式网关都不接收第三方 API 密钥。 */
 	readonly isHooty: (gateway: string) => boolean;
-	/** 默认站点保留本人远程访问。自建网关继续沿用原有能力。 */
+	/** 仅国内验收网关限制共享和工具。具体工具由服务端按配置提供。 */
 	readonly supports: (feature: HootyCloudFeature, gateway: string) => boolean;
 	readonly has: Record<HootyCloudFeature, boolean>;
 } = {
@@ -21,13 +21,13 @@ export const HOOTY_CLOUD: {
 		return gateway === HOOTY_CLOUD.gateway || gateway === "https://gw.hooty.cn";
 	},
 	supports(feature, gateway) {
-		if (HOOTY_CLOUD.isHooty(gateway) && (feature === "sharing" || feature === "tools")) return false;
+		if (gateway === "https://gw.hooty.cn" && (feature === "sharing" || feature === "tools")) return false;
 		return HOOTY_CLOUD.has[feature];
 	},
 	has: {
 		// 卖模型走单独的中转站，这一项以后也不开。
 		models: false,
-		// 云端工具：联网搜索和读网页。
+		// 云端工具：发布链接，配置了搜索密钥时还可联网搜索和读网页。
 		tools: true,
 		// 在一台电脑里操作另一台。
 		machines: true,

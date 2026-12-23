@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe("the gateway", () => {
-	it("默认站点只保留本人的远程访问，自建网关可用原有功能", () => {
+	it("海外站和自建网关支持共享与工具，国内验收站仍限本人", () => {
 		assert.equal(radiusGateway(), "https://gw.hooty.dev");
 		assert.equal(shellOf(radiusGateway()), "https://hooty.dev");
 		assert.equal(HOOTY_CLOUD.isHooty(radiusGateway()), true);
@@ -26,7 +26,7 @@ describe("the gateway", () => {
 		assert.equal(HOOTY_CLOUD.isHooty("https://gw.hooty.dev.example.com"), false);
 		for (const key of ["sharing", "tools"] as const) {
 			assert.equal(HOOTY_CLOUD.supports(key, "https://gw.hooty.cn"), false);
-			assert.equal(HOOTY_CLOUD.supports(key, radiusGateway()), false);
+			assert.equal(HOOTY_CLOUD.supports(key, radiusGateway()), true);
 			assert.equal(HOOTY_CLOUD.supports(key, "http://127.0.0.1:8480"), true);
 		}
 		assert.equal(HOOTY_CLOUD.supports("machines", radiusGateway()), true);

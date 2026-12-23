@@ -31,29 +31,28 @@ type Words = {
 const SIMPLIFIED: Words = {
 	cloud: "Hooty 云",
 	path: ["全局 → Radius 连接", "设置 → Hooty 云"],
-	about: "登录 Hooty 云后，可以用手机从任何地方打开这台电脑，在这里操作别的机器，AI 也能联网搜索、把文件发布成链接。",
+	about: "登录 Hooty 云后，可以用手机从任何地方打开这台电脑，在这里操作别的机器，也可以让 AI 发布文件链接。",
 	rewritten: {
 		"pi.home": { fromRadius: (count) => `本设备 · ${formatNumber(count)} 台来自 Hooty 云` },
 		"pi.onboarding": {
 			anywhereText: "登录 Hooty 云后，在手机或别的电脑的浏览器里也能接着聊。",
 			radiusWhy:
-				"可以不登录，这台电脑上的功能都能用。以后想用手机打开、请别人进来、操作别的机器，或者让 AI 联网搜索、发布链接，再到“设置 → Hooty 云”登录也行。",
+				"可以不登录，这台电脑上的功能都能用。以后想用手机打开、请别人进来、操作别的机器，或者让 AI 发布链接，再到“设置 → Hooty 云”登录也行。",
 		},
 		"pi.radius": {
 			connectionTitle: "Hooty 云",
 			signedOutHint:
-				"登录后，可以用手机从任何地方打开这台电脑，把会话分享给别人，在这里操作别的机器，AI 也能联网搜索、把文件发布成链接。不登录也能用，这台电脑上的功能不受影响。",
+				"登录后，可以用手机从任何地方打开这台电脑，把会话分享给别人，在这里操作别的机器，也可以让 AI 发布文件链接。不登录也能用，这台电脑上的功能不受影响。",
 			signOutHint:
 				"退出后，手机就打不开这台电脑了，你分享过的人也进不来，在这里也操作不了别的机器，AI 也不能联网搜索和发布链接，重新登录就能恢复。已经发布的链接不受影响。这台电脑上的会话和设置都还在。",
 			accountFailed: "没能连上 Hooty 云。请检查网络；如果提示登录已失效，请在“设置 → Hooty 云”中重新登录。",
 			remoteHint: "用手机或别的电脑的浏览器打开这台电脑。除了你自己，只有你分享过的人能打开。",
 			remoteNotEnabled: "Hooty 云还没有为这个账号开通远程访问。开通后会自动连上。",
 			// 云端只有联网搜索、读网页和发布链接，没有模型。内容会发给谁要写明白。
-			modelsAndTools: "联网和发布",
-			toolsSwitch: "让 AI 联网搜索、发布链接",
-			toolsHint:
-				"AI 可以自己上网查资料、读网页。搜索词和网址会经过 Hooty 云发给 DeepSeek 去查，Hooty 云只记次数，不记内容。让它发布的文件存在 Hooty 云，没公开的别人打不开。",
-			integrationHint: "联网搜索每天的次数有上限，用完了第二天恢复。",
+			modelsAndTools: "云端工具",
+			toolsSwitch: "允许 AI 使用云端工具",
+			toolsHint: "发布的文件保存在 Hooty 云，默认仅自己可见。公开发布前会请你确认。",
+			integrationHint: "联网搜索和读网页需要云端另行开通。开通后，搜索词和网址会通过 Hooty 云发给 DeepSeek。",
 			ownerOnlyTools: "只有这台电脑的所有者能改这个开关。",
 			// 两件事要分清：在这里操作别的机器，和让别的 Hooty 操作这台电脑。
 			machines: "操作别的机器",
@@ -112,28 +111,27 @@ const SIMPLIFIED: Words = {
 const TRADITIONAL: Words = {
 	cloud: "Hooty 雲",
 	path: ["全域 → Radius 連線", "設定 → Hooty 雲"],
-	about: "登入 Hooty 雲後，可以用手機從任何地方開啟這部電腦，在這裡操作別的機器，AI 也能聯網搜尋、把檔案發布成連結。",
+	about: "登入 Hooty 雲後，可以用手機從任何地方開啟這部電腦，在這裡操作別的機器，也可以讓 AI 發布檔案連結。",
 	rewritten: {
 		"pi.home": { fromRadius: (count) => `這部裝置 · ${formatNumber(count)} 台來自 Hooty 雲` },
 		"pi.onboarding": {
 			anywhereText: "登入 Hooty 雲後，在手機或別的電腦的瀏覽器裡也能接著聊。",
 			radiusWhy:
-				"可以不登入，這部電腦上的功能都能用。以後想用手機開啟、請別人進來、操作別的機器，或者讓 AI 聯網搜尋、發布連結，再到「設定 → Hooty 雲」登入也行。",
+				"可以不登入，這部電腦上的功能都能用。以後想用手機開啟、請別人進來、操作別的機器，或者讓 AI 發布連結，再到「設定 → Hooty 雲」登入也行。",
 		},
 		"pi.radius": {
 			connectionTitle: "Hooty 雲",
 			signedOutHint:
-				"登入後，可以用手機從任何地方開啟這部電腦，把工作階段分享給別人，在這裡操作別的機器，AI 也能聯網搜尋、把檔案發布成連結。不登入也能用，這部電腦上的功能不受影響。",
+				"登入後，可以用手機從任何地方開啟這部電腦，把工作階段分享給別人，在這裡操作別的機器，也可以讓 AI 發布檔案連結。不登入也能用，這部電腦上的功能不受影響。",
 			signOutHint:
 				"登出後，手機就打不開這部電腦了，您分享過的人也進不來，在這裡也操作不了別的機器，AI 也不能聯網搜尋和發布連結，重新登入就能恢復。已經發布的連結不受影響。這部電腦上的工作階段和設定都還在。",
 			accountFailed: "沒能連上 Hooty 雲。請檢查網路；如果提示登入已失效，請在「設定 → Hooty 雲」重新登入。",
 			remoteHint: "用手機或別的電腦的瀏覽器開啟這部電腦。除了您自己，只有您分享過的人能開啟。",
 			remoteNotEnabled: "Hooty 雲還沒有為這個帳號開通遠端存取。開通後會自動連上。",
-			modelsAndTools: "聯網和發布",
-			toolsSwitch: "讓 AI 聯網搜尋、發布連結",
-			toolsHint:
-				"AI 可以自己上網查資料、讀網頁。搜尋詞和網址會經過 Hooty 雲傳給 DeepSeek 去查，Hooty 雲只記次數，不記內容。讓它發布的檔案存在 Hooty 雲，沒公開的別人打不開。",
-			integrationHint: "聯網搜尋每天的次數有上限，用完了第二天恢復。",
+			modelsAndTools: "雲端工具",
+			toolsSwitch: "允許 AI 使用雲端工具",
+			toolsHint: "發布的檔案儲存在 Hooty 雲，預設僅自己可見。公開發布前會請你確認。",
+			integrationHint: "聯網搜尋和讀網頁需要雲端另行開通。開通後，搜尋詞和網址會透過 Hooty 雲傳給 DeepSeek。",
 			ownerOnlyTools: "只有這部電腦的擁有者能改這個開關。",
 			machines: "操作別的機器",
 			syncSwitch: "顯示我的機器",
