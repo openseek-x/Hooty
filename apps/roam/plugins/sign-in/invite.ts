@@ -32,6 +32,7 @@ import {
 	SignInProviders,
 	SignIns,
 } from "./contract.server.ts";
+import { wordsFor } from "./hooty-pages.ts";
 import { inviteLinkPage, linkAnswer, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
@@ -51,7 +52,11 @@ export function serveInvite(host: FacetHost<PiRoamPrincipal>): void {
 			public: true as const,
 			handler: async (request: HttpRequest): Promise<HttpResponse> => ({
 				kind: "html",
-				body: inviteLinkPage(asRequested(INVITE_PATH, request.path), request.nonce),
+				body: inviteLinkPage(
+					asRequested(INVITE_PATH, request.path),
+					request.nonce,
+					wordsFor(request.headers.get("accept-language")),
+				),
 			}),
 		};
 		// No routes under the providers' prefix: an invite link points at the base's address, served below.

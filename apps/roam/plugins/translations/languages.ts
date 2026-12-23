@@ -9,6 +9,7 @@ import { japanese } from "./catalogs/ja.ts";
 import { korean } from "./catalogs/ko.ts";
 import { simplifiedChinese } from "./catalogs/zh-Hans.ts";
 import { traditionalChinese } from "./catalogs/zh-Hant.ts";
+import { hootySimplified, hootyTraditional, keepsRadius } from "./hooty.ts";
 
 /** A language's texts: one catalog per namespace of the built-in plugins and the base, and the plugins' own words. */
 export type LanguageTexts = {
@@ -22,11 +23,12 @@ export type LanguageTexts = {
 
 /** Every language offered. */
 export const languages: readonly LanguageTexts[] = [
-	german,
-	japanese,
-	simplifiedChinese,
-	traditionalChinese,
-	korean,
-	spanish,
-	french,
+	keepsRadius(german),
+	keepsRadius(japanese),
+	// Hooty：中文里 Radius 说成“Hooty 云”。
+	hootySimplified(simplifiedChinese),
+	hootyTraditional(traditionalChinese),
+	keepsRadius(korean),
+	keepsRadius(spanish),
+	keepsRadius(french),
 ];

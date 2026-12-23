@@ -89,10 +89,15 @@ function adopted(attempt: AttemptId) {
 }
 
 /** The browser's return to `redirect` with `query`, as its host. */
-function back(redirect: URL, query: string) {
+function back(redirect: URL, query: string, language = "en") {
 	return send("GET", `${redirect.pathname}?${query}`, {
 		host: redirect.host,
-		headers: { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
+		headers: {
+			"accept-language": language,
+			"sec-fetch-site": "cross-site",
+			"sec-fetch-mode": "navigate",
+			"sec-fetch-dest": "document",
+		},
 	});
 }
 
@@ -152,6 +157,14 @@ describe("the callback", () => {
 		const { address } = (await adopted(attempt)) as { address: string };
 		assert.equal(address, `${redirect.href}?code=the-code&state=${state}`);
 		assert.equal((await back(redirect, `state=${state}&code=the-code`)).status, 400, "used once");
+	});
+
+	it("中文浏览器看到的是中文，没登成也是", async () => {
+		const chinese = "zh-CN,zh;q=0.9,en;q=0.8";
+		const lost = await back(redirect, "state=nobody&code=the-code", chinese);
+		assert.match(lost.body, /<h1>登录没有完成<\/h1>/);
+		const answer = await back(redirect, `state=${state}&code=the-code`, chinese);
+		assert.match(answer.body, /<html lang="zh-Hans">[\s\S]*<h1>快好了<\/h1>/);
 	});
 
 	it("ends the attempt on the provider's denial", async () => {

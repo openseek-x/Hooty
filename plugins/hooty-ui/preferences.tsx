@@ -1,4 +1,4 @@
-// 加进“偏好设置”的一组：运行命令前要不要问，做完了要不要提醒。以后零散的开关也放这里，不另开一栏。
+// 加进“偏好设置”的一组：运行命令或发布前要不要问，做完了要不要提醒。以后零散的开关也放这里，不另开一栏。
 
 import { type FacetSelf, oneOf } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, PickRow, SwitchRow, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";

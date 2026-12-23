@@ -1,7 +1,7 @@
 {
-	"name": "Pi Roam",
-	"short_name": "Pi Roam",
-	"description": "One Pi per person: your sessions, workspaces and apps",
+	"name": "Hooty",
+	"short_name": "Hooty",
+	"description": "你的 AI 工作台：聊天、办公、写代码",
 	"id": "/",
 	"start_url": "/",
 	"scope": "/",

@@ -55,6 +55,7 @@ import {
 	type RequestHead,
 } from "./remote-protocol.ts";
 import { MESSAGE_MAX_BYTES, type SocketOpen, socketChannel } from "./remote-socket.ts";
+import { rosterChanged } from "./roster-hint.ts";
 
 /** What the link works with besides its context. */
 export type LinkParts = {
@@ -338,6 +339,10 @@ class HostLink implements ChannelSink {
 				this.control({ version: 2, type: "pong" });
 				return;
 			case "pong":
+				return;
+			case "roster_changed":
+				// Hooty：团队里的人变了，马上重新拉名单。
+				rosterChanged(this.#parts.access);
 				return;
 			case "credit":
 				this.#channels.get(message.connection_id)?.credit(message.bytes);

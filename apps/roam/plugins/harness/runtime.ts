@@ -338,7 +338,8 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
 		},
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
 		locations,
-		env: (location, context) => opened.value.parts.env(location, context),
+		// Hooty：别的机器要用会话自己的身份去连。调用的人没带上时在这里补，不然提前读那边的 AGENTS.md 会失败，第一次回答就看不到它。
+		env: (location, context) => opened.value.parts.env(location, withChordHost(runtime.value.host, context)),
 		ready,
 		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat }, context) => {
 			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))

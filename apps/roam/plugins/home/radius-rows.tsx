@@ -3,9 +3,10 @@
 // backups of this Pi are the backup thing's, on while it is on and goes to Radius, else coming soon (backups can't be
 // turned on yet);
 // machines are This device and the owner's machines at Radius, the row opening the Radius thing's settings.
+// Hooty：云端没有备份、没有“别的机器”时，那两行不显示。
 
 import { Switch } from "@earendil-works/elanor-react";
-import { idOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, idOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { BackupKind } from "@earendil-works/pi-roam/v1/backup";
 import { RadiusAccount, RadiusModels } from "@earendil-works/pi-roam/v1/radius";
 import {
@@ -89,29 +90,33 @@ export function RadiusRows({ pi }: { readonly pi: WorkspaceId }) {
 					id={remoteId}
 					title={t("openAnywhere")}
 				/>
-				<Row
-					Icon={CloudIcon}
-					end={<span className={rows.value}>{backupOn ? t("on") : t("comingSoon")}</span>}
-					title={t("backupsOfPi")}
-				/>
-				<button
-					aria-describedby={machinesId}
-					aria-label={t("machines")}
-					className={rows.row}
-					onClick={() => links.open({ kind: "thing", workspace: pi, thing: radiusId }, SETTINGS)}
-					type="button"
-				>
-					<span aria-hidden="true" className={rows.mark}>
-						<ComputerIcon />
-					</span>
-					<span className={rows.key}>
-						{t("machines")}
-						<span className={rows.detail} id={machinesId}>
-							{t("fromRadius", fromRadius)}
+				{HOOTY_CLOUD.has.backup ? (
+					<Row
+						Icon={CloudIcon}
+						end={<span className={rows.value}>{backupOn ? t("on") : t("comingSoon")}</span>}
+						title={t("backupsOfPi")}
+					/>
+				) : null}
+				{HOOTY_CLOUD.has.machines ? (
+					<button
+						aria-describedby={machinesId}
+						aria-label={t("machines")}
+						className={rows.row}
+						onClick={() => links.open({ kind: "thing", workspace: pi, thing: radiusId }, SETTINGS)}
+						type="button"
+					>
+						<span aria-hidden="true" className={rows.mark}>
+							<ComputerIcon />
 						</span>
-					</span>
-					<ChevronRightIcon />
-				</button>
+						<span className={rows.key}>
+							{t("machines")}
+							<span className={rows.detail} id={machinesId}>
+								{t("fromRadius", fromRadius)}
+							</span>
+						</span>
+						<ChevronRightIcon />
+					</button>
+				) : null}
 			</div>
 			<ErrorLine text={remoteAction.error} />
 		</section>

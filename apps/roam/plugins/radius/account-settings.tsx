@@ -2,9 +2,11 @@
 // other Admins and anyone seeing the inherited settings read the state. A switch a lock from the config files fixes
 // (`useLockedFields`) is read only for everyone, the lock's words below the switches; while that loads, none is
 // offered.
+//
+// Hooty：我们的云端没有的那几样（`HOOTY_CLOUD.has`）不显示。
 
 import { Notice, Stack } from "@earendil-works/elanor-react";
-import { thingsMessages } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, thingsMessages } from "@earendil-works/pi-roam/v1";
 import {
 	type Access,
 	ActionRow,
@@ -85,7 +87,7 @@ export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsPr
 						</RowNote>
 					)}
 					<AccountRemote fixed={fixed} manage={manage} owner={owner} />
-					<AccountMachines fixed={fixed} manage={manage} owner={owner} />
+					{HOOTY_CLOUD.has.machines ? <AccountMachines fixed={fixed} manage={manage} owner={owner} /> : null}
 				</>
 			) : (
 				<PortForwards />

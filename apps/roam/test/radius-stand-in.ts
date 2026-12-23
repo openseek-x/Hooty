@@ -49,6 +49,10 @@ export type StandInOAuth = {
 	expiresIn: number;
 	/** Whether a refresh is refused (`invalid_grant`), as for a refresh token Radius revoked. */
 	refuseRefresh: boolean;
+	/** Whether the token endpoint and the revocation answer 503, as a cloud that is down for now. */
+	down: boolean;
+	/** The tokens a signed-out or replaced sign-in had revoked, in order. */
+	readonly revoked: string[];
 	/** The addresses the authorization page sent the browser back to, in order. */
 	readonly redirects: string[];
 	/** How many refreshes were asked for. */
@@ -105,6 +109,8 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 		contexts: () => contexts,
 		expiresIn: 3600,
 		refuseRefresh: false,
+		down: false,
+		revoked: [],
 		redirects: [],
 		refreshes: () => refreshed,
 		valid: new Set(),
@@ -155,6 +161,15 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 					expires_in: 600,
 					interval: 1,
 				});
+				return true;
+			}
+			if (state.down && request.method === "POST" && /^\/v1\/oauth\/(?:token|revoke)$/.test(url.pathname)) {
+				send(response, 503, { error: "temporarily_unavailable" });
+				return true;
+			}
+			if (request.method === "POST" && url.pathname === "/v1/oauth/revoke") {
+				state.revoked.push(new URLSearchParams(body).get("token") ?? "");
+				send(response, 200, { ok: true });
 				return true;
 			}
 			if (request.method === "POST" && url.pathname === "/v1/oauth/token") {

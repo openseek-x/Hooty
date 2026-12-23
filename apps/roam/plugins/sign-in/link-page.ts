@@ -12,7 +12,7 @@
 import { type Ctx, type PersonId, type PiRoamPrincipal, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/pi-roam/v1/server";
 import { People, type RefusalReason } from "@earendil-works/pi-roam/v1/server";
-import { messages } from "./messages.ts";
+import { ENGLISH, LOOK, type Say } from "./hooty-pages.ts";
 
 /** The page's storage key, as script text. */
 const STORAGE = JSON.stringify(SIGN_IN_STORAGE);
@@ -21,15 +21,16 @@ const STORAGE = JSON.stringify(SIGN_IN_STORAGE);
  * The owner link's page at `path`: its script (the response's nonce) posts the fragment's token there, keeps the
  * sign-in token the answer brings and opens the place the answer names; a refusal says the link is used up, a request
  * that got no answer to read says to try again.
+ * Hooty：`say` 决定这一页说哪种语言。
  */
-export function linkPage(path: string, nonce: string): string {
-	return page(nonce, PAGE_STYLESHEETS, "", [
+export function linkPage(path: string, nonce: string, say: Say = ENGLISH): string {
+	return page(say, nonce, PAGE_STYLESHEETS, "", [
 		...prelude(path),
 		`const done = (answer) => { if (answer?.token) localStorage.setItem(${STORAGE}, answer.token);`,
 		"  if (answer?.open) { location.replace(answer.open); return; }",
 		// No answer: the request failed (the network, the server), so the link may still be good.
 		"  status.textContent = answer === undefined",
-		`    ? ${JSON.stringify(messages("linkFailed"))} : ${JSON.stringify(messages("linkUsed"))}; still(answer); };`,
+		`    ? ${JSON.stringify(say("linkFailed"))} : ${JSON.stringify(say("linkUsed"))}; still(answer); };`,
 		"post({ token }).then(done);",
 	]);
 }
@@ -40,18 +41,19 @@ export function linkPage(path: string, nonce: string): string {
  * When the answer asks for a name (a newcomer), it shows "Your name", offering the inviter's note (a one-use link's), and posts the token
  * again with the name typed, trimmed. A refusal (403 with its reason) is worded by its reason; any other failure says to
  * try again.
+ * Hooty：`say` 决定这一页说哪种语言。
  */
-export function inviteLinkPage(path: string, nonce: string): string {
+export function inviteLinkPage(path: string, nonce: string, say: Say = ENGLISH): string {
 	const body = [
 		"<form id=join hidden>",
-		`<label for=name>${messages("yourName")}</label>`,
+		`<label for=name>${say("yourName")}</label>`,
 		"<input id=name name=name required maxlength=200 autocomplete=name>",
-		`<p class=hint>${messages("yourNameHint")}</p>`,
-		`<button type=submit>${messages("join")}</button>`,
+		`<p class=hint>${say("yourNameHint")}</p>`,
+		`<button type=submit>${say("join")}</button>`,
 		"</form>",
 	].join("\n");
 	const stylesheets = PAGE_STYLESHEETS.map((href) => `${path}${href.slice(1)}`);
-	return page(nonce, stylesheets, body, [
+	return page(say, nonce, stylesheets, body, [
 		...prelude(path),
 		"const form = document.getElementById('join');",
 		"const name = document.getElementById('name');",
@@ -59,9 +61,9 @@ export function inviteLinkPage(path: string, nonce: string): string {
 		"  if (answer?.open) { location.replace(answer.open); return; }",
 		"  if (answer?.ask) { status.hidden = true; form.hidden = false; name.value = answer.ask.note; name.focus();",
 		"    form.querySelector('button').disabled = false; return; }",
-		`  const refusals = ${JSON.stringify(refusals())};`,
+		`  const refusals = ${JSON.stringify(refusals(say))};`,
 		"  form.hidden = true; status.hidden = false;",
-		`  status.textContent = refusals[answer?.refused] ?? ${JSON.stringify(messages("linkFailed"))}; still(answer); };`,
+		`  status.textContent = refusals[answer?.refused] ?? ${JSON.stringify(say("linkFailed"))}; still(answer); };`,
 		"form.addEventListener('submit', (event) => { event.preventDefault();",
 		"  const typed = name.value.trim(); if (typed === '') return;",
 		"  form.querySelector('button').disabled = true; post({ token, name: typed }).then(done); });",
@@ -70,13 +72,13 @@ export function inviteLinkPage(path: string, nonce: string): string {
 }
 
 /** Each refusal's words on an invite link's page, by its reason. */
-function refusals(): { readonly [R in RefusalReason]: string } {
+function refusals(say: Say): { readonly [R in RefusalReason]: string } {
 	return {
-		invalid: messages("refusedInvalid"),
-		expired: messages("refusedExpired"),
-		gone: messages("refusedGone"),
-		inviter: messages("refusedInviter"),
-		groupGone: messages("refusedGroupGone"),
+		invalid: say("refusedInvalid"),
+		expired: say("refusedExpired"),
+		gone: say("refusedGone"),
+		inviter: say("refusedInviter"),
+		groupGone: say("refusedGroupGone"),
 	};
 }
 
@@ -138,20 +140,26 @@ const LINK_STYLESHEET = "link.css";
  * into Pi, then `body`, in a centred column; then `script` (its lines) with `nonce`; it links `stylesheets` before
  * `link.css`.
  */
-function page(nonce: string, stylesheets: readonly string[], body: string, script: readonly string[]): string {
+function page(
+	say: Say,
+	nonce: string,
+	stylesheets: readonly string[],
+	body: string,
+	script: readonly string[],
+): string {
 	return [
 		"<!doctype html>",
-		'<html lang="en">',
+		say === ENGLISH ? '<html lang="en">' : '<html lang="zh-Hans">',
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
-		"<title>Pi Roam</title>",
+		say === ENGLISH ? "<title>Pi Roam</title>" : "<title>Hooty</title>",
 		...[...stylesheets, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
 		"<main>",
-		`<p id=status>${messages("signingIn")}</p>`,
+		`<p id=status>${say("signingIn")}</p>`,
 		"<div id=still hidden>",
-		`<p>${slotted(messages("stillSignedIn", SLOT), "<strong id=who></strong>")}</p>`,
-		`<p>${slotted(messages("nextTime", SLOT), '<a id=address href="/"></a>')}</p>`,
-		`<a id=open href="/">${messages("continueToPi")}</a>`,
+		`<p>${slotted(say("stillSignedIn", SLOT), "<strong id=who></strong>")}</p>`,
+		`<p>${slotted(say("nextTime", SLOT), '<a id=address href="/"></a>')}</p>`,
+		`<a id=open href="/">${say("continueToPi")}</a>`,
 		"</div>",
 		body,
 		"</main>",
@@ -246,4 +254,4 @@ button, #open {
 #open { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 #open:hover, button:hover:not(:disabled) { background: var(--semantic-color-background-fill-primary-hover); }
 button:disabled { cursor: not-allowed; opacity: var(--semantic-number-opacity-disabled); }
-`);
+${LOOK}`);

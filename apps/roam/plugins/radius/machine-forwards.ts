@@ -15,6 +15,7 @@ import {
 	type Context,
 	checkValue,
 	type FollowObserver,
+	HOOTY_CLOUD,
 	int,
 	lit,
 	type NativeWatchable,
@@ -59,6 +60,8 @@ export function serveMachineForwards(
 	object: StoreSelf<PiRoamPrincipal>,
 	connections: WeakMap<MachineHost, Connection>,
 ): void {
+	// Hooty：云端不能给端口网址时不登记，机器的设置里就没有端口这一块，AI 也不会去开。
+	if (!HOOTY_CLOUD.has.ports) return;
 	const keep = object.registry(MachineConnections);
 	const access = object.registry(RadiusAccess);
 	const things = object.get(Things, {});

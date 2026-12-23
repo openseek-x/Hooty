@@ -6,7 +6,7 @@
 // outside Radius's page), else the same link. Nothing for anyone else, or while what they read loads.
 
 import { CopyButton, Input, Link, Stack } from "@earendil-works/elanor-react";
-import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	RowNote,
 	useLinks,
@@ -24,9 +24,12 @@ import { RadiusAccount, type RadiusAccountId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SETTINGS } from "./own.ts";
 
-/** Under an invite link that works only on this device: an owner's link to turning remote access on. */
+/**
+ * Under an invite link that works only on this device: an owner's link to turning remote access on.
+ * Hooty：云端还不能请别人进来时不显示，开了远程访问，别人也进不来。
+ */
 export function RemoteOffer() {
-	return <InPi>{(at) => <ToSettings at={at} />}</InPi>;
+	return HOOTY_CLOUD.has.sharing ? <InPi>{(at) => <ToSettings at={at} />}</InPi> : null;
 }
 
 /**

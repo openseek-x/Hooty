@@ -17,10 +17,13 @@
 // refused again (never a switch-off), at its turn in the line. While a lock on the account is being applied or held
 // closed (`effectsOpen`), Pi follows no switch: nothing is made or deleted (a restored switch on isn't acted on before
 // the lock's push lands); a pass runs once it opens.
+//
+// Hooty：我们的云端没有的那一样，开关当作关着：不做，以前做过的删掉。云端有了以后按存着的开关来。
 
 import {
 	bool,
 	type Ctx,
+	HOOTY_CLOUD,
 	type KindName,
 	lit,
 	obj,
@@ -44,7 +47,7 @@ import {
 	ThingKinds,
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
-import { type AccountSwitch, accountLock } from "./account-lock.ts";
+import { accountLock } from "./account-lock.ts";
 import { RadiusAccess } from "./contract.server.ts";
 import { RadiusAccount } from "./contract.ts";
 
@@ -97,7 +100,7 @@ export type Keeping = {
 export function keepOne(
 	self: Self<PiRoamPrincipal>,
 	kept: SingletonHandle<Kept>,
-	field: AccountSwitch,
+	field: "models" | "tools",
 	kind: KindName,
 	what: string,
 	make: (ctx: Ctx<PiRoamPrincipal>) => Promise<ThingId | undefined>,
@@ -108,6 +111,7 @@ export function keepOne(
 	// Pi follows the switch only while no lock on the account is being applied or held closed.
 	const open = effectsOpen(self, RadiusAccount.name);
 	let line: Promise<unknown> = Promise.resolve();
+	const isOn = ({ on }: Kept) => on && HOOTY_CLOUD.has[field];
 
 	/** Changes the document by `change`, refused at its commit while a lock keeps the switch (`field`) as it is. */
 	const write = (change: { on?: boolean; place?: Place }, ctx: Ctx<PiRoamPrincipal>) =>
@@ -211,8 +215,8 @@ export function keepOne(
 	const follow = async (ctx: Ctx<PiRoamPrincipal>) => {
 		if (!open.value) return;
 		await reconcile(ctx);
-		const { on, place } = kept.value;
-		if (!on) {
+		const { place } = kept.value;
+		if (!isOn(kept.value)) {
 			if (place.kind !== "made") return;
 			await write({ place: { kind: "going", thing: place.thing } }, ctx);
 			// Refused (it lives in an archived place, or a lock keeping it came in): it stays the plugin's.
@@ -250,8 +254,8 @@ export function keepOne(
 	 */
 	const retryMake = (ctx: Ctx<PiRoamPrincipal>) =>
 		unawaited(`radius: the ${what} was not made`, ctx, async () => {
-			const { on, place } = kept.value;
-			if (on && (place.kind === "none" || place.kind === "making")) await follow(ctx);
+			const { place } = kept.value;
+			if (isOn(kept.value) && (place.kind === "none" || place.kind === "making")) await follow(ctx);
 		});
 	// Device policy's part for the kept kind changed (a restriction that refused its make lifted, say): its make tried
 	// again. The last part seen is kept, so a change folded with others is never lost; an edit that changes nothing of it
@@ -267,7 +271,7 @@ export function keepOne(
 		return changed ? retryMake(ctx) : undefined;
 	});
 	return {
-		on: self.derive([kept], ([{ on }]) => on),
+		on: self.derive([kept], ([now]) => isOn(now)),
 		// The owner's write and its pass are one job: no other pass carries out the change the owner waits to hear of.
 		setOn: async (on, ctx) => {
 			await inLine(async () => {

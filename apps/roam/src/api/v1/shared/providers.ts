@@ -7,6 +7,7 @@
 import type { OAuthCredential, Provider } from "@earendil-works/pi-ai";
 import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
 import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
+import { HOOTY_CLOUD } from "./hooty-cloud.ts";
 
 registerLazyOAuthFlows();
 registerLazyBedrockProvider();
@@ -16,7 +17,10 @@ export async function loadProvider(id: string): Promise<Provider | undefined> {
 	return Object.hasOwn(BUILT_IN, id) ? BUILT_IN[id]!() : undefined;
 }
 
-/** pi-ai's default Radius gateway (`DEFAULT_RADIUS_GATEWAY`). */
+/**
+ * pi-ai's default Radius gateway (`DEFAULT_RADIUS_GATEWAY`).
+ * Hooty：只用来认旧登录是谁发的，永远是官方的地址。换成我们的，官方发的令牌就会被送到我们的云端。
+ */
 const DEFAULT_RADIUS_GATEWAY = "https://radius.pi.dev";
 
 /** The host names that are this machine. */
@@ -25,10 +29,10 @@ const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 /**
  * The Radius gateway this Pi uses, one rule for pi-ai's Radius provider and the Radius plugin:
  * `PI_ROAM_RADIUS_GATEWAY`'s origin when set (another Radius, a test's stand-in), `https:` unless it is this machine (a
- * stand-in on a loopback address); else Radius's own. Any other value throws, naming the variable.
+ * stand-in on a loopback address); else Hooty 云 (`HOOTY_CLOUD`). Any other value throws, naming the variable.
  */
 export function radiusGateway(): string {
-	return configuredOrigin("PI_ROAM_RADIUS_GATEWAY", DEFAULT_RADIUS_GATEWAY);
+	return configuredOrigin("PI_ROAM_RADIUS_GATEWAY", HOOTY_CLOUD.gateway);
 }
 
 /** pi.dev, where live model catalogs come from unless `PI_ROAM_MODEL_CATALOG` names another origin. */
@@ -63,6 +67,8 @@ function configuredOrigin(variable: string, fallback: string): string {
  * know where it came from). In Pi Roam each such credential came from the default gateway (the base passed none to
  * pi-ai's Radius provider then), so with `PI_ROAM_RADIUS_GATEWAY` set it is refused (sign in again) instead of sent
  * there.
+ * Hooty：官方的 API 密钥同样没写是谁发的，而我们不发 API 密钥，所以连我们的云端时不认任何 API 密钥（包括环境变量里的），
+ * 免得把官方的发到我们这里。
  */
 function withDefaultIssuer(provider: Provider): Provider {
 	const oauth = provider.auth.oauth;
@@ -73,7 +79,7 @@ function withDefaultIssuer(provider: Provider): Provider {
 	return {
 		...provider,
 		auth: {
-			...provider.auth,
+			...(radiusGateway() === HOOTY_CLOUD.gateway ? {} : provider.auth),
 			oauth: {
 				...oauth,
 				refresh: (credential, signal) => oauth.refresh(issued(credential), signal),

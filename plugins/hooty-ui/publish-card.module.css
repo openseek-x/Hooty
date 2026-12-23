@@ -1,0 +1,13 @@
+/* 发布好的链接：和对话一样宽。 */
+.card {
+	min-inline-size: 0;
+	max-inline-size: none;
+}
+
+/* 手机上按钮留够手指点的地方。 */
+@media (width < 48rem), (pointer: coarse) {
+	.actions > * {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}

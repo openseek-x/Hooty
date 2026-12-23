@@ -1,6 +1,8 @@
 // What the Pi adds on sign-in: Radius's models and the MCP server. Only the owner turns either switch, and neither one a
 // lock from the config files fixes (`fixed`).
+// Hooty：云端没有的那个开关不显示，两个都没有就整块不显示。
 
+import { HOOTY_CLOUD } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	RowHeading,
@@ -31,35 +33,48 @@ export function AccountSwitches({
 	const setModels = useAction(manage);
 	const setTools = useAction(manage);
 	if (models === undefined || tools === undefined) return null;
+	if (!HOOTY_CLOUD.has.models && !HOOTY_CLOUD.has.tools) return null;
 	return (
 		<>
 			<RowHeading>{t("modelsAndTools")}</RowHeading>
-			<RowList>
-				<SwitchRow
-					checked={models}
-					data={{ "data-radius-models": "" }}
-					description={t("modelsHint")}
-					disabled={setModels.pending}
-					label={t("modelsSwitch")}
-					onChange={
-						owner && !fixed("models") ? (on) => setModels.run((ctx) => manage.setModels({ on }, ctx)) : undefined
-					}
-				/>
-			</RowList>
-			<ErrorLine text={setModels.error} />
-			<RowList>
-				<SwitchRow
-					checked={tools}
-					data={{ "data-radius-tools": "" }}
-					description={t("toolsHint")}
-					disabled={setTools.pending}
-					label={t("toolsSwitch")}
-					onChange={
-						owner && !fixed("tools") ? (on) => setTools.run((ctx) => manage.setTools({ on }, ctx)) : undefined
-					}
-				/>
-			</RowList>
-			<ErrorLine text={setTools.error} />
+			{HOOTY_CLOUD.has.models ? (
+				<>
+					<RowList>
+						<SwitchRow
+							checked={models}
+							data={{ "data-radius-models": "" }}
+							description={t("modelsHint")}
+							disabled={setModels.pending}
+							label={t("modelsSwitch")}
+							onChange={
+								owner && !fixed("models")
+									? (on) => setModels.run((ctx) => manage.setModels({ on }, ctx))
+									: undefined
+							}
+						/>
+					</RowList>
+					<ErrorLine text={setModels.error} />
+				</>
+			) : null}
+			{HOOTY_CLOUD.has.tools ? (
+				<>
+					<RowList>
+						<SwitchRow
+							checked={tools}
+							data={{ "data-radius-tools": "" }}
+							description={t("toolsHint")}
+							disabled={setTools.pending}
+							label={t("toolsSwitch")}
+							onChange={
+								owner && !fixed("tools")
+									? (on) => setTools.run((ctx) => manage.setTools({ on }, ctx))
+									: undefined
+							}
+						/>
+					</RowList>
+					<ErrorLine text={setTools.error} />
+				</>
+			) : null}
 			<RowNote>{t("integrationHint")}</RowNote>
 		</>
 	);

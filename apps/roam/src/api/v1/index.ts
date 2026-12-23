@@ -766,6 +766,8 @@ export {
 	resolvedPath,
 	segmentsPath,
 } from "./shared/full-paths.ts";
+// Hooty：我们的云端在哪、有什么。
+export { HOOTY_CLOUD, type HootyCloudFeature } from "./shared/hooty-cloud.ts";
 export {
 	CallerKey,
 	EpochMs,

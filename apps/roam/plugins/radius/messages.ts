@@ -11,7 +11,8 @@ const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "sh
 export const messages = radiusPlugin.messages({
 	en: {
 		plugin: "Radius",
-		connectionTitle: "Connection",
+		// Hooty：和自带那一项存的名字（`seed`）一样，界面就按语言显示它（`src/things/names.ts`）。
+		connectionTitle: "Radius",
 		radiusMachine: "Radius machine",
 		tickManage: "Manage",
 		tickEdit: "Edit",

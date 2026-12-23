@@ -8,9 +8,10 @@
 // A link opens only where the Pi can be reached, and Pi Roam serves on this computer alone (127.0.0.1): Radius reaches
 // it from elsewhere. So with Radius not signed in (or its plugin off) the tip has no sharing at all: Next alone, going
 // on at once, and the chip opens nothing more than its own sheet.
+// Hooty：云端还不能请别人进来时，登录了也一样。
 
 import { Button } from "@earendil-works/elanor-react";
-import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Invite, Popover, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import { useRef, useState } from "react";
@@ -36,7 +37,7 @@ export function TourShare({ pi, session, tip }: TourShareProps) {
 	const [invite, setInvite] = useState<"never" | "open" | "closed">("never");
 	const anchor = useRef<HTMLDivElement>(null);
 	const tipped = tip !== undefined && invite === "never";
-	const shares = radius.kind === "ready" && radius.held.data.account.status === "signedIn";
+	const shares = HOOTY_CLOUD.has.sharing && radius.kind === "ready" && radius.held.data.account.status === "signedIn";
 	return (
 		<>
 			<div

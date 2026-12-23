@@ -1,4 +1,4 @@
-// 服务端：存“运行命令前”是哪一档，登记审批请求的类型，和通知要看的会话清单。
+// 服务端：存“运行命令或发布前”是哪一档，登记审批请求的类型、通知要看的会话清单、手机自己回来的那段脚本，和发布文件。
 
 import {
 	allow,
@@ -13,10 +13,19 @@ import {
 	query,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, OwnerAccess, serveRequestTypes, serveSelections } from "@earendil-works/pi-roam/v1/server";
+import {
+	callerKey,
+	OwnerAccess,
+	PageHeadScripts,
+	serveRequestTypes,
+	serveSelections,
+} from "@earendil-works/pi-roam/v1/server";
+import { BACK_IN } from "./back-in.ts";
 import { CommandApproval, CommandMode, DEFAULT_MODE, MODES, type Mode } from "./guard.ts";
 import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
+import { PublishApproval } from "./publishing.ts";
+import { servePublishedPage, servePublishing } from "./publishing-server.ts";
 import { RecentSessions } from "./recent-sessions.ts";
 
 /** 全局只有一行，`name` 固定是 `MODE`。 */
@@ -37,8 +46,11 @@ const SettingsStore = hooty.local("settings-store", {
 });
 
 export default defineFacet((host, self) => {
-	serveRequestTypes(self, [CommandApproval]);
+	serveRequestTypes(self, [CommandApproval, PublishApproval]);
+	servePublishing(host);
+	servePublishedPage(host);
 	serveSelections(host, [RecentSessions]);
+	self.contribute(PageHeadScripts, { source: BACK_IN, when: "signedOut" });
 	host.serve(SettingsStore, (_params, own) => {
 		const rows = own.table(Settings);
 		return {

@@ -3,7 +3,7 @@
 // Save stays visible. An empty name restores the device's name, shown as the field's placeholder.
 
 import { Button, Link } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { PortsKind, messages as portsMessages } from "@earendil-works/pi-roam/v1/ports";
 import {
 	ErrorLine,
@@ -141,9 +141,12 @@ function NameField({ manage, name }: { readonly manage: Managed; readonly name: 
 	);
 }
 
-/** Existing forwards can still be managed while signed out or remote access is off. Never open a session's override. */
+/**
+ * Existing forwards can still be managed while signed out or remote access is off. Never open a session's override.
+ * Hooty：云端不能给端口网址时不显示。
+ */
 export function PortForwards() {
-	const global = useWorkspace(PI_WORKSPACE, ["info"]);
+	const global = useWorkspace(HOOTY_CLOUD.has.ports ? PI_WORKSPACE : undefined, ["info"]);
 	const info = global.kind === "ready" ? global.held.data.info : undefined;
 	return info?.present ? <OpenPorts pi={info.workspace} /> : null;
 }

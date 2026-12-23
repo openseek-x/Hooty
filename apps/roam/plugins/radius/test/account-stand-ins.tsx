@@ -15,6 +15,7 @@ import {
 	standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { useThing } from "@earendil-works/pi-roam/v1/web";
+import "../../../test/every-cloud-feature.ts";
 import { RadiusAccountSettings } from "../account-settings.tsx";
 import {
 	type AccountState,

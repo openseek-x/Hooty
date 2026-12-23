@@ -5,6 +5,12 @@ import { connect } from "node:net";
 import type { Transport, TransportEvents } from "@earendil-works/pi-roam/v1/worker";
 import type { RadiusTarget } from "./own.ts";
 
+/** Hooty：AI 和看步骤的人都会看到这一句，要说清楚是怎么了，只给一个代号不够。 */
+const REFUSED: Readonly<Record<string, string>> = {
+	machineOffline: "The machine is offline: it is off, asleep or has no network, or its pi-env agent isn't running",
+	machineRemoved: "The machine was removed from the owner's account: add it again to use it",
+};
+
 /** A byte stream to the machine through the relay at `target`, for the pi-env session `token`. */
 export function relayed(target: RadiusTarget, token: string, events: TransportEvents): Promise<Transport> {
 	return new Promise((resolve, reject) => {
@@ -24,7 +30,10 @@ export function relayed(target: RadiusTarget, token: string, events: TransportEv
 			const end = answer.indexOf("\n");
 			if (end < 0) return;
 			const line = answer.subarray(0, end).toString("utf8");
-			if (line !== "ok") return reject(new Error(`radius: refused (${line.replace(/^error /, "")})`));
+			if (line !== "ok") {
+				const code = line.replace(/^error /, "");
+				return reject(new Error(`${REFUSED[code] ?? "The machine can't be reached"} (${code})`));
+			}
 			open = true;
 			resolve(transport);
 			const rest = answer.subarray(end + 1);
@@ -35,7 +44,7 @@ export function relayed(target: RadiusTarget, token: string, events: TransportEv
 			else reject(new Error(`radius: the server's relay can't be reached: ${error.message}`));
 		});
 		socket.on("close", () => {
-			if (open) events.end("The connection through Radius closed");
+			if (open) events.end("The connection to the machine closed");
 			else reject(new Error("radius: the server's relay closed the connection"));
 		});
 	});

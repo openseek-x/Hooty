@@ -64,6 +64,11 @@
 		pointer-events: none;
 	}
 
+	/* 会话分享出去后，“+”右边还有一个“聊天”开关，也要让出来。 */
+	[data-composer]:has([data-composer-chat-mode]) [data-composer-footer] {
+		inset-inline-start: 82px;
+	}
+
 	[data-composer-footer] > * {
 		pointer-events: auto;
 	}
@@ -220,13 +225,14 @@
 		block-size: 0;
 	}
 
-	[data-transcript-user="own"] > * {
+	/* 只有第一个是气泡；它下面可能还有一行小字和按钮。 */
+	[data-transcript-user="own"] > :first-child {
 		border-radius: 18px 18px 6px 18px;
 		background: var(--semantic-color-background-activity);
 	}
 
 	/* 时间不占位置，移上去时浮在气泡左边；排队中的备注照常显示。 */
-	[data-transcript-user="own"] > * > :last-child:has(> time) {
+	[data-transcript-user="own"] > :first-child > :last-child:has(> time) {
 		position: absolute;
 		inset-block-end: 10px;
 		inset-inline: auto calc(100% + 8px);
@@ -235,11 +241,11 @@
 		white-space: nowrap;
 	}
 
-	[data-transcript-user="own"]:is(:hover, :focus-within) > * > :last-child:has(> time) {
+	[data-transcript-user="own"]:is(:hover, :focus-within) > :first-child > :last-child:has(> time) {
 		opacity: 1;
 	}
 
-	[data-transcript-user="own"] > * > :first-child :is(div, p)::after {
+	[data-transcript-user="own"] > :first-child > :first-child :is(div, p)::after {
 		display: none;
 	}
 

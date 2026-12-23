@@ -39,6 +39,7 @@ import { componentOf, useThing } from "@earendil-works/pi-roam/v1/web";
 import { RecoveryKeyRow } from "@earendil-works/pi-roam/v1/web/secrets";
 import { LocationPicker, type LocationPickerProps } from "@earendil-works/pi-roam/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
+import "../../../test/every-cloud-feature.ts";
 import { BackupSettings, SETTINGS_READ } from "../backup-settings.tsx";
 import { BackupKind, type BackupTargetId, type Counts } from "../contract.ts";
 import { messages } from "../messages.ts";

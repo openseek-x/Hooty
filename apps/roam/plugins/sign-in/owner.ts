@@ -23,6 +23,7 @@ import {
 import { asRequested } from "./base-routes.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
+import { wordsFor } from "./hooty-pages.ts";
 import { linkAnswer, linkPage, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
@@ -47,7 +48,11 @@ export function serveOwner(host: FacetHost<PiRoamPrincipal>): void {
 			routes: {
 				"GET /": async (request) => ({
 					kind: "html",
-					body: linkPage(asRequested(OWNER_PATH, request.path), request.nonce),
+					body: linkPage(
+						asRequested(OWNER_PATH, request.path),
+						request.nonce,
+						wordsFor(request.headers.get("accept-language")),
+					),
 				}),
 				"GET /link.css": linkStylesheet,
 				"POST /": async (request, ctx) => {

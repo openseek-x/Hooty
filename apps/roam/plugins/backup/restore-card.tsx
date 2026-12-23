@@ -15,7 +15,14 @@
 // skipped in the first start's Machines step needs that machine first.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+	HOOTY_CLOUD,
+	idOf,
+	PI_WORKSPACE,
+	type Problem,
+	type WorkspaceId,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
@@ -218,11 +225,14 @@ function Steps({
 								value={null}
 								workspace={pi}
 							/>
-							<RadiusButton
-								onClick={() => look({ type: "radius", settings: {} })}
-								pending={looking.pending}
-								pi={pi}
-							/>
+							{/* Hooty：云端没有备份时，不从那里恢复。 */}
+							{HOOTY_CLOUD.has.backup ? (
+								<RadiusButton
+									onClick={() => look({ type: "radius", settings: {} })}
+									pending={looking.pending}
+									pi={pi}
+								/>
+							) : null}
 						</Stack>
 					</Stack>
 					<RestoreMachines pi={pi} />

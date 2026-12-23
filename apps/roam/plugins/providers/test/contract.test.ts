@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/pi-roam/v1";
 import type { AttemptId, FlowName, PromptId } from "@earendil-works/pi-roam/v1/auth";
+import "../../../test/every-cloud-feature.ts";
 import {
 	builtInModelProviders,
 	CompatibleKind,

@@ -58,6 +58,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor as waitForEver } from "@testing-library/dom";
 import { type ReactNode, useImperativeHandle } from "react";
+import "../../../test/every-cloud-feature.ts";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { GlobalStage } from "../global-stage.tsx";
 import { SessionMap } from "../session-frame.tsx";

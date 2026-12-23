@@ -114,11 +114,11 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 }
 
 describe("Radius's MCP server kept in Pi", () => {
-	it("is made at sign-in with the switch on, named radius, by the plugin, at the gateway's /mcp, through its source", async () => {
+	it("is made at sign-in with the switch on, named hooty, by the plugin, at the gateway's /mcp, through its source", async () => {
 		assert.deepEqual(await servers(), [], "none while signed out");
 		await w.signIn();
 		const [made] = await serversUntil((now) => now.length === 1);
-		assert.equal(made?.name, "radius");
+		assert.equal(made?.name, "hooty");
 		const row = await w.t.host.root(async (ctx) => {
 			const store = await thingsStore(w.t.host, ctx);
 			return await store.thing(made!.thing, ctx);

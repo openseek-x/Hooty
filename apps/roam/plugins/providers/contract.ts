@@ -7,6 +7,7 @@ import {
 	bool,
 	EpochMs,
 	editor,
+	HOOTY_CLOUD,
 	type IdOf,
 	int,
 	listOf,
@@ -416,13 +417,14 @@ const CONFIG_TICKS = {
  * configurable (`CONFIG_STATE`: Configure and Sign in), its key's source (`source`, `LoginSourceInfo`: a sign-in, an
  * owner's key value, none) and the last request's `problem`, plain: everyone let in sees them, as `info`. Its make's
  * sign-in is optional for a provider kept from a file.
+ * Hooty：云端不卖模型，那一种就不能新加，“添加模型服务”里也就没有它；以前加过的照旧。
  */
 export function builtInModelProvider(providerType: string) {
 	return providersPlugin.thing(providerType, {
 		implements: ModelProvider,
 		version: 1,
 		// A person signs in; an agent asks.
-		make: { atLeast: editor, for: "people" },
+		...(providerType !== "radius" || HOOTY_CLOUD.has.models ? { make: { atLeast: editor, for: "people" } } : {}),
 		state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
 		methods: CONFIG_METHODS,
 		ticks: CONFIG_TICKS,

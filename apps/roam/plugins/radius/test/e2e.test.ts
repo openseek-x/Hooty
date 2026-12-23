@@ -138,6 +138,9 @@ describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 		const at = { machine: box, folder: ids.folder(dir) };
 		const env = await entry.env(box, h.workspace, at, withChordHost(h.host, context));
 		assert.equal(await output(env, ["pwd"]), `${await realpath(dir)}\n`, "the worker's command ran there");
+		// Hooty：调用的人没带会话自己的身份也给得出来，提前读那边的 AGENTS.md 就是这样调的。
+		const early = await (await h.harness(context)).env(at, context);
+		assert.equal(await output(early!, ["pwd"]), `${await realpath(dir)}\n`);
 		assert.deepEqual(
 			await talked((options) => entry.process(box, h.workspace, at, options, withChordHost(h.host, context))),
 			{ output: `${await realpath(dir)}\nhi there\n`, code: 0 },

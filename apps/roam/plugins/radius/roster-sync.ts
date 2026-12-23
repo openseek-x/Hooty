@@ -7,7 +7,6 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 	reportError,
-	sleep,
 	until,
 	type Writable,
 	withAbortSignal,
@@ -23,6 +22,7 @@ import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RosterReadError, readGroups, readRoster } from "./organization-roster.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { rosterProvider } from "./remote-identities.ts";
+import { untilRosterDue } from "./roster-hint.ts";
 
 type RosterSync = {
 	readonly flow: Reference<typeof SignInFlow>;
@@ -75,7 +75,7 @@ async function syncWhileConnected(access: RadiusAccessValue, sync: RosterSync, s
 		// A brief outage can clear by the next pass. Report a sustained failure once, until a pass succeeds.
 		else if (++failures === 2) reportError(`radius: ${failure.stage} sync still failing`, failure.reason, ctx);
 		try {
-			await sleep(failure === undefined ? REFRESH_MS : RETRY_MS, connected);
+			await untilRosterDue(access, failure === undefined ? REFRESH_MS : RETRY_MS, connected);
 		} catch {
 			return;
 		}

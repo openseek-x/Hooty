@@ -12,3 +12,25 @@
 	overflow-wrap: anywhere;
 	tab-size: 2;
 }
+
+/* 要发布的是什么：左边是名目，右边是内容，长的换行，不截断。 */
+.facts {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 6px 16px;
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.facts dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.facts dd {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}

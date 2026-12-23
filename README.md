@@ -39,6 +39,18 @@ npm run stop     # 只停止 Hooty 开发实例
 | `plugins/coding/test/mutations.ts`、`test/things/mutations.ts` | 两条测试规则跟着上面的改动更新 | 上游提交前会检查 |
 | `src/things/names.ts` | 自带条目（技能、备份等）跟着界面语言显示 | 存的是英文名，界面上没有替换点 |
 | `plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 把中文改得更口语、更好懂 | 插件只能整份替换文案，不能只改几条 |
+| `src/api/v1/shared/hooty-cloud.ts`（新）、`src/api/v1/shared/providers.ts`、`plugins/radius/gateway.ts` | 默认连 Hooty 云；官方的登录和 API 密钥不会发给我们 | 默认地址写死在代码里 |
+| `plugins/radius/`、`plugins/providers/contract.ts`、`plugins/home/`、`plugins/backup/`、`plugins/onboarding/steps/share.tsx` | Hooty 云还没有的功能（模型、端口、云备份）不显示，后台也不去问 | 都是上游组件内部的判断 |
+| `plugins/radius/mcp-sync.ts` | 联网搜索的工具名用 `hooty`，不用 `radius` | 名字写死在代码里，AI 和看步骤的人都会看到 |
+| `plugins/radius/contract.server.ts` | 多给插件一个函数：从云端地址算出账号站地址 | “去管理”要用，上游没有公开 |
+| `plugins/radius/roster-hint.ts`（新）、`roster-sync.ts`、`remote-protocol.ts`、`remote-link.ts`、`remote.ts` | 团队里的人变了，马上重新拉名单，不用等 5 分钟 | 和云端的长连接在上游内部 |
+| `plugins/harness/runtime.ts` | 在别的机器上开的会话，第一次回答就能看到那边的 AGENTS.md | 上游的毛病：提前读的时候没带会话的身份，第一次读不到 |
+| `plugins/radius/relayed.ts` | 机器离线、被移除时，步骤里写清楚原因，不只给一个代号 | 这句话写死在代码里 |
+| `plugins/radius/credential.ts`、`plugins/providers/stored-credential.ts` | 退出登录时告诉云端；断网不再误报“要重新登录” | 登录逻辑在上游内部 |
+| `plugins/translations/hooty.ts`（新）、`languages.ts` | 中文里的 Radius 统一换成“Hooty 云” | 同上，插件不能只改几条 |
+| `plugins/auth/return-page.ts`、`callback-route.ts` | 登录完的那一页，中文浏览器显示中文 | 页面由服务端直接写出 |
+| `plugins/sign-in/hooty-pages.ts`（新）、`link-page.ts`、`relayed.ts`、`invite.ts`、`owner.ts`、`device-link.ts` | 被邀请的人看到的那几页，中文浏览器显示中文，样子是 Hooty 的 | 同上 |
+| `src/installable.ts`、`src/web/public/` | 加到主屏幕的名字和图标是 Hooty | 静态文件，没有替换点 |
 
 - 已经用过的实例会保留原来的起始应用，要在「偏好设置 → 起始应用」里选「编程」。
 
@@ -79,5 +91,8 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个
 - 布局和样子已改完。
 - 设置都放进了“个人资料”那个弹窗。⌘K 里的“设置”打开的仍是上游的整页设置。
 - 会话停下来等你回话时，左边列表仍显示“正在做”的眼睛：上游没有给出“在等人”这个状态，要改功能才行。
-- 设置里的备份、公开网址、Radius、本设备还在；Radius 仍是上游的远端服务。
-- 桌面外壳的名称、图标、签名、更新地址和远端服务都还没换。
+- 不登录就是纯本地，完整可用，不会向云端发任何请求。登录入口在设置的“Hooty 云”。云端是单独的服务，不在这个仓库，代码不公开，还没上线。
+- `npm run dev` 默认连本机 `http://127.0.0.1:8480` 的云端，没有也不影响使用。要连别的就在启动前设 `PI_ROAM_RADIUS_GATEWAY` 和 `PI_ROAM_RADIUS_SHELL`。**正式地址还没有**，`hooty-cloud.ts` 里现在是连不上的假地址，做安装包前必须换掉。
+- 中文界面已经没有 Radius 字样，英文等其他语言还写 Radius。
+- 真手机要有域名和证书才能试，目前只用手机大小的浏览器试过。
+- 桌面外壳的名称、图标、签名和更新地址都还没换。

@@ -328,6 +328,22 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.equal((await t.host.registry(RadiusAccess, context)).value, undefined);
 	});
 
+	it("退出登录时让云端作废它；连不上云端也照样退出", async () => {
+		await signIn();
+		await asManager((account, ctx) => account.signOut({}, ctx));
+		await eventually(
+			async () => radius.oauth.revoked,
+			(tokens) => tokens.length === 1,
+		);
+		assert.deepEqual(radius.oauth.revoked, ["refresh-1"]);
+
+		await signIn();
+		radius.oauth.down = true;
+		await asManager((account, ctx) => account.signOut({}, ctx));
+		assert.deepEqual(await accountUntil((now) => now.status === "signedOut", "signed out"), { status: "signedOut" });
+		assert.deepEqual(radius.oauth.revoked, ["refresh-1"]);
+	});
+
 	it("gives a new access for a new sign-in, whose tokens the old access no longer gets", async () => {
 		const first = await signIn();
 		const attempt = await finishedSignIn("oauth");
@@ -335,6 +351,16 @@ describe("the Pi's sign-in to Radius", () => {
 		const second = await accessUntil((value) => value !== undefined && value !== first, "the new access");
 		assert.equal(await second?.token(context), "access-2");
 		await assert.rejects(first.token(context), saying("notSignedIn"), "the old access's tokens are refused");
+	});
+
+	it("云端一时连不上不算退出登录，好了马上能用", async () => {
+		radius.oauth.expiresIn = 0;
+		const access = await signIn();
+		radius.oauth.down = true;
+		await assert.rejects(access.token(context), saying("accountFailed"));
+		assert.equal((await accountUntil(() => true, "the account")).status, "signedIn");
+		radius.oauth.down = false;
+		assert.equal(await access.token(context), "access-2");
 	});
 
 	it("says its session ended once Radius refuses its account's refresh", async () => {

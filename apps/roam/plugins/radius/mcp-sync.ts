@@ -43,8 +43,11 @@ const Served = radiusPlugin.document("mcp-server", {
 /** The plugin's sign-in source's name. */
 const SOURCE = "pi.radius";
 
-/** What the plugin names its MCP server (its tools' names start `mcp__radius__`). */
-const NAME = "radius";
+/**
+ * What the plugin names its MCP server (its tools' names start `mcp__hooty__`).
+ * Hooty：上游叫 radius；这个名字 AI 和用户都看得到，换成我们自己的。
+ */
+const NAME = "hooty";
 
 /**
  * The key the plugin's MCP server is made under: its id derives from it (`thingIdFor`). Qualified with the plugin's name:

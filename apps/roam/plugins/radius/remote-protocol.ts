@@ -56,7 +56,8 @@ export type RequestHead = Static<typeof RequestHead>;
 
 /** The relay's control messages a v6 host gets; a field a newer relay adds is ignored. */
 const RelayMessage = union([
-	open(obj({ version: lit(2), type: oneOf("ping", "pong") })),
+	// Hooty：roster_changed 是我们的云端加的，说团队里的人变了。
+	open(obj({ version: lit(2), type: oneOf("ping", "pong", "roster_changed") })),
 	open(
 		obj({
 			version: lit(2),

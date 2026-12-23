@@ -54,7 +54,7 @@ describe("the installable app", () => {
 			display: string;
 			icons: { src: string; sizes: string; type: string; purpose: string }[];
 		};
-		assert.equal(manifest.name, "Pi Roam");
+		assert.equal(manifest.name, "Hooty");
 		assert.equal(manifest.start_url, "/");
 		assert.equal(manifest.display, "standalone");
 		assert.deepEqual(
@@ -74,13 +74,13 @@ describe("the installable app", () => {
 		const html = await (await get("/")).text();
 		const head = html.slice(0, html.indexOf("</head>"));
 		for (const tag of [
-			'<link rel="manifest" href="/manifest.webmanifest?v=3">',
+			'<link rel="manifest" href="/manifest.webmanifest?v=4">',
 			'<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">',
 			'<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">',
 			'<meta name="color-scheme" content="light dark">',
 			'<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfcfc">',
 			'<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1b1b">',
-			'<meta name="apple-mobile-web-app-title" content="Pi Roam">',
+			'<meta name="apple-mobile-web-app-title" content="Hooty">',
 		])
 			assert.ok(head.includes(tag), tag);
 		assert.match(

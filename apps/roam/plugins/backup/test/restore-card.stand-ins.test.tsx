@@ -26,6 +26,7 @@ import { pageStandIns, type StandIn, standIn, standInValue } from "@earendil-wor
 import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { LocationPicker, type LocationPickerProps } from "@earendil-works/pi-roam/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
+import "../../../test/every-cloud-feature.ts";
 import { BackupKind, type PiBackup, type RestoreProgress } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { RestoreCard } from "../restore-card.tsx";

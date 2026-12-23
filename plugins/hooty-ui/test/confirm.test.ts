@@ -72,6 +72,20 @@ async function say(page: Page, session: WorkspaceId & SessionId): Promise<void> 
 	}, context);
 }
 
+/** 点确认卡片上的按钮。卡片刚出来的零点几秒里，对话还会跳一下，点早了会落空，等它半秒不动再点。 */
+async function decide(page: Page, button: string): Promise<void> {
+	await page.browser.wait(has(button));
+	await page.browser.evaluate(`(async () => {
+		for (let since = performance.now(), before; performance.now() - since < 500; ) {
+			await new Promise(requestAnimationFrame);
+			const now = ${q(button)}?.getBoundingClientRect().top;
+			if (now !== before) since = performance.now();
+			before = now;
+		}
+	})()`);
+	await page.browser.click(button);
+}
+
 it("电脑：通知打开先试发一条，做完了提醒，正看着就不提醒", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(DESKTOP, ["one", "two"]);
 	const b = page.browser;
@@ -130,7 +144,7 @@ it("电脑：删文件先问，列表上看得出在等，允许后才删", { sk
 		await b.wait(`${has(COMMAND)} && ${q(COMMAND)}.textContent.includes("rm a.txt && echo gone")`);
 
 		// 右边那个是“允许”。答完命令还在，标记回到平常。
-		await b.click(`button[data-hooty-allow]:not([data-disabled])`);
+		await decide(page, "button[data-hooty-allow]:not([data-disabled])");
 		await b.wait(`document.body.textContent.includes("Done.")`);
 		await b.wait(`!${has(waiting)} && ${has(COMMAND)} && !${has("button[data-hooty-allow]")}`);
 		assert.deepEqual(b.errors, []);
@@ -150,7 +164,7 @@ it("手机：确认卡片不撑宽页面，长命令整条都在；不允许就�
 		await b.wait(`${has(COMMAND)} && ${q(COMMAND)}.textContent.includes("folder-name-59")`);
 		assert.ok(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"));
 		assert.ok(await b.evaluate(`${q(COMMAND)}.scrollHeight>${q(COMMAND)}.clientHeight`), "放不下就在框里滚动");
-		await b.click("button[data-hooty-refuse]");
+		await decide(page, "button[data-hooty-refuse]");
 		await b.wait(`document.body.textContent.includes("Done.") && !${has("button[data-hooty-refuse]")}`);
 
 		// 设置里那一行说明再长，右边选中的那档也要写全。

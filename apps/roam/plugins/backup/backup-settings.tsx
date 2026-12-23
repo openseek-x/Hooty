@@ -9,7 +9,7 @@
 // off.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type FolderPath, idOf, thingsMessages, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type FolderPath, HOOTY_CLOUD, idOf, thingsMessages, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
@@ -139,7 +139,7 @@ export function BackupSettings({
 					data={{ "data-backup-target": "" }}
 					label={t("where")}
 				/>
-				{readOnly || (fixed("target") && target?.type !== "radius") ? null : (
+				{readOnly || ((fixed("target") || !HOOTY_CLOUD.has.backup) && target?.type !== "radius") ? null : (
 					<RadiusTarget
 						workspace={workspace}
 						pending={action.pending}
@@ -174,7 +174,10 @@ export function BackupSettings({
 	);
 }
 
-/** Only the owner can sign the Pi in. A delegated manager can still choose a signed-in target. */
+/**
+ * Only the owner can sign the Pi in. A delegated manager can still choose a signed-in target.
+ * Hooty：云端没有备份时不给选，以前选过的还显示。
+ */
 function RadiusTarget({
 	workspace,
 	pending,

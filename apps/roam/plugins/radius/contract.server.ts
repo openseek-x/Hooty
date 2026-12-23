@@ -4,6 +4,9 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { radiusPlugin } from "./plugin.ts";
 
+// Hooty：账号站的地址，我们的插件要给出“管理发布的链接”的网址。
+export { shellOf } from "./gateway.ts";
+
 /**
  * This Pi's sign-in to Radius as server code uses it, the owner's: the gateway it goes to (an `https:` origin), the
  * principal it was verified as and that principal's organization (the owner's machines are listed and enrolled in it;

@@ -1,14 +1,18 @@
 // 设置都放在“个人资料”那个弹窗里：左边多出“AI”和“更多”两组，点进某一项也留在弹窗里。
 // 每一栏的内容都是上游现成的表单和列表，这里只决定放哪几样、怎么排。
 
-import type { FacetSelf, KindName, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Link } from "@earendil-works/elanor-react";
+import { type FacetSelf, HOOTY_CLOUD, type KindName, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
+import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "@earendil-works/pi-roam/v1/prompt";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BuildIcon,
+	CloudIcon,
 	DescriptionIcon,
 	DraftIcon,
 	ErrorLine,
@@ -20,9 +24,11 @@ import {
 	RowHeading,
 	RowNote,
 	SettingsIcon,
+	useHeld,
 	useManagedThings,
 	useMessages,
 	useWorkspace,
+	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
@@ -33,11 +39,15 @@ import { type ReactNode, useMemo } from "react";
 import { messages } from "./messages.ts";
 import { Note } from "./note.tsx";
 import { Projects } from "./project-settings.tsx";
+import { PublishedPage } from "./publishing.ts";
 import styles from "./settings.module.css";
 import { InEffect, InPlace, Things } from "./settings-parts.tsx";
 
 /** 上游没有公开 mcp.json 文件这一类，只能写它的名字。 */
 const McpFiles = { kind: "thing", name: "pi.mcp.files" as KindName } as const;
+
+/** 备份这一类上游也没有公开。没有云端备份时，它的开关怎么都打不开，整项先不显示。 */
+const BACKUP = "pi.backup.backup" as KindName;
 
 /** 左边多出来的栏目，按这个顺序排。 */
 const SECTIONS = [
@@ -47,6 +57,7 @@ const SECTIONS = [
 	{ name: "prompts", title: "prompts", group: "ai", icon: DraftIcon, component: Prompts },
 	{ name: "external-tools", title: "externalTools", group: "ai", icon: PlugConnectIcon, component: ExternalTools },
 	{ name: "projects", title: "projectSettings", group: "more", icon: FolderIcon, component: Projects },
+	{ name: "cloud", title: "cloud", group: "more", icon: CloudIcon, component: Cloud },
 	{ name: "advanced", title: "advanced", group: "more", icon: MenuIcon, component: Advanced },
 ] as const;
 
@@ -149,7 +160,43 @@ function ExternalTools(props: PreferenceSectionProps) {
 	);
 }
 
-/** 上面几栏已经有的，“高级”里不再重复。 */
+/** 登录 Hooty 云和远程访问。不登录也能用，所以放在“更多”里，不催人。 */
+function Cloud(props: PreferenceSectionProps) {
+	const { t } = useMessages(messages);
+	return (
+		<Global {...props} back={t("cloud")}>
+			{(pi) => (
+				<>
+					<InEffect kind={RadiusAccount} workspace={pi} />
+					<PublishedLinks />
+				</>
+			)}
+		</Global>
+	);
+}
+
+const PAGE = ["url"] as const;
+
+/** 去账号站管理发布过的链接。 */
+function PublishedLinks() {
+	const { t } = useMessages(messages);
+	const hold = useHeld(PublishedPage, {}, PAGE);
+	const url = hold.kind === "ready" ? hold.held.data.url : "";
+	if (url === "") return null;
+	return (
+		<ValueRow
+			data={{ "data-hooty-published": "" }}
+			label={t("publishedLinks")}
+			value={
+				<Link href={url} rel="noopener noreferrer" target="_blank">
+					{t("publishedManage")}
+				</Link>
+			}
+		/>
+	);
+}
+
+/** 上面几栏已经有的，“高级”里不再重复；云端不能给端口网址时，端口也不放。 */
 const ELSEWHERE: readonly KindName[] = [
 	SessionDefaultsKind.name,
 	InstructionsKind.name,
@@ -158,6 +205,9 @@ const ELSEWHERE: readonly KindName[] = [
 	TemplatesKind.name,
 	McpServerKind.name,
 	McpFiles.name,
+	RadiusAccount.name,
+	...(HOOTY_CLOUD.has.ports ? [] : [PortsKind.name]),
+	...(HOOTY_CLOUD.has.backup ? [] : [BACKUP]),
 ];
 
 function Advanced(props: PreferenceSectionProps) {

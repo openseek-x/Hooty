@@ -28,8 +28,8 @@ import {
 	type SignInRoute,
 	SignIns,
 } from "./contract.server.ts";
+import { ENGLISH, type Say, wordsFor } from "./hooty-pages.ts";
 import { PAGE_STYLESHEETS } from "./link-page.ts";
-import { messages } from "./messages.ts";
 
 /**
  * What stands behind a request as the relays say: no relay with identities verified it (`unrelayed`), or one did
@@ -97,7 +97,11 @@ function identityOf(source: RelayedIdentitySource, request: HttpRequest): Relaye
 function pageOf(source: RelayedIdentitySource, request: HttpRequest, at: string): HttpResponse {
 	return identityOf(source, request) === undefined
 		? { kind: "error", status: 403 }
-		: { kind: "html", body: page(at, request.nonce), headers: NO_STORE };
+		: {
+				kind: "html",
+				body: page(at, request.nonce, wordsFor(request.headers.get("accept-language"))),
+				headers: NO_STORE,
+			};
 }
 
 /**
@@ -205,18 +209,18 @@ export const RELAYED_PAGE_CSP: Readonly<Record<string, readonly string[]>> = {
  * The route's page at `path` (centred in the page's colours, `STYLE`): "Signing in…" while its script (the response's
  * `nonce`) posts to the route, keeps the token the answer brings and opens the held route directly, saving a page load
  * and a second connection; no access says whom to ask, another failure says to reload. In English (the first
- * catalog): no server-made page picks a language yet.
+ * catalog): no server-made page picks a language yet. Hooty：现在由 `say` 决定说哪种语言。
  */
-function page(path: string, nonce: string): string {
+function page(path: string, nonce: string, say: Say): string {
 	return [
 		"<!doctype html>",
-		'<html lang="en">',
+		say === ENGLISH ? '<html lang="en">' : '<html lang="zh-Hans">',
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		'<meta name="color-scheme" content="light dark">',
-		"<title>Pi Roam</title>",
+		say === ENGLISH ? "<title>Pi Roam</title>" : "<title>Hooty</title>",
 		`<style>${STYLE}</style>`,
-		`<p id=status>${messages("signingIn")}</p>`,
+		`<p id=status>${say("signingIn")}</p>`,
 		`<script nonce="${nonce}">`,
 		"const status = document.getElementById('status');",
 		`fetch(${JSON.stringify(path)}, { method: 'POST' })`,
@@ -232,8 +236,8 @@ function page(path: string, nonce: string): string {
 		"      }",
 		"      location.replace(answer.open); return; }",
 		"    if (answer?.refused === 'no-access' && typeof answer.owner === 'string') {",
-		`      status.textContent = ${JSON.stringify(messages("noAccess", SLOT))}.split('\\u0000').join(answer.owner); return; }`,
-		`    status.textContent = ${JSON.stringify(messages("relayedSignInFailed"))}; });`,
+		`      status.textContent = ${JSON.stringify(say("noAccess", SLOT))}.split('\\u0000').join(answer.owner); return; }`,
+		`    status.textContent = ${JSON.stringify(say("relayedSignInFailed"))}; });`,
 		"</script>",
 		// Start the post without waiting for either stylesheet over the relay.
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),

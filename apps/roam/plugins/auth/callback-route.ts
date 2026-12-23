@@ -15,7 +15,11 @@ export function serveCallbackRoute(self: FacetSelf, returns: OAuthReturnHandler)
 			[`GET ${OAUTH_CALLBACK_PATH}`]: {
 				crossSite: true,
 				// A `HEAD` (Chord serves it from this route) claims nothing.
-				handler: async (request) => page(request.method === "GET" ? returns.receive(request) : "invalid"),
+				handler: async (request) =>
+					page(
+						request.method === "GET" ? returns.receive(request) : "invalid",
+						request.headers.get("accept-language"),
+					),
 			},
 		},
 	});
@@ -28,11 +32,11 @@ const STYLE_HASH = `sha256-${createHash("sha256").update(OAUTH_PAGE_STYLE).diges
  * A static answer, without scripts, links or other resources (the address carries an authorization code), from one
  * inline stylesheet its CSP allows by hash.
  */
-function page(result: "invalid" | "denied" | "received"): HttpResponse {
+function page(result: "invalid" | "denied" | "received", languages: string | null): HttpResponse {
 	return {
 		kind: "html",
 		status: result === "invalid" ? 400 : 200,
-		body: returnPageHtml(result === "received" ? "received" : "failed"),
+		body: returnPageHtml(result === "received" ? "received" : "failed", languages),
 		headers: {
 			"Cache-Control": "no-store",
 			"Referrer-Policy": "no-referrer",

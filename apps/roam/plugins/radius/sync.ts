@@ -16,6 +16,7 @@ import {
 	type Ctx,
 	type FacetHost,
 	type HandleOf,
+	HOOTY_CLOUD,
 	lit,
 	map,
 	method,
@@ -172,7 +173,7 @@ export function serveSync(host: FacetHost<PiRoamPrincipal>): void {
 			if (value && synced.value.on) void sync.wake().catch(() => {});
 		});
 		return {
-			on: self.derive([synced], ([{ on }]) => on),
+			on: self.derive([synced], ([{ on }]) => on && HOOTY_CLOUD.has.machines),
 			listing: self.derive([listing], ([last]) => (last.kind === "listed" ? LISTED : last)),
 			// Attached only while a list reads it: the rows now, then each recompute told as the splices that make it.
 			rows: self.ordered(async (observer, ctx) => {
@@ -353,7 +354,8 @@ export class MachineSync {
 	 */
 	#pass(context: Ctx<PiRoamPrincipal>): Promise<void> {
 		return this.#line.run(async () => {
-			const now = this.#parts.access.value;
+			// Hooty：云端没有“别的机器”时不问，省得每台电脑每分钟白问一次。
+			const now = HOOTY_CLOUD.has.machines ? this.#parts.access.value : undefined;
 			if (now === undefined) this.#parts.listing.set(NOT_LISTED);
 			const machines = now === undefined ? undefined : await this.#list(now, context);
 			const here = await this.#parts.thisDevice(context);

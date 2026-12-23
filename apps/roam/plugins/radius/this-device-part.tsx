@@ -2,7 +2,9 @@
 // machines (`device-agent-rows.tsx`) under a Radius heading, for an owner, and only on This device's Settings (read
 // only where the Settings are). Nothing for anyone else (the object admits owners only), on any other machine, or
 // while it loads.
+// Hooty：云端没有“别的机器”时不显示。
 
+import { HOOTY_CLOUD } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	type PlainAccess,
@@ -48,7 +50,7 @@ function AgentPart({
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const device = useWatch(held.device);
-	if (device === undefined || !isShown(device)) return null;
+	if (device === undefined || !isShown(device) || !HOOTY_CLOUD.has.machines) return null;
 	return (
 		<div data-radius-this-device="">
 			<RowHeading>{t("plugin")}</RowHeading>

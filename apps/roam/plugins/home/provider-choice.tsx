@@ -11,8 +11,9 @@
 // card is Radius's own sign-in (`RadiusSignIn`), which signs the Pi in, Radius then making its models provider (no Radius
 // card without the Radius plugin's thing); signed in with Radius's models off, its press opens Radius's Settings
 // instead. `onSignedIn` hands the flight its source, the card's mark.
+// Hooty：云端不卖模型时没有它那张卡片。
 
-import type { IdOf, KindName, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, type IdOf, type KindName, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { RadiusAccount, RadiusModels } from "@earendil-works/pi-roam/v1/radius";
@@ -81,7 +82,7 @@ export function ProviderChoice({ pi, radius, models, onSignedIn }: ProviderChoic
 	return (
 		<OpenWays value={ways}>
 			<div className={styles.providers} data-home-providers="">
-				{radius === undefined ? null : (
+				{radius === undefined || !HOOTY_CLOUD.has.models ? null : (
 					<RadiusCard models={models} onSignedIn={onSignedIn} pi={pi} radius={radius} />
 				)}
 				{/* These presses also create providers. They must not take the sign-in of All model providers. */}

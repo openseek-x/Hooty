@@ -12,7 +12,7 @@ import {
 	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
-import { commandApproval } from "./approval.tsx";
+import { approvals } from "./approval.tsx";
 import chat from "./chat.module.css";
 import { StartHint } from "./hint.tsx";
 import { Mark, Working } from "./marks.tsx";
@@ -21,7 +21,9 @@ import { Notifier, NotifyNudge } from "./notify.tsx";
 import "./pages.module.css";
 import { hooty } from "./plugin.ts";
 import { preferenceRows } from "./preferences.tsx";
+import { publishCards } from "./publish-card.tsx";
 import { RailFoot, RailHead } from "./rail.tsx";
+import { searchCards } from "./search-cards.ts";
 import { settingsSections } from "./settings.tsx";
 import { SessionShare, SHARE_ITEM } from "./share.tsx";
 import shell from "./shell.module.css";
@@ -44,7 +46,9 @@ export default defineFacet((_host, self) => {
 	]);
 	settingsSections(self);
 	preferenceRows(self);
-	commandApproval(self);
+	approvals(self);
+	searchCards(self);
+	publishCards(self);
 	composerPart(self, { slot: "below", part: hooty.id("start-hint"), component: StartHint });
 	composerPart(self, { slot: "below", part: hooty.id("notify-nudge"), component: NotifyNudge });
 });

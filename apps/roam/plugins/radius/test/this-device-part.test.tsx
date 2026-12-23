@@ -12,6 +12,7 @@ import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/pi-roam/v1/web/environments";
 import { waitFor } from "@testing-library/dom";
+import "../../../test/every-cloud-feature.ts";
 import { type DeviceAgent, RadiusAccount } from "../contract.ts";
 import { RadiusThisDevice } from "../own.ts";
 import radiusWeb from "../web.tsx";

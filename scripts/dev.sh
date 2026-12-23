@@ -31,6 +31,9 @@ case "${1:-}" in
     git diff --stat "$base" -- apps
     exit "$failed" ;;
   start|apply)
+    # 开发时连本机的云端。没开云端也不影响，不登录就不会连。
+    export PI_ROAM_RADIUS_GATEWAY=${PI_ROAM_RADIUS_GATEWAY:-http://127.0.0.1:8480}
+    export PI_ROAM_RADIUS_SHELL=${PI_ROAM_RADIUS_SHELL:-$PI_ROAM_RADIUS_GATEWAY}
     mkdir -p "$dev/plugins"
     # Only the generated plugin copy is synchronized. Do not touch the other plugins or stores.
     rsync -a --delete --delete-excluded --exclude=/test --exclude=/tsconfig.json --exclude=/package.json "$ROOT/plugins/hooty-ui/" "$dev/plugins/hooty-ui/" ;;

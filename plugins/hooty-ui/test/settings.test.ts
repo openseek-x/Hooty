@@ -51,6 +51,7 @@ it("电脑：齿轮打开弹窗，各栏都在，说明写了就存、只有一�
 				"prompts",
 				"external-tools",
 				"projects",
+				"cloud",
 				"advanced",
 				"another-device",
 				"sign-ins",

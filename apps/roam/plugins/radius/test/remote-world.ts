@@ -27,6 +27,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import "../../../test/every-cloud-feature.ts";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
 import type { RadiusAccessValue } from "../contract.server.ts";
 import { RadiusAccount, type RemoteStatus } from "../contract.ts";

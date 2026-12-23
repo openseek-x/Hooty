@@ -31,6 +31,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
+	HOOTY_CLOUD,
 	mapShared,
 	method,
 	nul,
@@ -80,6 +81,7 @@ import { Admitted, RadiusSignIn, RemoteOwnerSignIn, remoteIdentities, rosterProv
 import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
 import { ReportedAccess } from "./reported-access.ts";
+import { rosterChanged } from "./roster-hint.ts";
 
 /**
  * Remote access: whether it is `on`, how it stands (`status`), the server id this Pi last registered as (`server`,
@@ -189,7 +191,9 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 			return { status: signedIn === undefined ? SIGNED_OUT : isOn ? READY : REMOTE_OFF, forwards: mapper.map(now) };
 		});
 		const port = () => runtime.value.listening()?.port;
-		self.contribute(ForwardCarriers, [deviceCarrier({ forwards, store, port, origins: () => origins.value })]);
+		// Hooty：云端不能给端口网址时不登记，AI 也就不会去开、更不会叫人为这个登录。
+		if (HOOTY_CLOUD.has.ports)
+			self.contribute(ForwardCarriers, [deviceCarrier({ forwards, store, port, origins: () => origins.value })]);
 		// Who may reach the Pi through Radius now (`ReportedAccess`), mirrored while a link is kept (`mirrorAccess`).
 		const set = self.writable<AccessSet>(NO_ACCESS);
 		const connects = self.writable<Connects>({ count: 0, server: "" });
@@ -288,6 +292,8 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 						connected: (server, carried) => {
 							up = { access: current, context, server, name: carried };
 							tellName();
+							// Hooty：断开的时候团队可能变过，云端说了也听不到，重连后再拉一次名单。
+							if (connects.value.count > 0) rosterChanged(current);
 							connects.set({ count: connects.value.count + 1, server });
 						},
 						admitted,

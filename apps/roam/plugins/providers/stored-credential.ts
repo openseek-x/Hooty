@@ -194,7 +194,7 @@ function credentialsOf(
 				try {
 					next = await fn(current);
 				} catch (error) {
-					authorization.needsSignIn = true;
+					authorization.needsSignIn = !unreached(error);
 					throw error;
 				}
 				result = next ?? current;
@@ -373,14 +373,33 @@ function cooling(failedAt: EpochMs): boolean {
 	return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;
 }
 
-/** Whether `error`, what pi-ai's `getAuth` threw, is its OAuth refusal (`ModelsError` code `oauth`). */
+/** Whether `error`, what pi-ai's `getAuth` threw, is its OAuth refusal (`ModelsError` code `oauth`; not `unreached`). */
 function isOAuthRefusal(error: unknown): boolean {
 	try {
-		return error instanceof ModelsError && error.code === "oauth";
+		return error instanceof ModelsError && error.code === "oauth" && !unreached(error);
 	} catch {
 		// A value whose field throws: no refusal.
 		return false;
 	}
+}
+
+/**
+ * Hooty：换新令牌时是不是只是没连上（断网、超时、被酒店网络拦下、对方出错或太忙）。这时登录还在，下次再试就好，不能叫人重新登录。
+ * 说清了错误代码的（我们的云端），只有 `invalid_grant` 才是登录真的没了。
+ */
+function unreached(error: unknown): boolean {
+	const cause = error instanceof ModelsError ? error.cause : error;
+	if (!(cause instanceof Error)) return false;
+	const { oauthError, status } = cause as { readonly oauthError?: unknown; readonly status?: unknown };
+	if (typeof status === "number") return oauthError !== "invalid_grant";
+	return (
+		(cause instanceof TypeError && (cause.message === "fetch failed" || cause.message === "terminated")) ||
+		cause instanceof SyntaxError ||
+		cause.name === "TimeoutError" ||
+		cause.name === "AbortError" ||
+		// pi-ai 的 Radius 登录把超时也说成这一句。
+		cause.message === "Login cancelled"
+	);
 }
 
 /** The error of a credential that needs a sign-in again: a fixed text, never the provider's. */

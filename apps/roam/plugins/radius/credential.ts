@@ -5,6 +5,8 @@
 // one); with none selected, the sign-in removes them all. Server code of this plugin only, after the owner's check;
 // `current` never carries a token.
 // A restore's carry-over alone reads the credential itself (`credential`; `credentialHeld` after its pull).
+//
+// Hooty：退出登录时，告诉发它的云端作废这一个（`revoke`）。不然账号页会一直留着这台电脑。
 
 import {
 	type Api,
@@ -23,13 +25,14 @@ import {
 	oneOf,
 	type PiRoamPrincipal,
 	query,
+	reportError,
 	str,
 	ThingId,
 	union,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import { RequestAuth } from "@earendil-works/pi-roam/v1/providers";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { radiusGateway, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import {
 	authorizeStored,
 	CredentialChange,
@@ -160,10 +163,8 @@ export function serveCredential(host: FacetHost<PiRoamPrincipal>): void {
 				);
 				return run;
 			};
-			/** Sign-in `signIn`'s credential, plaintext; `null` once not current or unreadable here (run in line). */
-			const credentialOf = async (signIn: string, context: Context): Promise<unknown> => {
-				const row = await read(context);
-				if (row?.signIn !== signIn) return null;
+			/** The credential kept as `row`'s secret, plaintext; `null` when it is unreadable here. */
+			const plain = async (row: Kept, context: Context): Promise<unknown> => {
 				try {
 					// Decoded from the vault's bytes themselves (a view): no copy of the plaintext outlives `withSecret`.
 					return await withSecret(
@@ -176,6 +177,11 @@ export function serveCredential(host: FacetHost<PiRoamPrincipal>): void {
 					if (unreadable(error)) return null;
 					throw error;
 				}
+			};
+			/** Sign-in `signIn`'s credential, plaintext; `null` once not current or unreadable here (run in line). */
+			const credentialOf = async (signIn: string, context: Context): Promise<unknown> => {
+				const row = await read(context);
+				return row?.signIn === signIn ? plain(row, context) : null;
 			};
 			return {
 				current: self.derive([selected], ([found]) => {
@@ -201,7 +207,11 @@ export function serveCredential(host: FacetHost<PiRoamPrincipal>): void {
 						if (row !== undefined) tx.delete(rows, { slot: PI_SLOT });
 						return row;
 					}, ctx);
-					if (previous !== undefined) await secrets.remove({ thing: previous.thing, token: previous.token }, ctx);
+					if (previous === undefined) return null;
+					// Hooty：删之前先读出来，好让云端作废它；读不出来就不通知，照样删。
+					const credential = await plain(previous, ctx).catch(() => null);
+					await secrets.remove({ thing: previous.thing, token: previous.token }, ctx);
+					void revoke(credential);
 					return null;
 				},
 				authorize: ({ signIn }, ctx) =>
@@ -234,6 +244,35 @@ export function serveCredential(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		{ untraced: true },
 	);
+}
+
+/** Where a credential's secret is. */
+type Kept = { readonly thing: ThingId; readonly token: string };
+
+/** How long the revocation may take. */
+const REVOKE_MS = 10_000;
+
+/**
+ * Hooty：让发出 `credential` 的云端作废它。令牌只还给发它的那个云端，而且得是现在连的这个；断网或出错只记一笔，不影响退出。
+ * 拿换过的旧令牌也能作废，所以正赶上换新也没关系。
+ */
+async function revoke(credential: unknown): Promise<void> {
+	const { gateway, refresh } = (credential ?? {}) as { readonly gateway?: unknown; readonly refresh?: unknown };
+	if (typeof refresh !== "string") return;
+	try {
+		const ours = radiusGateway();
+		if (gateway !== ours) return;
+		const answer = await fetch(new URL("/v1/oauth/revoke", ours), {
+			method: "POST",
+			body: new URLSearchParams({ token: refresh }),
+			redirect: "error",
+			signal: AbortSignal.timeout(REVOKE_MS),
+		});
+		await answer.body?.cancel();
+		if (!answer.ok) throw new Error(`answered ${answer.status}`);
+	} catch (error) {
+		reportError("radius: the old sign-in was not revoked", error, BACKGROUND_CONTEXT);
+	}
 }
 
 /** Whether `error` says the credential's secret can't be read on this Pi (`valueUnavailable`), or is not JSON. */
