@@ -94,6 +94,16 @@ export const catalog = {
 		stopped: "Gestoppt",
 		answerFailed: "Die Antwort ist fehlgeschlagen",
 		runFailed: "Der Lauf endete ohne Antwort",
+		failedKey: "Der Schlüssel für diesen Modelldienst ist falsch oder abgelaufen. Prüfe ihn in den Einstellungen.",
+		failedBalance:
+			"Das Guthaben oder Kontingent bei diesem Modelldienst ist aufgebraucht. Lade es auf oder wechsle das Modell.",
+		failedOften: "Zu viele Anfragen. Warte kurz und sende dann erneut.",
+		failedLong:
+			"Diese Unterhaltung ist zu lang für das Modell. Beginne eine neue Sitzung oder wechsle zu einem Modell, das mehr verarbeitet.",
+		failedModel: "Der Modelldienst hat dieses Modell nicht. Wechsle zu einem anderen.",
+		failedRefused: "Der Modelldienst hat diesen Inhalt abgelehnt. Formuliere ihn um und sende ihn erneut.",
+		failedBusy: "Der Modelldienst ist ausgefallen oder überlastet. Versuche es gleich noch einmal.",
+		failedNetwork: "Der Modelldienst ist nicht erreichbar. Prüfe dein Netzwerk oder deinen Proxy.",
 		pickModel: "Modell auswählen",
 		used: (tool: string, count: number) =>
 			count === 1 ? `${tool} verwendet` : `${tool} ${formatNumber(count)}-mal verwendet`,

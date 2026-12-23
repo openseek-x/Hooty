@@ -18,6 +18,7 @@ import { saidValue } from "../chips.tsx";
 import { imagesOf, saidOf, textOf } from "../content.ts";
 import { EntryRenderers } from "../contract.web.ts";
 import { conversationDraft, useDraftStore } from "../draft.ts";
+import { failureKind } from "../failure-kind.ts";
 import { type QueuedInput, showsQueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
@@ -172,6 +173,7 @@ export function FailedRow({ entry }: { readonly entry: EntryRecord }) {
 /**
  * A row's failure: negative, its detail shown below it, and the way out when there is one (`action`). Never live: rows
  * mount and unmount as the reader scrolls, and each would be announced again.
+ * 认得出原因时标题直接说原因和怎么办，原文收起来，点标题展开。
  */
 function FailureNotice({
 	text,
@@ -182,10 +184,18 @@ function FailureNotice({
 	readonly detail: string | undefined;
 	readonly action: { readonly label: string; readonly onPress: () => void } | undefined;
 }) {
+	const { t } = useMessages(messages);
+	const known = failureKind(detail);
 	return (
-		<Notice.Root className={styles.failure} data-notice="negative" defaultOpen live={false} semantic="negative">
+		<Notice.Root
+			className={styles.failure}
+			data-notice="negative"
+			defaultOpen={known === undefined}
+			live={false}
+			semantic="negative"
+		>
 			<Notice.Icon />
-			<Notice.Title>{text}</Notice.Title>
+			{known === undefined ? <Notice.Title>{text}</Notice.Title> : <Notice.Trigger>{t(known)}</Notice.Trigger>}
 			{action === undefined ? null : (
 				<Notice.Actions>
 					<Notice.Action data-notice-action="" onClick={action.onPress}>

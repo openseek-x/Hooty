@@ -82,6 +82,16 @@ export const messages = transcriptPlugin.messages({
 		stopped: "Stopped",
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
+		/** 模型报错的常见原因（`failure-kind.ts`），原文收在下面。 */
+		failedKey: "The key for this model service is wrong or has expired. Check it in Settings.",
+		failedBalance: "This model service has run out of credit. Top it up, or switch to another model.",
+		failedOften: "Too many requests. Wait a moment, then send it again.",
+		failedLong:
+			"This conversation is too long for the model. Start a new session, or switch to a model that takes more.",
+		failedModel: "The model service doesn't have this model. Switch to another one.",
+		failedRefused: "The model service refused this content. Reword it and send it again.",
+		failedBusy: "The model service is down or busy. Try again in a moment.",
+		failedNetwork: "Can't reach the model service. Check your network or proxy.",
 		pickModel: "Pick a model",
 		/**
 		 * A run's summary's part for a tool without its own: its name and count ("Used web_fetch 3 times"); `place`: the

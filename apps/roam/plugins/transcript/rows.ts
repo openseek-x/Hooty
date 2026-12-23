@@ -730,7 +730,9 @@ export function tailRows(
 		if (showsQueuedInput(input)) rows.push({ kind: "queued", key: `q:${input.id}`, item: input.id });
 	}
 	// A stopped run shows as the "Stopped" marker of its committed answer; any other failure as a notice here.
-	if (slices.failure !== undefined && slices.failure.reason !== "aborted" && !slices.busy)
+	// 模型报错时，上面那条失败的回答已经说了同一件事，不再说第二遍。
+	const told = slices.failure?.reason === "model_error" && last.kind === "failed";
+	if (slices.failure !== undefined && slices.failure.reason !== "aborted" && !slices.busy && !told)
 		rows.push({ kind: "run-failed", key: `rf:${slices.failure.taskId}` });
 	// Each row drawing the same as one before keeps that one's object (a queued input's row as another one leaves), so
 	// its memo row renders not; the array is the one before when every row is.

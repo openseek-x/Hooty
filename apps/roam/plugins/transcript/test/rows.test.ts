@@ -369,6 +369,12 @@ describe("the live tail", () => {
 			),
 			["run-failed"],
 		);
+		// 模型报错已经写在失败的那条回答里，不再说第二遍；别的原因照样说。
+		const after = { kind: "failed", key: "fail:1", entry: {} } as never;
+		const kinds = (failure: object) =>
+			tailRows(slices(undefined, { busy: false, failure }), new Set(), after, NONE, 2, []).map((row) => row.kind);
+		assert.deepEqual(kinds(failed), []);
+		assert.deepEqual(kinds({ taskId: 9, inputs: [], reason: "no_model" }), ["run-failed"]);
 	});
 
 	it("keeps every other queued row's object when one is taken back", () => {

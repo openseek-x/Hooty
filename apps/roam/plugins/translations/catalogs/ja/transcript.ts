@@ -75,6 +75,16 @@ export const catalog = {
 		stopped: "停止",
 		answerFailed: "回答に失敗しました",
 		runFailed: "実行は回答なしで終了しました",
+		failedKey: "モデルサービスのキーが正しくないか、期限が切れています。設定で確認してください。",
+		failedBalance:
+			"モデルサービスの残高または利用枠がなくなりました。チャージするか、別のモデルに切り替えてください。",
+		failedOften: "リクエストが多すぎます。しばらく待ってから送信してください。",
+		failedLong:
+			"会話が長すぎて、このモデルでは処理できません。新しいセッションを始めるか、より長い内容を扱えるモデルに切り替えてください。",
+		failedModel: "モデルサービスにこのモデルがありません。別のモデルに切り替えてください。",
+		failedRefused: "モデルサービスがこの内容を拒否しました。表現を変えて送信してください。",
+		failedBusy: "モデルサービスが利用できないか、混み合っています。しばらくしてからもう一度お試しください。",
+		failedNetwork: "モデルサービスに接続できません。ネットワークまたはプロキシを確認してください。",
 		pickModel: "モデルを選択",
 		used: (tool: string, count: number) => (count === 1 ? `${tool}を使用` : `${tool}を${formatNumber(count)}回使用`),
 		failures: (count: number) => `${formatNumber(count)}件失敗`,

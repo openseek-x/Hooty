@@ -75,6 +75,15 @@ export const catalog = {
 		stopped: "중지됨",
 		answerFailed: "답변 실패",
 		runFailed: "답변 없이 실행 종료",
+		failedKey: "모델 서비스의 키가 잘못되었거나 만료되었습니다. 설정에서 확인하세요.",
+		failedBalance: "모델 서비스의 잔액 또는 한도를 모두 사용했습니다. 충전하거나 다른 모델로 바꾸세요.",
+		failedOften: "요청이 너무 많습니다. 잠시 후 다시 보내세요.",
+		failedLong:
+			"대화가 너무 길어 이 모델이 처리할 수 없습니다. 새 세션을 시작하거나 더 긴 내용을 처리하는 모델로 바꾸세요.",
+		failedModel: "모델 서비스에 이 모델이 없습니다. 다른 모델로 바꾸세요.",
+		failedRefused: "모델 서비스가 이 내용을 거부했습니다. 표현을 바꿔 다시 보내세요.",
+		failedBusy: "모델 서비스를 사용할 수 없거나 혼잡합니다. 잠시 후 다시 시도하세요.",
+		failedNetwork: "모델 서비스에 연결할 수 없습니다. 네트워크나 프록시를 확인하세요.",
 		pickModel: "모델 선택",
 		used: (tool: string, count: number) =>
 			count === 1 ? `${tool} 사용 완료` : `${tool} 사용 ${formatNumber(count)}번 완료`,

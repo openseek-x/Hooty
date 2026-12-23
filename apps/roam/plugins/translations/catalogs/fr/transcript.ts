@@ -75,6 +75,15 @@ export const catalog = {
 		stopped: "Arrêté",
 		answerFailed: "La réponse a échoué",
 		runFailed: "L’exécution s’est terminée sans réponse",
+		failedKey: "La clé de ce service de modèles est incorrecte ou a expiré. Vérifiez-la dans les réglages.",
+		failedBalance: "Le crédit ou le quota de ce service de modèles est épuisé. Rechargez-le ou changez de modèle.",
+		failedOften: "Trop de requêtes. Attendez un instant, puis renvoyez.",
+		failedLong:
+			"Cette conversation est trop longue pour le modèle. Commencez une nouvelle session ou choisissez un modèle qui en accepte davantage.",
+		failedModel: "Le service de modèles n’a pas ce modèle. Choisissez-en un autre.",
+		failedRefused: "Le service de modèles a refusé ce contenu. Reformulez-le, puis renvoyez-le.",
+		failedBusy: "Le service de modèles est indisponible ou saturé. Réessayez dans un instant.",
+		failedNetwork: "Impossible de joindre le service de modèles. Vérifiez votre réseau ou votre proxy.",
 		pickModel: "Choisir un modèle",
 		used: (tool: string, count: number, place: "first" | "later") =>
 			`${place === "first" ? "Outil" : "outil"} ${tool} utilisé${count <= 1 ? "" : ` ${formatNumber(count)} fois`}`,
