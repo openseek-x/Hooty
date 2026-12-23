@@ -8,19 +8,13 @@
 PI_VARIANT = dev
 PI_PRODUCT_NAME_dev = Pi Roam Dev
 PI_BUNDLE_ID_dev = com.earendil.pi-roam.dev
-PI_APP_ICON_dev = AppIconDev
 PI_PRODUCT_NAME_public = Pi Roam
 PI_BUNDLE_ID_public = com.earendil.pi-roam
-PI_APP_ICON_public = AppIcon
 PRODUCT_NAME = $(PI_PRODUCT_NAME_$(PI_VARIANT))
 // The app's URL scheme too (App/Info.plist): each variant opens the deep links of its own.
 PRODUCT_BUNDLE_IDENTIFIER = $(PI_BUNDLE_ID_$(PI_VARIANT))
 INFOPLIST_KEY_CFBundleDisplayName = $(PRODUCT_NAME)
-ASSETCATALOG_COMPILER_APPICON_NAME = $(PI_APP_ICON_$(PI_VARIANT))
-// actool makes an .icns in the app of every .icon file it is given: the other variant's stays out of the build.
-PI_OTHER_VARIANT_dev = public
-PI_OTHER_VARIANT_public = dev
-EXCLUDED_SOURCE_FILE_NAMES = $(PI_APP_ICON_$(PI_OTHER_VARIANT_$(PI_VARIANT))).icon
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 // An app target is isolated to the main actor by default, as Xcode's app template sets it.
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 // The strings of the app's Swift code are extracted into string catalogs, as Xcode's app template sets it.

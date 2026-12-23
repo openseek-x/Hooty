@@ -17,7 +17,7 @@ npm run stop     # 只停止 Hooty 开发实例
 ## 目录
 
 - `apps/roam/`：[Pi 官方仓库](https://github.com/earendil-works/pi)里的 Pi Roam，正式版本 `v1.11.0`（`968e93846beaa5c881d32ed95dd8b7be072e323f`），加了下面列的改动。它的底层包（`pi-durable`、`pi-ai`、`chord` 等）从 npm 安装，版本和它配套，不在本仓库里。
-- `apps/roam-mac/`、`apps/roam-windows/`：同一版本的 macOS 和 Windows 桌面外壳，目前和上游一字不差，名称、图标、签名和更新地址都还是 Pi 的。
+- `apps/roam-mac/` 和 `apps/roam-windows/` 是同一版本的桌面外壳。macOS 开发版和正式版共用[深蓝夜枭图标](apps/roam-mac/App/AppIcon.icon)，轮廓和眼睛在 `Assets/Hooty.svg` 中绘制，底色在 `icon.json` 中配置。Windows 仍使用上游图标。
 - `apps/LICENSE`：上面三个目录的 MIT 许可证，版权归上游。
 - `plugins/hooty-ui/`：Hooty 的界面插件，每个文件管什么见它自己的 [README](plugins/hooty-ui/README.md)。`test/pages.test.ts`（布局）和 `test/settings.test.ts`（设置）在临时实例和真实浏览器里把电脑和手机各走一遍，不调用真实模型。
 - `branding/`：Hooty 字标、猫头鹰、应用图标的原始素材。插件里用的猫头鹰和眼睛是按它重画的 SVG。
@@ -95,4 +95,4 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个
 - `npm run dev` 默认连本机 `http://127.0.0.1:8480` 的云端，没有也不影响使用。要连别的就在启动前设 `PI_ROAM_RADIUS_GATEWAY` 和 `PI_ROAM_RADIUS_SHELL`。海外默认网关为 `https://gw.hooty.dev`，账号站为 `https://hooty.dev`，远程页面使用 `*.hooty.cc`。海外站支持邮箱验证码登录，首次验证成功后自动注册。可以主动分享项目或会话、创建访客链接、管理团队和发布文件。发布默认仅自己可见。云端联网搜索和读网页暂未开放。国内验收网关仍限本人访问。
 - 中文界面已经没有 Radius 字样，英文等其他语言还写 Radius。
 - 目前只在手机尺寸的浏览器中完成了受限环境验收，尚未在真实手机上验证公网访问。
-- 桌面外壳的名称、图标、签名和更新地址都还没换。
+- 桌面外壳的默认名称、签名和更新地址仍沿用上游配置。

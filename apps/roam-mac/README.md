@@ -295,14 +295,14 @@ page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi'
 ## Variants
 
 The app comes in two variants, side by side on one Mac, each defined once, in `Config/App.xcconfig`
-(`PI_PRODUCT_NAME_<variant>`, `PI_BUNDLE_ID_<variant>`, `PI_APP_ICON_<variant>`), which the build and the scripts
+(`PI_PRODUCT_NAME_<variant>`, `PI_BUNDLE_ID_<variant>`), which the build and the scripts
 (`scripts/variant.sh`) read:
 
 | | dev | public |
 | -- | -- | -- |
 | App | `Pi Roam Dev.app`, named "Pi Roam Dev" | `Pi Roam.app`, named "Pi Roam" |
 | Bundle id and URL scheme | `com.earendil.pi-roam.dev` | `com.earendil.pi-roam` |
-| Icon | `App/AppIconDev.icon`: the Pi logo in colourless glass | `App/AppIcon.icon`: the Pi logo in colour |
+| Icon | Hooty owl in `App/AppIcon.icon` | Hooty owl in `App/AppIcon.icon` |
 | Files (CI, dl) | `Pi-Roam-Dev.dmg`, `Pi-Roam-Dev-<version>.dmg` | `Pi-Roam.dmg`, `Pi-Roam-<version>.dmg` |
 | dl.earendil.com app and channels | `pi-roam-mac-dev`: `nightly`, `test` | `pi-roam-mac`: `stable` |
 | Command-line install's channel on dl (`pi-roam`) | `nightly` | `stable` |
