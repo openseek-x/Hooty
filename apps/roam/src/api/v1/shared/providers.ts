@@ -79,7 +79,7 @@ function withDefaultIssuer(provider: Provider): Provider {
 	return {
 		...provider,
 		auth: {
-			...(radiusGateway() === HOOTY_CLOUD.gateway ? {} : provider.auth),
+			...(HOOTY_CLOUD.isHooty(radiusGateway()) ? {} : provider.auth),
 			oauth: {
 				...oauth,
 				refresh: (credential, signal) => oauth.refresh(issued(credential), signal),

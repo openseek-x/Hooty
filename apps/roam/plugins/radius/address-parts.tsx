@@ -29,7 +29,16 @@ import { SETTINGS } from "./own.ts";
  * Hooty：云端还不能请别人进来时不显示，开了远程访问，别人也进不来。
  */
 export function RemoteOffer() {
-	return HOOTY_CLOUD.has.sharing ? <InPi>{(at) => <ToSettings at={at} />}</InPi> : null;
+	return <InPi>{(at) => <SharingOffer at={at} />}</InPi>;
+}
+
+const ACCOUNT = ["account"] as const;
+function SharingOffer({ at }: { readonly at: At }) {
+	const hold = useThing(RadiusAccount, at.pi, at.thing, ACCOUNT);
+	const account = hold.kind === "ready" ? hold.held.data.account : undefined;
+	return account?.status === "signedIn" && HOOTY_CLOUD.supports("sharing", account.gateway) ? (
+		<ToSettings at={at} />
+	) : null;
 }
 
 /**

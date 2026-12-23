@@ -43,6 +43,7 @@ import {
 	type PolicySlice,
 	policySlice,
 	policySnapshot,
+	radiusGateway,
 	sameSlice,
 	ThingKinds,
 	Things,
@@ -111,7 +112,7 @@ export function keepOne(
 	// Pi follows the switch only while no lock on the account is being applied or held closed.
 	const open = effectsOpen(self, RadiusAccount.name);
 	let line: Promise<unknown> = Promise.resolve();
-	const isOn = ({ on }: Kept) => on && HOOTY_CLOUD.has[field];
+	const isOn = ({ on }: Kept) => on && HOOTY_CLOUD.supports(field, radiusGateway());
 
 	/** Changes the document by `change`, refused at its commit while a lock keeps the switch (`field`) as it is. */
 	const write = (change: { on?: boolean; place?: Place }, ctx: Ctx<PiRoamPrincipal>) =>

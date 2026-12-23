@@ -18,6 +18,20 @@ afterEach(() => {
 });
 
 describe("the gateway", () => {
+	it("默认站点只保留本人的远程访问，自建网关可用原有功能", () => {
+		assert.equal(radiusGateway(), "https://gw.hooty.dev");
+		assert.equal(shellOf(radiusGateway()), "https://hooty.dev");
+		assert.equal(HOOTY_CLOUD.isHooty(radiusGateway()), true);
+		assert.equal(HOOTY_CLOUD.isHooty("https://gw.hooty.cn"), true);
+		assert.equal(HOOTY_CLOUD.isHooty("https://gw.hooty.dev.example.com"), false);
+		for (const key of ["sharing", "tools"] as const) {
+			assert.equal(HOOTY_CLOUD.supports(key, "https://gw.hooty.cn"), false);
+			assert.equal(HOOTY_CLOUD.supports(key, radiusGateway()), false);
+			assert.equal(HOOTY_CLOUD.supports(key, "http://127.0.0.1:8480"), true);
+		}
+		assert.equal(HOOTY_CLOUD.supports("machines", radiusGateway()), true);
+	});
+
 	it("is Hooty 云's by default, an https: origin or a loopback http: one, and nothing else", () => {
 		assert.equal(radiusGateway(), HOOTY_CLOUD.gateway);
 		process.env.PI_ROAM_RADIUS_GATEWAY = "https://radius.example.com/some/path";

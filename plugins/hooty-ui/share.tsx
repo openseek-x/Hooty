@@ -2,7 +2,8 @@
 // 点开的还是上游的共享面板。会话被放进别的页面里时没有顶栏可用，按钮留在原处。
 
 import { Button, Tooltip } from "@earendil-works/elanor-react";
-import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, idOf, PI_WORKSPACE, type PersonId, type SessionId } from "@earendil-works/pi-roam/v1";
+import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import { SessionHere as Here, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ErrorLine,
@@ -16,6 +17,8 @@ import {
 	useNarrowViewport,
 	usePeople,
 	useSheet,
+	useThings,
+	useThing,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -27,7 +30,22 @@ import styles from "./shell.module.css";
 export const SHARE_ITEM = "hooty.share";
 const SHEET = "hooty-share";
 
+const ACCOUNT = ["account"] as const;
+
+export function useSharing() {
+	const list = useThings(PI_WORKSPACE, { kind: RadiusAccount });
+	const id = list.kind === "ready" ? list.rows.map((row) => idOf(RadiusAccount, row)).find(Boolean) : undefined;
+	const state = useThing(RadiusAccount, PI_WORKSPACE, id, ACCOUNT);
+	if (list.kind === "loading" || (id !== undefined && state.kind === "loading")) return false;
+	const account = state.kind === "ready" ? state.held.data.account : undefined;
+	return account === undefined || account.status === "signedOut" || HOOTY_CLOUD.supports("sharing", account.gateway);
+}
+
 export function SessionShare({ session }: { readonly session: SessionId }) {
+	return useSharing() ? <ShareButton session={session} /> : null;
+}
+
+function ShareButton({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const hosted = useHostedView();

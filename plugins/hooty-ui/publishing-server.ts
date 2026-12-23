@@ -9,6 +9,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
+	HOOTY_CLOUD,
 	type PiRoamPrincipal,
 	PluginError,
 	type WorkspaceId,
@@ -46,7 +47,8 @@ export function servePublishing(host: FacetHost<PiRoamPrincipal>): void {
 			self.onLive(async (ctx) => pi.set(await things.pi({}, ctx)));
 			const answers = givesTo(self, session, callerOfPrincipal(principal));
 			const on = self.derive([access, pi, answers], ([access, pi, answers]) => {
-				if (access === undefined || pi === undefined) return false;
+				if (access === undefined || !HOOTY_CLOUD.supports("tools", access.gateway) || pi === undefined)
+					return false;
 				const tools = thingIdFor(pi, McpServerKind, CLOUD_TOOLS);
 				return Object.hasOwn(answers, tools) && answers[tools]?.ticks.includes("use") === true;
 			});
@@ -92,7 +94,10 @@ export function servePublishedPage(host: FacetHost<PiRoamPrincipal>): void {
 			const { owner } = self.get(OwnerAccess, { callerKey: callerKey(principal) });
 			return {
 				url: self.derive([access, owner], ([access, owner]) => {
-					const site = access === undefined || !owner ? undefined : shellOf(access.gateway);
+					const site =
+						access === undefined || !owner || !HOOTY_CLOUD.supports("tools", access.gateway)
+							? undefined
+							: shellOf(access.gateway);
 					return site === undefined ? "" : `${site}/published`;
 				}),
 			};

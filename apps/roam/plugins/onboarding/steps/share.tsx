@@ -37,7 +37,10 @@ export function TourShare({ pi, session, tip }: TourShareProps) {
 	const [invite, setInvite] = useState<"never" | "open" | "closed">("never");
 	const anchor = useRef<HTMLDivElement>(null);
 	const tipped = tip !== undefined && invite === "never";
-	const shares = HOOTY_CLOUD.has.sharing && radius.kind === "ready" && radius.held.data.account.status === "signedIn";
+	const shares =
+		radius.kind === "ready" &&
+		radius.held.data.account.status === "signedIn" &&
+		HOOTY_CLOUD.supports("sharing", radius.held.data.account.gateway);
 	return (
 		<>
 			<div

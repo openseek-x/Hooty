@@ -35,6 +35,7 @@ import { isConfiguration, ThingPages } from "@earendil-works/pi-roam/v1/web/kit"
 import type { PreferenceSectionProps } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useMemo, useState } from "react";
 import { messages } from "./messages.ts";
+import { useSharing } from "./share.tsx";
 import { Note } from "./note.tsx";
 import styles from "./settings.module.css";
 import { Back, InEffect, InPlace, Things } from "./settings-parts.tsx";
@@ -128,6 +129,7 @@ function Basics({ project, name }: { readonly project: WorkspaceId; readonly nam
 	const rename = hold.kind === "ready" ? hold.held.can.rename : undefined;
 	const action = useAction(rename);
 	const [draft, setDraft] = useState<string>();
+	const canShare = useSharing();
 	const [sharing, setSharing] = useState(false);
 	const me = useMe();
 	const reader = me?.kind === "person" ? me.person : undefined;
@@ -168,16 +170,18 @@ function Basics({ project, name }: { readonly project: WorkspaceId; readonly nam
 							value={draft ?? name}
 						/>
 					)}
-					<ValueRow
-						data={{ "data-hooty-project-share": "" }}
-						label={t("whoSees")}
-						onChoose={() => setSharing(true)}
-						value={others === undefined ? undefined : others === 0 ? t("onlyYou") : t("youAnd", others)}
-					/>
+					{canShare ? (
+						<ValueRow
+							data={{ "data-hooty-project-share": "" }}
+							label={t("whoSees")}
+							onChoose={() => setSharing(true)}
+							value={others === undefined ? undefined : others === 0 ? t("onlyYou") : t("youAnd", others)}
+						/>
+					) : null}
 				</RowList>
 			</div>
 			<ErrorLine text={action.error} />
-			{sharing ? <ManageDialog onClose={() => setSharing(false)} workspace={project} /> : null}
+			{canShare && sharing ? <ManageDialog onClose={() => setSharing(false)} workspace={project} /> : null}
 		</>
 	);
 }

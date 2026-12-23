@@ -4,7 +4,14 @@
 //
 // What one report says is computed by `ReportedAccess` (`reported-access.ts`), held while a link is kept.
 
-import { type Context, reportError, until, type Watchable, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	HOOTY_CLOUD,
+	reportError,
+	until,
+	type Watchable,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { radiusError } from "./problems.ts";
@@ -71,6 +78,7 @@ export async function putAccess(
 	set: AccessSet,
 	context: Context,
 ): Promise<void> {
+	if (!HOOTY_CLOUD.supports("sharing", access.gateway)) return;
 	if (set.users.length > USERS_MAX || set.admissions.length > ADMISSIONS_MAX) {
 		reportError(
 			"radius: more people may reach this Pi than Radius takes; the first are reported",

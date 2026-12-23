@@ -80,7 +80,7 @@ export function RadiusAccountSettings({ held, readOnly, thing }: ThingSettingsPr
 			{owner && account.status !== "signedOut" ? <SignOut manage={manage} /> : null}
 			{inUse ? (
 				<>
-					<AccountSwitches fixed={fixed} manage={manage} owner={owner} />
+					<AccountSwitches gateway={account.gateway} fixed={fixed} manage={manage} owner={owner} />
 					{locks === null || locks === "loading" ? null : (
 						<RowNote data={{ "data-radius-locked": locks.by }} Icon={LockIcon}>
 							{words.t("policyLocked", locks.by)}

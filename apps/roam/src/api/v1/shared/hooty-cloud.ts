@@ -5,14 +5,25 @@ export type HootyCloudFeature = "models" | "tools" | "machines" | "ports" | "sha
 
 /** 地址和功能（见文件开头）。 */
 export const HOOTY_CLOUD: {
-	/** 电脑上的程序连的地址。正式域名定下来以前先写 `.invalid`：谁都注册不到它，登录令牌不会发到别人手里。 */
+	/** 电脑上的程序连的地址。 */
 	readonly gateway: string;
 	/** 人用浏览器打开的账号站。 */
 	readonly site: string;
+	/** 国内验收网关和海外正式网关都不接收第三方 API 密钥。 */
+	readonly isHooty: (gateway: string) => boolean;
+	/** 默认站点保留本人远程访问。自建网关继续沿用原有能力。 */
+	readonly supports: (feature: HootyCloudFeature, gateway: string) => boolean;
 	readonly has: Record<HootyCloudFeature, boolean>;
 } = {
-	gateway: "https://gateway.hooty.invalid",
-	site: "https://hooty.invalid",
+	gateway: "https://gw.hooty.dev",
+	site: "https://hooty.dev",
+	isHooty(gateway) {
+		return gateway === HOOTY_CLOUD.gateway || gateway === "https://gw.hooty.cn";
+	},
+	supports(feature, gateway) {
+		if (HOOTY_CLOUD.isHooty(gateway) && (feature === "sharing" || feature === "tools")) return false;
+		return HOOTY_CLOUD.has[feature];
+	},
 	has: {
 		// 卖模型走单独的中转站，这一项以后也不开。
 		models: false,

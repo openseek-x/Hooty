@@ -19,10 +19,12 @@ import { messages } from "./messages.ts";
 
 /** The two independent switches in Global → Radius. */
 export function AccountSwitches({
+	gateway,
 	manage,
 	owner,
 	fixed,
 }: {
+	readonly gateway: string;
 	readonly manage: Managed;
 	readonly owner: boolean;
 	readonly fixed: (field: AccountSwitch) => boolean;
@@ -33,7 +35,8 @@ export function AccountSwitches({
 	const setModels = useAction(manage);
 	const setTools = useAction(manage);
 	if (models === undefined || tools === undefined) return null;
-	if (!HOOTY_CLOUD.has.models && !HOOTY_CLOUD.has.tools) return null;
+	const showTools = HOOTY_CLOUD.supports("tools", gateway);
+	if (!HOOTY_CLOUD.has.models && !showTools) return null;
 	return (
 		<>
 			<RowHeading>{t("modelsAndTools")}</RowHeading>
@@ -56,7 +59,7 @@ export function AccountSwitches({
 					<ErrorLine text={setModels.error} />
 				</>
 			) : null}
-			{HOOTY_CLOUD.has.tools ? (
+			{showTools ? (
 				<>
 					<RowList>
 						<SwitchRow
