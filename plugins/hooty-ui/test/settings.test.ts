@@ -199,12 +199,16 @@ it("手机：齿轮先到栏目列表，点进去占满屏，能一级级返回"
 		await b.click("[data-coding-drawer] [data-coding-pi-settings]");
 		await b.wait(`${has(`[data-me-sections] ${section("models")}`)}`);
 		await b.click(section("projects"));
+		// 每一页都是滑进来的，停稳了再点，不然会点空。
 		await b.wait(has("[data-hooty-project]"));
+		await b.settled(shown("projects"));
 		await b.click("[data-hooty-project]");
 		await b.wait(`${has("[data-hooty-project-settings]")} && ${has(NOTE)}`);
+		await b.settled(shown("projects"));
 		assert.ok(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"));
 		await b.click(BACK);
 		await b.wait(has("[data-hooty-project]"));
+		await b.settled(shown("projects"));
 		await b.click("[data-me-back]");
 		await b.wait(has(section("models")));
 
