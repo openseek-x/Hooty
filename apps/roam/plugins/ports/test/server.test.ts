@@ -3,7 +3,7 @@
 // port forwards thing in Pi; an owner opens, makes public and closes a forward through it, recorded as theirs, an Admin
 // who is no owner is refused; a machine's forwards show live to a reader with Read who sees the machine, and stop once
 // their Read on port forwards goes; a machine whose kind carries no forwards shows none and refuses an open, saying so;
-// the carrier's unavailable status is shown as it says it.
+// the carrier's unavailable status is shown as it says it. Hooty：对外分享只有所有者能开、改、停，别人看不到链接。
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -143,6 +143,47 @@ describe("an owner's forwards", () => {
 			assert.notEqual(manage, undefined, "an Admin has Manage");
 			await refusedAs(manage!.open({ machine: box, port: 5173 }, ctx), "ownerOnly", "only an owner opens");
 		});
+	});
+});
+
+describe("Hooty：对外分享", () => {
+	it("只有所有者能开和停；能看端口的人知道在分享，看不到链接", async () => {
+		const me = await owner(t, context);
+		const { forward } = await holding(me, async (held, ctx) =>
+			withTicks(held, "manage")!.open({ machine: box, port: 5173 }, ctx),
+		);
+		const request = { machine: box, forward, port: 5173, mode: "public", until: { seconds: 3600 } } as const;
+		const admin = await person(t, { name: "Ada", in: [things.pi], role: "admin" }, context);
+		await holding(admin, async (held, ctx) => {
+			const manage = withTicks(held, "manage")!;
+			await refusedAs(manage.share(request, ctx), "ownerOnly", "only an owner shares");
+			const [share, version] = ["share-x", 1];
+			await refusedAs(manage.changeShare({ machine: box, forward, share, version }, ctx), "ownerOnly", "changes");
+			await refusedAs(manage.stopShare({ machine: box, forward, share }, ctx), "ownerOnly", "stops");
+		});
+		const made = await holding(me, async (held, ctx) => withTicks(held, "manage")!.share(request, ctx));
+		const mine = await forwardsUntil(me, box, (now) => now.forwards[0]?.share !== undefined);
+		assert.deepEqual(mine.forwards[0]!.share, made);
+		const theirs = await forwardsUntil(admin, box, (now) => now.forwards[0]?.share !== undefined);
+		assert.deepEqual(theirs.forwards[0]!.share, { ...made, url: null }, "没有链接");
+		await holding(me, async (held, ctx) =>
+			withTicks(held, "manage")!.stopShare({ machine: box, forward, share: made.id }, ctx),
+		);
+		await forwardsUntil(me, box, (now) => now.forwards[0]?.share?.state === "revoked");
+	});
+
+	it("不支持分享的机器说清楚，不当成公开", async () => {
+		const me = await owner(t, context);
+		const { forward } = await holding(me, async (held, ctx) =>
+			withTicks(held, "manage")!.open({ machine: box, port: 5173 }, ctx),
+		);
+		const carrier = (await t.host.registry(ForwardCarriers, context)).value.get(Box.name)!.value;
+		delete (carrier as { shares?: unknown }).shares;
+		const request = { machine: box, forward, port: 5173, mode: "public", until: { seconds: 3600 } } as const;
+		await holding(me, async (held, ctx) =>
+			refusedAs(withTicks(held, "manage")!.share(request, ctx), "noSharing", "no sharing there"),
+		);
+		assert.equal((await forwardsUntil(me, box, () => true)).forwards[0]!.public, false);
 	});
 });
 

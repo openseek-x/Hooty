@@ -4,7 +4,7 @@
 
 import type { Context, FollowAttachment, FollowObserver, KindName, TableItem } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import type { Forward, ForwardId, MachineForwards, Opened } from "./contract.ts";
+import type { Forward, ForwardId, MachineForwards, Opened, Share, ShareMode, ShareUntil } from "./contract.ts";
 import { portsPlugin } from "./plugin.ts";
 
 /** What opening a port asks: the port, a name and `public` when given (else kept, or none and private), the opener. */
@@ -17,6 +17,32 @@ export type ForwardOpen = {
 
 /** Making a forward public or private. */
 export type ForwardPublic = { readonly forward: ForwardId; readonly public: boolean };
+
+/** Hooty：开一个对外分享要说清的（见契约的 `share`）。 */
+export type ShareOpen = {
+	readonly forward: ForwardId;
+	readonly port: number;
+	readonly mode: ShareMode;
+	readonly password?: string;
+	readonly until: ShareUntil;
+	readonly replaces?: string;
+};
+
+/** Hooty：改一个对外分享（见契约的 `changeShare`）。 */
+export type ShareChange = {
+	readonly forward: ForwardId;
+	readonly share: string;
+	readonly version: number;
+	readonly password?: string;
+	readonly until?: ShareUntil;
+};
+
+/** Hooty：限时分享的三个动作。只有主人能调，由端口插件把关。 */
+export type ShareCarrier = {
+	open(request: ShareOpen, context: Context): Promise<Share>;
+	change(request: ShareChange, context: Context): Promise<Share>;
+	stop(request: { readonly forward: ForwardId; readonly share: string }, context: Context): Promise<void>;
+};
 
 /**
  * A machine kind's forward carrier. Refusals (the machine can't forward now, an unknown forward, a port it never
@@ -39,6 +65,8 @@ export type ForwardCarrier = {
 	setPublic(machine: MachineId, request: ForwardPublic, context: Context): Promise<Forward>;
 	/** Closes forward `forward` of machine `machine`; nothing happens for one gone. */
 	close(machine: MachineId, forward: ForwardId, context: Context): Promise<void>;
+	/** Hooty：限时分享。没有的不能分享。 */
+	readonly shares?: ShareCarrier;
 };
 
 /**

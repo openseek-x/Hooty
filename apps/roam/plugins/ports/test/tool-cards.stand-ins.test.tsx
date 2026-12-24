@@ -101,7 +101,7 @@ describe("the forward tools' cards on stand-ins (desktop)", () => {
 						status: constant({ kind: "ready" } as const),
 						forwards: forwards.list(self, "forwards").value,
 					}),
-					{ admit: () => constant(allow({ kind: ids.kind("test.box") })) },
+					{ admit: () => constant(allow({ kind: ids.kind("test.box"), owner: true })) },
 				);
 			},
 		};

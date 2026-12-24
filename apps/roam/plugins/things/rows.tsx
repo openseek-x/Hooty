@@ -531,7 +531,7 @@ function PickSheetRow<V extends string>({ label, description, options, value, on
 
 /**
  * A label and a text field at its end, typed in place: each keystroke to `onChange`, Enter to `onSubmit`; `end`, a
- * control after the field (a secret's Show).
+ * control after the field (a secret's Show); `time`, a date and time in the reader's own time zone.
  */
 export function InputRow({
 	label,
@@ -541,6 +541,7 @@ export function InputRow({
 	onSubmit,
 	placeholder,
 	secret = false,
+	time = false,
 	autoFocus = false,
 	end,
 	data,
@@ -563,7 +564,7 @@ export function InputRow({
 						if (event.key === "Enter") onSubmit?.();
 					}}
 					placeholder={placeholder}
-					type={secret ? "password" : "text"}
+					type={secret ? "password" : time ? "datetime-local" : "text"}
 					value={value}
 					{...data}
 				/>

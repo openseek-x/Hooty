@@ -68,6 +68,9 @@ async function open(off: PortsSwitch[], ticks: string[], beforeSwitch?: () => Pr
 				standIn(PortsKind, ({ answer, self }) => ({
 					open: (args, ctx) => answer("open", args, ctx),
 					setPublic: (args, ctx) => answer("setPublic", args, ctx),
+					share: (args, ctx) => answer("share", args, ctx),
+					changeShare: (args, ctx) => answer("changeShare", args, ctx),
+					stopShare: (args, ctx) => answer("stopShare", args, ctx),
 					close: (args, ctx) => answer("close", args, ctx),
 					forwardsOn: (args, ctx) => answer("forwardsOn", args, ctx),
 					forwardPort: (args, ctx) => answer("forwardPort", args, ctx),
@@ -109,7 +112,7 @@ describe("the port forward tools' switches in Settings", () => {
 		);
 		assert.deepEqual(rows(), [
 			["list", "List forwards", true],
-			["open", "Open forwardsAgents can make a port public to anyone with the link.", true],
+			["open", "Open forwardsOnly the owner can open them. Agents can't share a port with others.", true],
 			["close", "Close forwards", false],
 			["manage", MANAGE_WORDS, true],
 		]);

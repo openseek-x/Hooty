@@ -29,6 +29,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the viewer denied",
 	},
 	{
+		rule: "Hooty：不是所有者的人看不到分享的链接",
+		file: `${P}/forwards-on.ts`,
+		find: "owner ? source.forwards : source.shown",
+		replace: "source.forwards",
+		tests: SERVER,
+		fails: "没有链接",
+	},
+	{
 		rule: "a machine kind without a carrier refuses an open",
 		file: `${P}/machine-carrier.ts`,
 		find: "if (carrier === undefined) {",

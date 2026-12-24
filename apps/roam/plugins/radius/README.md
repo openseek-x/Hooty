@@ -117,6 +117,10 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     computer.
 - **Port forwards** of This device through Radius need the Pi signed in and remote access on (the ports plugin); a
   Radius machine's forwards are its agent's.
+- **Shares of This device's forwards** (Hooty; `forward-cloud.ts`): the Pi reports its list of forwards to the gateway,
+  which keeps the shares. Each channel of a visitor names its share, and the Pi opens it only while its own copy of that
+  share stands and the port has the same program (`forward-ports.ts`). Signing out or turning remote access off ends them
+  for good.
 - **The organization's groups** lose their access while the connection to Radius is lost.
 - **A restore** carries the Pi's sign-in over; `pi-roam restore --radius` signs a new Pi in to restore from the owner's
   Radius account.

@@ -86,6 +86,8 @@ const RelayMessage = union([
 			request: opt(RequestHead),
 			window: opt(int({ min: 1 })),
 			forward: opt(str()),
+			// Hooty：访客是从哪个对外分享进来的，我们的云端才写。
+			share: opt(str()),
 			server_name: opt(str()),
 		}),
 	),

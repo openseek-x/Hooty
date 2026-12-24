@@ -1,6 +1,6 @@
 // This device's port forwards (`DeviceForwardsStore`): one row per forwarded port of the machine Pi Roam runs on.
 // Ids are lowercase letters and digits, as Radius puts them in a DNS label. One forward per port: opening a forwarded
-// port again changes the name or `public` given and keeps the rest. At most `MAX_FORWARDS`, as pi-env allows on a
+// port again changes the name given and keeps the rest. At most `MAX_FORWARDS`, as pi-env allows on a
 // machine. Server code of this plugin only; it checks no caller: the carrier (`device-carrier.ts`) decides who opens.
 
 import { randomInt } from "node:crypto";
@@ -28,7 +28,10 @@ import { radiusPlugin } from "./plugin.ts";
 /** The most forwards this device has at once. */
 export const MAX_FORWARDS = 50;
 
-/** One forward of this device as stored (see the file's head; `name` `""`: none). */
+/**
+ * One forward of this device as stored (see the file's head; `name` `""`: none).
+ * Hooty：`public` 是上游留下的列，这里不再写成真，也没有地方照它放人进来；对外要另外开限时分享（`forward-cloud.ts`）。
+ */
 export const StoredForward = obj({ forward: ForwardId, port: Port, name: str(), public: bool(), opened: Opened });
 
 /** One forward of this device as stored (see `StoredForward`). */
@@ -56,12 +59,10 @@ export const DeviceForwardsStore = radiusPlugin.local("device-forwards", {
 		/** Every forward, by port (at most `MAX_FORWARDS`). */
 		forwards: queries(StoredForward, { all: obj({}) }),
 		/**
-		 * Forwards `port`: the forward of that port with the name and `public` given changed (`opened` kept), else a new
-		 * one (no name: none; no `public`: private). Answers the forward stored.
+		 * Forwards `port`: the forward of that port with the name given changed (`opened` kept), else a new one (no name:
+		 * none). Answers the forward stored.
 		 */
-		open: method(obj({ port: Port, name: opt(ForwardName), public: opt(bool()), opened: Opened }), StoredForward),
-		/** Makes forward `forward` public or private; refused for one gone. Answers the forward stored. */
-		setPublic: method(obj({ forward: ForwardId, public: bool() }), StoredForward),
+		open: method(obj({ port: Port, name: opt(ForwardName), opened: Opened }), StoredForward),
 		/** Closes forward `forward`. Safe to repeat. */
 		close: method(obj({ forward: ForwardId }), nul()),
 	},
@@ -76,30 +77,23 @@ export function serveDeviceForwards(host: FacetHost<PiRoamPrincipal>): void {
 		const rows = self.table(Rows);
 		return {
 			forwards: self.queries(rows, { map: (row) => row }, { all: byPort }),
-			open: ({ port, name, public: open, opened }, ctx) =>
+			open: ({ port, name, opened }, ctx) =>
 				self.tx(async (tx) => {
 					// Index `by_port`: the port fixed.
 					const ofPort = query(Rows).where((row) => eq(row.port, port));
 					const [found] = (await tx.page(rows, ofPort, 1)).items;
 					if (found !== undefined) {
-						const changed = { ...found, name: name ?? found.name, public: open ?? found.public };
-						tx.update(rows, { forward: found.forward }, { name: changed.name, public: changed.public });
+						const changed = { ...found, name: name ?? found.name, public: false };
+						tx.update(rows, { forward: found.forward }, { name: changed.name, public: false });
 						return changed;
 					}
 					// Index `by_port`: every forward, at most `MAX_FORWARDS`.
 					const taken = new Set<string>();
 					for await (const row of tx.rows(rows, byPort({}))) taken.add(row.forward);
 					if (taken.size >= MAX_FORWARDS) throw tooMany();
-					const row = { forward: newId(taken), port, name: name ?? "", public: open ?? false, opened };
+					const row = { forward: newId(taken), port, name: name ?? "", public: false, opened };
 					tx.put(rows, row);
 					return row;
-				}, ctx),
-			setPublic: ({ forward, public: open }, ctx) =>
-				self.tx(async (tx) => {
-					const found = await tx.get(rows, { forward });
-					if (found === undefined) throw noForward(forward);
-					tx.update(rows, { forward }, { public: open });
-					return { ...found, public: open };
 				}, ctx),
 			close: ({ forward }, ctx) =>
 				self.tx(async (tx) => {

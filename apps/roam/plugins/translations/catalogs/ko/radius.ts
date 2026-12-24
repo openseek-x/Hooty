@@ -171,6 +171,17 @@ export const catalog = {
 		tooManyForwards: (count: number) =>
 			`이 기기에는 이미 포트 포워딩이 ${formatNumber(count)}개 있습니다. 먼저 하나를 닫으세요.`,
 		ownPort: (port: number) => `포트 ${port}은(는) 이 Pi가 직접 사용하는 포트이므로 포워딩되지 않습니다.`,
+		blockedPort: (port: number) =>
+			`포트 ${port}은(는) 보통 데이터베이스, 원격 로그인 또는 시스템 서비스에 사용되므로 포워딩되지 않습니다.`,
+		noPublic: "여기서는 포트를 계속 공개해 둘 수 없습니다. 대신 기간을 정해 공유하세요.",
+		shareStale: "그 사이에 변경되었습니다. 현재 상태를 확인한 다음 다시 시도하세요.",
+		shareNotRunning: (port: number) =>
+			`포트 ${port}에서 실행 중인 서비스가 없습니다. 먼저 사이트를 시작한 다음 공유하세요.`,
+		shareOffline:
+			"이 컴퓨터가 지금 연결되어 있지 않아 공유를 시작하거나 변경할 수 없습니다. 연결된 후 다시 시도하세요.",
+		shareUnsupported: "이 컴퓨터가 연결된 서버는 이 공유 방식을 지원하지 않습니다.",
+		sharePassword: "비밀번호는 8~72자입니다. 한글은 한 글자를 3자로 계산합니다.",
+		shareExpiry: "종료 시각은 1분 후부터 30일 이내여야 합니다.",
 		forwardsFailed: "머신의 포트 포워딩에 연결하지 못했습니다. 무엇이 잘못되었는지는 세부 정보에 있습니다.",
 		machineNoForwards:
 			"이 머신의 Radius 에이전트(pi-env)는 포트를 포워딩하기에 너무 오래되었습니다. 머신에서 업데이트하세요.",

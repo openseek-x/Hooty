@@ -26,11 +26,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { memo, useMemo, useRef, useState } from "react";
-import { type Forward, ForwardsOn, type Opened, type PortsKind } from "./contract.ts";
+import { type Forward, type ForwardLink, ForwardsOn, type Opened, type PortsKind } from "./contract.ts";
 import { ForwardDisclosure, ForwardSheet } from "./forward-sheet.tsx";
 import { messages } from "./messages.ts";
 import { ForwardPort } from "./open-sheet.tsx";
 import { ForwardProblem, setupReason } from "./problem.tsx";
+import { ENDED } from "./share-part.tsx";
 import { ToolSwitches } from "./tool-switches.tsx";
 
 /** Port forwards as Manage gives them. */
@@ -119,6 +120,7 @@ function MachineForwards({
 		);
 	const { status, forwards: listed } = forwardsOn.held.data;
 	if (status.kind === "none") return null;
+	const { link: shares } = status;
 	const rows = session === null ? listed.rows : listed.rows.filter((row) => openedBy(row.opened, session));
 	const open = inline ? undefined : rows.find((row) => row.forward === shown);
 	const create = manage !== undefined && status.kind === "ready" && session === null;
@@ -129,19 +131,29 @@ function MachineForwards({
 			{rows.length === 0 && status.kind === "ready" ? <RowNote>{t("noForwards")}</RowNote> : null}
 			{inline ? (
 				rows.map((row) => (
-					<ForwardDisclosure key={row.forward} section={section} machine={machine} manage={manage} row={row} />
+					<ForwardDisclosure
+						key={row.forward}
+						section={section}
+						link={shares}
+						machine={machine}
+						manage={manage}
+						row={row}
+					/>
 				))
 			) : rows.length > 0 || create ? (
 				<RowList>
 					{rows.map((row) => (
-						<ForwardRow key={row.forward} onChoose={setShown} row={row} />
+						<ForwardRow key={row.forward} link={shares} onChoose={setShown} row={row} />
 					))}
-					{create ? <ForwardPort machine={machine} manage={manage} name={name} /> : null}
+					{create ? (
+						<ForwardPort machine={machine} manage={manage} name={name} timed={shares !== undefined} />
+					) : null}
 				</RowList>
 			) : null}
 			{open === undefined ? null : (
 				<ForwardSheet
 					section={section}
+					link={shares}
 					machine={machine}
 					name={name}
 					manage={manage}
@@ -164,9 +176,11 @@ function openedBy(opened: Opened | null, session: WorkspaceId): boolean {
 /** A forward's row: see the file's head. `onChoose` opens its sheet. */
 const ForwardRow = memo(function ForwardRow({
 	row,
+	link,
 	onChoose,
 }: {
 	readonly row: Forward;
+	readonly link: ForwardLink | undefined;
 	readonly onChoose: (forward: Forward["forward"]) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -177,14 +191,29 @@ const ForwardRow = memo(function ForwardRow({
 			description={
 				<>
 					{row.name === "" ? null : `${t("portOf", row.port)} · `}
-					<OpenedBy opened={row.opened} />
+					{link === undefined ? <OpenedBy opened={row.opened} /> : t(stateOf(row, link))}
 				</>
 			}
 			onChoose={() => onChoose(row.forward)}
-			value={row.public ? t("publicShort") : ""}
+			value={link === undefined ? (row.public ? t("publicShort") : "") : t(sharingOf(row))}
 		/>
 	);
 });
+
+/** Hooty：端口现在打不打得开：电脑连着没有，网站启动没有。 */
+export function stateOf(row: Forward, link: ForwardLink) {
+	if (link.state === "offline") return "stateOffline";
+	if (link.state === "connecting") return "stateConnecting";
+	if (row.serving === false) return "stateNotRunning";
+	return link.state === "failed" ? "stateFailed" : "stateOnline";
+}
+
+/** Hooty：现在谁能打开：只有自己、正在分享，或者上次的分享怎么结束的。 */
+function sharingOf({ share }: Forward) {
+	if (share === undefined) return "onlyYou";
+	if (share.state === "live") return share.mode === "password" ? "sharedPassword" : "sharedPublic";
+	return ENDED[share.state];
+}
 
 /** How a forward was opened, in words: by a person, by a session's agents, or not by this Pi. */
 export function OpenedBy({ opened }: { readonly opened: Opened | null }) {

@@ -8,6 +8,7 @@ import {
 	ErrorLine,
 	InputRow,
 	RowList,
+	RowNote,
 	RowSheet,
 	SettingsEthernetIcon,
 	useAction,
@@ -18,7 +19,13 @@ import { NAME_MAX } from "./contract.ts";
 import type { Managed } from "./forwards-settings.tsx";
 import { messages } from "./messages.ts";
 
-type Target = { readonly machine: MachineId; readonly name: string; readonly manage: Managed };
+type Target = {
+	readonly machine: MachineId;
+	readonly name: string;
+	readonly manage: Managed;
+	/** Hooty：对外要另外开限时分享的，这里没有“公开”可选。 */
+	readonly timed?: boolean;
+};
 
 /** The draft goes away with the action if forwarding becomes unavailable or the owner loses access. */
 export function ForwardPort(props: Target) {
@@ -37,7 +44,13 @@ export function ForwardPort(props: Target) {
 }
 
 /** The form in the shared short drawer or desktop modal. */
-export function OpenSheet({ machine, name, manage, onClose }: Target & { readonly onClose: () => void }) {
+export function OpenSheet({
+	machine,
+	name,
+	manage,
+	timed = false,
+	onClose,
+}: Target & { readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	const action = useAction(manage);
 	const [port, setPort] = useState("");
@@ -51,7 +64,10 @@ export function OpenSheet({ machine, name, manage, onClose }: Target & { readonl
 		setSubmitted(true);
 		if (number === undefined || named.length > NAME_MAX) return;
 		const opened = await action.run((ctx) =>
-			manage.open({ machine, port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx),
+			manage.open(
+				{ machine, port: number, ...(timed ? {} : { public: open }), ...(named === "" ? {} : { name: named }) },
+				ctx,
+			),
 		);
 		if (opened.kind === "done") close();
 	};
@@ -95,15 +111,18 @@ export function OpenSheet({ machine, name, manage, onClose }: Target & { readonl
 									<ErrorLine text={t("badName", NAME_MAX)} />
 								</li>
 							) : null}
-							<CheckRow
-								checked={open}
-								data={{ "data-ports-open-public": "" }}
-								description={t("openPublicHint")}
-								disabled={action.pending}
-								label={t("publicLabel")}
-								onChange={setOpen}
-							/>
+							{timed ? null : (
+								<CheckRow
+									checked={open}
+									data={{ "data-ports-open-public": "" }}
+									description={t("openPublicHint")}
+									disabled={action.pending}
+									label={t("publicLabel")}
+									onChange={setOpen}
+								/>
+							)}
 						</RowList>
+						{timed ? <RowNote>{t("ownHint")}</RowNote> : null}
 						<ErrorLine text={action.error} />
 						<Stack align="end">
 							<Button data-ports-submit="" pending={action.pending} onClick={submit}>

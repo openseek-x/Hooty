@@ -3,23 +3,24 @@
 // behind either.
 //
 // Who: the owner on any forward (403 when the request's `Origin` is a page that must not use the owner's access),
-// nobody signed in only on a public forward, at most `VISITORS` at once per kind (beyond: 503, or 1008 for a
-// WebSocket). Anything else, and an unknown forward, looks unknown (404, or 1008), so a forward that is not public
-// doesn't show.
+// nobody signed in only through a share the owner opened and that still stands (Hooty：`forward-cloud.ts`), at most
+// `VISITORS` at once per kind (beyond: 503, or 1008 for a WebSocket). Anything else, and an unknown forward, looks
+// unknown (404, or 1008), so a forward that is not shared doesn't show.
 //
 // The program sees `Host` and a public `Origin` as its own `localhost:<port>`, `X-Forwarded-Host` and `-Proto` naming
 // the public origin, the cookies (cortex keeps only the forward's own), and no hop-by-hop or client address headers,
 // nor the marks of Pi Roam's own channels.
 
 import { ownerAdmitted } from "./forward-origin.ts";
+import { forwardable } from "./forward-ports.ts";
 import type { LoopbackTarget } from "./remote-channel.ts";
 import type { RequestHead } from "./remote-protocol.ts";
 
-/** A forward as the link routes it: its port, and whether anyone may open it without signing in. */
-export type LinkForward = { readonly port: number; readonly public: boolean };
+/** A forward as the link routes it: its port. */
+export type LinkForward = { readonly port: number };
 
-/** Who opened a forward channel: the owner, nobody signed in (a public forward's visitor), or anyone else. */
-export type ForwardCaller = "owner" | "anonymous" | "other";
+/** Who opened a forward channel: the owner, a visitor of a share that stands, or anyone else. */
+export type ForwardCaller = "owner" | "visitor" | "other";
 
 /** A forward channel as the relay opened it, and what the link knows to route it. */
 export type ForwardAsk = {
@@ -48,8 +49,8 @@ export type ForwardRoute =
 	  }
 	| { readonly kind: "answer"; readonly status: 403 | 404 | 503; readonly text: string };
 
-/** The most channels of each kind visitors of this device's public forwards have open at once (pi-env's limits). */
-export const VISITORS = { ws: 8, http: 32 } as const;
+/** The most channels of each kind visitors of this device's forwards have open at once. Hooty：和云端给每台电脑的一样多。 */
+export const VISITORS = { ws: 24, http: 64 } as const;
 
 /** What an unknown forward answers. */
 const UNKNOWN = { kind: "answer", status: 404, text: "This port forward does not exist (any more).\n" } as const;
@@ -70,11 +71,11 @@ const BUSY = {
 export function forwardRoute(ask: ForwardAsk): ForwardRoute {
 	const { forward, caller, head } = ask;
 	if (forward === undefined || forward.port === ask.ownPort || caller === "other") return UNKNOWN;
-	if (caller === "anonymous" && !forward.public) return UNKNOWN;
+	if (!forwardable(forward.port)) return UNKNOWN;
 	if (caller === "owner" && !ownerAdmitted(ask.kind, head.method, valuesOf(head, "origin"), ask.publicOrigin)) {
 		return FOREIGN;
 	}
-	const visitor = caller === "anonymous";
+	const visitor = caller === "visitor";
 	if (visitor && ask.visitors >= VISITORS[ask.kind]) return BUSY;
 	const target = { host: "localhost", port: forward.port } as const;
 	return { kind: "open", target, headers: programHeaders(head, ask.publicOrigin, forward.port), visitor };

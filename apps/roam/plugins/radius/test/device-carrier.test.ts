@@ -1,7 +1,7 @@
 // This device's forward carrier (`device-carrier.ts`, over `device-forwards.ts`) on Pi Roam's real server against a
 // fake relay (`remote-world.ts`): it forwards only while signed in to Radius with remote access on, saying why not
-// otherwise (its forwards still listed and closed, its refusal saying what to do); a forward's addresses are unknown
-// until a link naming the origins connected, then the relay's templates with its id, the public one only while public;
+// otherwise (its forwards still listed and closed, its refusal saying what to do); a forward's address is unknown
+// until a link naming the origins connected, then the relay's template with its id, never a public one (Hooty);
 // opening a port again changes what it names and keeps how it was opened; Pi Roam's own port and more than
 // `MAX_FORWARDS` are refused; a follower sees each change, an unchanged forward keeping its object; a close of one gone
 // does nothing.
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type FollowObserver, type ThingId, until } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import type { MachineForwards, Opened } from "@earendil-works/pi-roam/v1/ports";
+import type { Forward, MachineForwards, Opened } from "@earendil-works/pi-roam/v1/ports";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { ids, refused, within } from "@earendil-works/pi-roam/v1/testing";
@@ -43,6 +43,11 @@ afterEach(() => w?.close());
 const BY_PERSON: Opened = { kind: "person", person: ids.person("p1") };
 
 const BY_AGENT: Opened = { kind: "agent", session: ids.session("s1"), conversation: ids.conversation("1") };
+
+/** Hooty：不看端口上有没有程序，它随时会变。 */
+function without({ serving: _serving, ...row }: Forward): Forward {
+	return row;
+}
 
 /** The carrier's forwards once they pass `done`. */
 async function forwardsUntil(done: (now: MachineForwards) => boolean, what: string): Promise<MachineForwards> {
@@ -118,8 +123,10 @@ describe("whether it forwards", () => {
 		assert.ok(after.forwards[0] === before.forwards[0], "the same forward's object");
 	});
 
-	it("refuses Pi Roam's own port, and more than the most forwards", async () => {
+	it("refuses Pi Roam's own port, a sensitive one, and more than the most forwards", async () => {
 		await w.online();
+		for (const port of [22, 5432, 6379, 9229])
+			await refused(carrier.open(machine, { port, opened: BY_PERSON }, context), "invalid", "blockedPort");
 		await refused(carrier.open(machine, { port: w.t.port, opened: BY_PERSON }, context), "invalid", "ownPort");
 		for (let port = 10_000; port < 10_000 + MAX_FORWARDS; port++) {
 			await carrier.open(machine, { port, opened: BY_PERSON }, context);
@@ -132,7 +139,7 @@ describe("a forward", () => {
 	it("has no addresses until a link names the origins, then the relay's with its id", async () => {
 		w.relay.origins = undefined;
 		await w.online();
-		const unknown = await carrier.open(machine, { port: 5173, public: true, opened: BY_PERSON }, context);
+		const unknown = await carrier.open(machine, { port: 5173, opened: BY_PERSON }, context);
 		assert.deepEqual([unknown.url, unknown.publicUrl], [null, null]);
 		w.relay.origins = {
 			forward: "http://fwd--0123456789abcdef0123456789abcdef--{forward}.radius.localhost:8787",
@@ -140,26 +147,31 @@ describe("a forward", () => {
 		};
 		w.relay.drop();
 		const known = await forwardsUntil((now) => now.forwards[0]?.url !== null, "the origins named");
-		assert.deepEqual(known.forwards, [
-			{
-				...unknown,
-				url: forwardOrigin(unknown.forward),
-				publicUrl: forwardOrigin(unknown.forward, "public"),
-			},
-		]);
-		const hidden = await carrier.setPublic(machine, { forward: unknown.forward, public: false }, context);
-		assert.equal(hidden.publicUrl, null, "no public address while private");
+		assert.deepEqual(without(known.forwards[0]!), { ...without(unknown), url: forwardOrigin(unknown.forward) });
+	});
+
+	it("Hooty：不能一直公开，打开时和以后都不行", async () => {
+		await w.online();
+		const open = carrier.open(machine, { port: 5173, public: true, opened: BY_PERSON }, context);
+		await refused(open, "invalid", "noPublic");
+		assert.deepEqual((await carrier.read(machine, context)).forwards, [], "没有留下转发");
+		const { forward } = await carrier.open(machine, { port: 5173, opened: BY_PERSON }, context);
+		await refused(carrier.setPublic(machine, { forward, public: true }, context), "invalid", "noPublic");
+		assert.equal((await carrier.setPublic(machine, { forward, public: false }, context)).public, false);
 	});
 
 	it("is one per port: opening it again changes what it names and keeps how it was opened", async () => {
 		await w.online();
 		const first = await carrier.open(machine, { port: 5173, name: "web", opened: BY_AGENT }, context);
-		const again = await carrier.open(machine, { port: 5173, public: true, opened: BY_PERSON }, context);
-		assert.deepEqual(again, { ...first, public: true, publicUrl: forwardOrigin(first.forward, "public") });
+		const again = await carrier.open(machine, { port: 5173, name: "site", opened: BY_PERSON }, context);
+		assert.deepEqual(without(again), { ...without(first), name: "site" });
 		assert.deepEqual(again.opened, BY_AGENT);
 		assert.match(first.forward, /^[a-z0-9]{1,24}$/);
-		const listed = await forwardsUntil((now) => now.forwards.length === 1 && now.forwards[0]!.public, "the change");
-		assert.deepEqual(listed.forwards, [again]);
+		const listed = await forwardsUntil(
+			(now) => now.forwards.length === 1 && now.forwards[0]!.name === "site",
+			"the change",
+		);
+		assert.deepEqual(without(listed.forwards[0]!), without(again));
 	});
 
 	it("closes once; a close of one gone does nothing", async () => {
@@ -167,6 +179,6 @@ describe("a forward", () => {
 		const { forward } = await carrier.open(machine, { port: 5173, opened: BY_PERSON }, context);
 		await carrier.close(machine, forward, context);
 		await carrier.close(machine, forward, context);
-		await refused(carrier.setPublic(machine, { forward, public: true }, context), "invalid", "noForward");
+		await refused(carrier.setPublic(machine, { forward, public: false }, context), "invalid", "noForward");
 	});
 });

@@ -5,6 +5,7 @@
 // URL.
 
 import { nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import type { ShareMode } from "@earendil-works/pi-roam/v1/ports";
 
 /** The templates of a forward's origins (`null`: Radius named none). */
 export const RemoteOrigins = obj({ forward: union([str(), nul()]), publicForward: union([str(), nul()]) });
@@ -29,6 +30,23 @@ function template(value: string | string[] | undefined): string | null {
 	if (typeof value !== "string" || value.split(PLACEHOLDER).length !== 2) return null;
 	const sample = value.replace(PLACEHOLDER, "a0");
 	return URL.canParse(sample) && new URL(sample).origin === sample ? value : null;
+}
+
+/** Hooty：云端说能用哪几种分享的那个头，像 `owner, password, public`。 */
+const POLICY = "x-radius-forward-policy";
+
+/**
+ * Hooty：云端说能用哪几种分享；没说就是 `null`（旧的网关），不认识的不算。
+ * 只有公开地址的模板不代表能分享：旧网关的“公开”没有期限，也收不回来。
+ */
+export function sharingOf(
+	headers: Readonly<Record<string, string | string[] | undefined>>,
+): readonly ShareMode[] | null {
+	const policy = headers[POLICY];
+	if (typeof policy !== "string") return null;
+	const said = policy.split(",").map((mode) => mode.trim());
+	if (!said.includes("owner")) return null;
+	return (["password", "public"] as const satisfies readonly ShareMode[]).filter((mode) => said.includes(mode));
 }
 
 /** The origin `template` makes for forward `forward`, `null` without a template. */

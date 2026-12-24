@@ -181,6 +181,18 @@ export const catalog = {
 		tooManyForwards: (count: number) =>
 			`Este dispositivo ya tiene ${formatNumber(count)} reenvíos de puerto. Cierra uno primero.`,
 		ownPort: (port: number) => `El puerto ${port} pertenece a este Pi. Nunca se reenvía.`,
+		blockedPort: (port: number) =>
+			`El puerto ${port} suele ser de una base de datos, un acceso remoto o un servicio del sistema, por lo que nunca se reenvía.`,
+		noPublic: "Aquí un puerto nunca es público para siempre. Compártelo por tiempo limitado.",
+		shareStale: "Esto ha cambiado entretanto. Mira cómo está ahora y vuelve a intentarlo.",
+		shareNotRunning: (port: number) =>
+			`No hay nada en ejecución en el puerto ${port}. Inicia primero el sitio y luego compártelo.`,
+		shareOffline:
+			"Este ordenador no está conectado ahora, así que no se puede empezar a compartir ni cambiar nada. Vuelve a intentarlo cuando lo esté.",
+		shareUnsupported: "El servidor al que se conecta este ordenador no permite compartir de esta forma.",
+		sharePassword:
+			"Una contraseña tiene de 8 a 72 caracteres. Las letras con tilde y los símbolos especiales cuentan más de uno.",
+		shareExpiry: "El final debe estar entre un minuto y 30 días a partir de ahora.",
 		forwardsFailed: "No se pudo acceder a los reenvíos de puerto del equipo. Los detalles indican qué falló.",
 		machineNoForwards:
 			"El agente de Radius (pi-env) de este equipo es demasiado antiguo para reenviar puertos. Actualízalo en el equipo.",

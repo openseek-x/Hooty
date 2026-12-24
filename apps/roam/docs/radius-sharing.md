@@ -332,6 +332,15 @@ Both sides build against this; a change here changes both.
 - **Host link:** subprotocol `pi-server.host.v6` (Pi Roam offers only v6), query `join_prefix=/_pi-roam/invite/` beside
   `name`, `bridge`, `channel_tickets`, `replace`. The upgrade answer carries `x-radius-origin`,
   `x-radius-join-url` and the forward templates.
+- **Forwards and shares** (Hooty): the upgrade answer's `x-radius-forward-policy` lists who a forward may be opened for
+  (`owner`, `password`, `public`). Without it the Pi reports nothing and shares nothing. With it:
+  - `GET /v1/servers/:serverId/forwards` answers `{ version, forwards }`; `PUT` takes `{ base, forwards }`, the whole
+    list, `409 stale` when `base` is no longer the version.
+  - `POST …/forwards/:forward/shares` takes `{ port, mode, password?, seconds | expires_at, replaces? }`; `PATCH` and
+    `DELETE …/shares/:share` change (with `version`) and stop it. Times are the gateway's, in Unix seconds.
+  - `connection_open` of a visitor's channel carries `share` (the share's id) and no principal; the owner's carries the
+    owner's principal and no share. A channel with neither is refused.
+  - `x-radius-unserved: 1` on the Pi's 502 says nothing listens on the port; a program's own `x-radius-*` never passes.
 - **Channel principals** (`connection_open`): `{ kind: "user", id, organization_id, email?, joining?: true }`,
   `{ kind: "service_account", id, organization_id }`, `{ kind: "guest", id }` (an admission),
   `{ kind: "joining", id }` (an anonymous request under the join prefix; `id` the admission it may become). Only

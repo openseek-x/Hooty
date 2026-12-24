@@ -98,11 +98,14 @@ export function httpChannel(open: HttpOpen, sink: ChannelSink): Channel {
 			response.on("error", () => end(1011));
 		},
 	);
-	upstream.on("error", () => {
+	upstream.on("error", (error: NodeJS.ErrnoException) => {
 		if (source !== undefined || pass.kind === "page" || over) return end(1011);
 		over = true;
 		upstream.destroy();
-		textAnswer(id, 502, `Nothing is listening on port ${target.port} of this machine.\n`, sink);
+		textAnswer(id, 502, `Nothing is listening on port ${target.port} of this machine.\n`, sink, [
+			// Hooty：端口上确实没有程序时告诉云端，由它给出看得懂的页面。
+			...(error.code === "ECONNREFUSED" ? [[UNSERVED, "1"] as const] : []),
+		]);
 		sink.ended(id);
 	});
 	return {
@@ -147,6 +150,12 @@ const SET_COOKIE = "set-cookie";
 /** The header that asks the relay to admit a joining channel's admission (only ever the link's). */
 const ADMIT = "x-radius-admit";
 
+/** Hooty：说明端口上没有程序，只能由这里写。 */
+const UNSERVED = "x-radius-unserved";
+
+/** The prefix of the relay's own headers. */
+const RELAY = "x-radius-";
+
 /**
  * `response`'s head as the `response` message of channel `id` (from `target`, passed as `pass` says, admitting
  * `admit` when there is one), or `undefined` when the relay would refuse it.
@@ -168,7 +177,7 @@ function responseHead(
 		if (HOP_BY_HOP.has(lower) || lower === ADMIT) continue;
 		if (pass.kind !== "forward") {
 			if (lower !== SET_COOKIE) headers.push([name, raw[at + 1]!]);
-		} else {
+		} else if (!lower.startsWith(RELAY)) {
 			headers.push([
 				name,
 				lower === "location" ? publicLocation(raw[at + 1]!, target.port, pass.origin) : raw[at + 1]!,
@@ -194,8 +203,14 @@ export function publicLocation(location: string, port: number, origin: string): 
 }
 
 /** Answers channel `id` with `status` and the plain text `text` (a few bytes: within any window the relay grants). */
-export function textAnswer(id: string, status: number, text: string, sink: ChannelSink): void {
-	const headers = [["content-type", "text/plain; charset=utf-8"]] as const;
+export function textAnswer(
+	id: string,
+	status: number,
+	text: string,
+	sink: ChannelSink,
+	more: readonly (readonly [string, string])[] = [],
+): void {
+	const headers = [["content-type", "text/plain; charset=utf-8"] as const, ...more];
 	sink.control({ version: 2, type: "response", connection_id: id, status, headers });
 	sink.data(id, "binary", Buffer.from(text, "utf8"));
 	sink.data(id, "end", EMPTY);

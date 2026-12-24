@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addressesOf, NO_ORIGINS, originFor, originsOf } from "../relay-origins.ts";
+import { addressesOf, NO_ORIGINS, originFor, originsOf, sharingOf } from "../relay-origins.ts";
 
 const FORWARD = "https://fwd--abc--{forward}.rdtun.com";
 
@@ -28,6 +28,16 @@ describe("the relay's origins", () => {
 			assert.equal(originsOf({ "x-radius-forward-origin": bad }), NO_ORIGINS, bad);
 		}
 		assert.equal(originFor(null, "web1"), null);
+	});
+});
+
+describe("Hooty：网关能用哪几种分享", () => {
+	it("只认得的才算；没说、或者连本人地址都没说的，一样都没有", () => {
+		assert.deepEqual(sharingOf({ "x-radius-forward-policy": "owner, password, public" }), ["password", "public"]);
+		assert.deepEqual(sharingOf({ "x-radius-forward-policy": "owner,password,team" }), ["password"]);
+		assert.deepEqual(sharingOf({ "x-radius-forward-policy": "owner" }), []);
+		for (const headers of [{}, { "x-radius-forward-policy": "" }, { "x-radius-forward-policy": "public" }])
+			assert.equal(sharingOf(headers), null, JSON.stringify(headers));
 	});
 });
 

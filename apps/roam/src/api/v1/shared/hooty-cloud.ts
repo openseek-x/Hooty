@@ -1,7 +1,7 @@
 // Hooty 云：地址，和现在有哪些功能。界面和服务端都只看这一个文件；以后开放一项，改这里的一行。
 
 /** 云端的功能。没有的那些，界面上不出现，也不为它们发请求。 */
-export type HootyCloudFeature = "models" | "tools" | "machines" | "ports" | "sharing" | "backup";
+export type HootyCloudFeature = "models" | "tools" | "machines" | "ports" | "machinePorts" | "sharing" | "backup";
 
 /** 地址和功能（见文件开头）。 */
 export const HOOTY_CLOUD: {
@@ -31,8 +31,10 @@ export const HOOTY_CLOUD: {
 		tools: true,
 		// 在一台电脑里操作另一台。
 		machines: true,
-		// 给电脑上的端口一个网址。
-		ports: false,
+		// 给这台电脑上的端口一个网址，也能限时分享给别人。
+		ports: true,
+		// 给另一台机器（pi-env）上的端口网址。它自己管“公开”，没有密码、期限和撤销，所以先不开。
+		machinePorts: false,
 		// 发链接请别人进来。
 		sharing: true,
 		backup: false,

@@ -8,7 +8,6 @@
 // its first run's answer (`api.memo`, per call task).
 
 import {
-	bool,
 	type Context,
 	described,
 	forbidden,
@@ -58,8 +57,9 @@ export function portTools(held: Held, session: Session): readonly HarnessTool[] 
 
 /** What the tools' answers say of a forward, once for their descriptions. */
 const FORWARD_ANSWER =
-	"A forward is { forward, port, name, public, opened, url, publicUrl }: url opens it for the owner signed in " +
-	"(null while not known yet), publicUrl for anyone (only while public).";
+	"A forward is { forward, port, name, opened, url, share, serving, … }: url opens it for the owner signed in only " +
+	"(null while not known yet); share is the owner's time-limited share with others, if any; serving is whether a " +
+	"program listens there now.";
 
 /** A tool's `port` parameter. */
 const PORT = described(Port, "The port a program listens on, on the machine you work on (localhost).");
@@ -87,13 +87,14 @@ function openTool(held: Held, session: Session) {
 	return defineTool({
 		name: OPEN_TOOL,
 		description:
-			"Forward a port of the machine you work on, so a dev server there gets an address of its own: private to " +
-			"the owner, or for anyone with `public: true` (no sign-in). One forward per port: a port already " +
-			`forwarded gets the name and public given. Answers the forward. ${FORWARD_ANSWER}`,
+			"Forward a port of the machine you work on, so a dev server there gets an address of its own, private to " +
+			"the owner. You can't share it with anyone else: when others should see it, forward the port, then ask the " +
+			"owner to open this forward in Settings → Port forwards, where they choose a password or a public link, " +
+			"set when it ends and confirm. One forward per port: a port already forwarded gets the name given. " +
+			`Answers the forward. ${FORWARD_ANSWER}`,
 		parameters: obj({
 			port: PORT,
 			name: opt(described(ForwardName, "A short name people see beside it (at most 40 characters).")),
-			public: opt(described(bool(), "Whether anyone may open it without signing in (false by default).")),
 		}),
 		structuredOutputSchema: Forward,
 		// One forward per port: a rerun after a restart forwards the same port again, and answers its first run's.

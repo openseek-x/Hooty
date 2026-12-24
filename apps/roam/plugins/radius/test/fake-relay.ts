@@ -10,7 +10,8 @@
 // forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them,
 // as an older gateway, and the Pi's own addresses (`x-radius-origin`, `x-radius-join-url`) unless a case clears them; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
 // principal for a visitor) in `open`. It takes the Pi's access reports (`PUT /v1/servers/<id>/access`, 204 unless a
-// case sets another status) and its renames (`PUT /v1/servers/<id>/name`, 204 unless a case sets another status). What
+// case sets another status) and its renames (`PUT /v1/servers/<id>/name`, 204 unless a case sets another status).
+// Hooty：升级应答还说能用哪几种分享（`x-radius-forward-policy`，用例可以清掉，当成旧网关），名单和分享见 `fake-forwards.ts`。What
 // the cases check is kept: every connect attempt, every access report and rename, the most
 // unacknowledged response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
 // the host socket closes fails.
@@ -23,6 +24,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { within } from "@earendil-works/pi-roam/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
 import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "../../../test/radius-stand-in.ts";
+import { FakeForwards } from "./fake-forwards.ts";
 
 /** The principal the oauth stand-in's `/v1/context` names: the owner as the relay names a channel's principal. */
 export const OWNER = { kind: "user", id: "principal-1", organization_id: ORGANIZATION } as const;
@@ -85,6 +87,8 @@ export type HttpOptions = {
 	readonly window?: number;
 	/** Fields of `connection_open` over the owner's. */
 	readonly open?: Readonly<Record<string, unknown>>;
+	/** Hooty：回答的第一段内容到了。 */
+	readonly started?: () => void;
 	/** Opened by an anonymous joiner: the principal `{ kind: "joining", id }`, the channel's own id (as Radius does). */
 	readonly joining?: true;
 };
@@ -124,6 +128,10 @@ export class FakeRelay {
 		origin: PUBLIC_ORIGIN,
 		joinUrl: JOIN_URL,
 	};
+	/** Hooty：升级应答里说能用哪几种分享；`undefined`：什么都不说，和旧网关一样。 */
+	policy: string | undefined = "owner, password, public";
+	/** Hooty：云端的端口名单和分享。 */
+	readonly forwards = new FakeForwards();
 	/** The access reports the Pi sent, in order. */
 	readonly reports: AccessReport[] = [];
 	/** The renames the Pi sent, in order. */
@@ -163,6 +171,8 @@ export class FakeRelay {
 			});
 			request.on("end", () => {
 				if (this.oauth.handle(request, body, response)) return;
+				if (this.oauth.valid.has((request.headers.authorization ?? "").replace(/^Bearer /, "")))
+					if (this.forwards.handle(request, body, response)) return;
 				const access = /^\/v1\/servers\/([^/]+)\/access$/.exec(request.url ?? "");
 				if (access !== null && request.method === "PUT") {
 					const { users, admissions } = JSON.parse(body) as Pick<AccessReport, "users" | "admissions">;
@@ -203,6 +213,7 @@ export class FakeRelay {
 					`x-radius-public-forward-origin: ${this.origins.publicForward}`,
 				);
 			}
+			if (this.policy !== undefined) headers.push(`x-radius-forward-policy: ${this.policy}`);
 			if (this.addresses !== undefined) {
 				headers.push(`x-radius-origin: ${this.addresses.origin}`, `x-radius-join-url: ${this.addresses.joinUrl}`);
 			}
@@ -277,6 +288,7 @@ export class FakeRelay {
 					} else if (message.kind === "response") response = message;
 					else if (message.type !== "end") {
 						chunks.push(message.payload);
+						if (chunks.length === 1) options.started?.();
 						unacknowledged += message.payload.byteLength;
 						outstanding = Math.max(outstanding, unacknowledged);
 						// Credit only once the window is used up: a Pi that sent past it shows as more outstanding.

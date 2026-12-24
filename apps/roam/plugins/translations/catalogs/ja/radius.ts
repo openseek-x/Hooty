@@ -181,6 +181,17 @@ export const catalog = {
 		tooManyForwards: (count: number) =>
 			`このデバイスにはすでに${formatNumber(count)}件のポート転送があります。先にどれかを閉じてください。`,
 		ownPort: (port: number) => `ポート${port}はこのPi自身のポートです。転送されることはありません。`,
+		blockedPort: (port: number) =>
+			`ポート${port}は通常、データベース、リモートログイン、システムサービスのものなので、転送できません。`,
+		noPublic: "ここではポートをずっと公開しておくことはできません。代わりに期限付きで共有してください。",
+		shareStale: "その間に変更がありました。現在の状態を確認してから、もう一度試してください。",
+		shareNotRunning: (port: number) =>
+			`ポート${port}では何も実行されていません。先にサイトを起動してから共有してください。`,
+		shareOffline:
+			"このコンピューターは今接続されていないため、共有の開始や変更はできません。接続後にもう一度試してください。",
+		shareUnsupported: "このコンピューターの接続先サーバーは、この共有方法に対応していません。",
+		sharePassword: "パスワードは8〜72文字です。日本語は1文字を3文字と数えます。",
+		shareExpiry: "終了日時は、1分後から30日以内にしてください。",
 		forwardsFailed: "マシンのポート転送に接続できませんでした。原因は詳細を参照してください。",
 		machineNoForwards:
 			"このマシンのRadiusエージェント（pi-env）は古いため、ポートを転送できません。マシン上で更新してください。",

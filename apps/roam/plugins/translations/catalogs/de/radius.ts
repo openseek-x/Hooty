@@ -181,6 +181,17 @@ export const catalog = {
 		tooManyForwards: (count: number) =>
 			`Dieses Gerät hat schon ${formatNumber(count)} Portweiterleitungen. Schließe zuerst eine.`,
 		ownPort: (port: number) => `Port ${port} gehört diesem Pi selbst. Er wird nie weitergeleitet.`,
+		blockedPort: (port: number) =>
+			`Port ${port} gehört meist zu einer Datenbank, Fernanmeldung oder einem Systemdienst und wird daher nie weitergeleitet.`,
+		noPublic: "Ein Port ist hier nie dauerhaft öffentlich. Gib ihn stattdessen für begrenzte Zeit frei.",
+		shareStale: "Das hat sich inzwischen geändert. Sieh dir den aktuellen Stand an und versuche es erneut.",
+		shareNotRunning: (port: number) =>
+			`Auf Port ${port} läuft nichts. Starte zuerst die Website und gib sie dann frei.`,
+		shareOffline:
+			"Dieser Computer ist gerade nicht verbunden, daher kann keine Freigabe beginnen oder geändert werden. Versuche es erneut, sobald er es ist.",
+		shareUnsupported: "Der Server, mit dem dieser Computer verbunden ist, bietet diese Art der Freigabe nicht an.",
+		sharePassword: "Ein Passwort hat 8 bis 72 Zeichen. Umlaute und Sonderzeichen zählen mehrfach.",
+		shareExpiry: "Das Ende muss frühestens in einer Minute und spätestens in 30 Tagen liegen.",
 		forwardsFailed:
 			"Die Portweiterleitungen des Rechners waren nicht erreichbar. Die Details zeigen, was schiefging.",
 		machineNoForwards:

@@ -107,6 +107,33 @@ function testCarrier(): TestCarrier {
 			const kept = keptOf(machine);
 			set(kept, { ...kept.value, forwards: kept.value.forwards.filter((row) => row.forward !== forward) });
 		},
+		// Hooty：限时分享，一个转发一个，记在转发上。
+		shares: {
+			open: async ({ forward, mode, until }) => {
+				const [machine] = [...boxes].find(([, kept]) =>
+					kept.value.forwards.some((row) => row.forward === forward),
+				)!;
+				const share = {
+					id: `share-${forward}`,
+					url: `https://pub--${forward}.example`,
+					mode,
+					state: "live" as const,
+					version: 1,
+					expiresAt: "at" in until ? until.at : Date.now() + until.seconds * 1000,
+				};
+				change(machine, forward, (row) => ({ ...row, share }));
+				return share;
+			},
+			change: async () => {
+				throw invalid("args", "test: this carrier changes no share");
+			},
+			stop: async ({ forward }) => {
+				const [machine] = [...boxes].find(([, kept]) =>
+					kept.value.forwards.some((row) => row.forward === forward),
+				)!;
+				change(machine, forward, (row) => ({ ...row, share: { ...row.share!, state: "revoked" as const } }));
+			},
+		},
 		setStatus: (machine, status) => {
 			const kept = keptOf(machine);
 			set(kept, { ...kept.value, status });

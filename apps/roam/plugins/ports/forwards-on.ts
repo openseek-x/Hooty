@@ -11,6 +11,7 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	callerKeyOf,
 	deny,
 	type FacetHost,
 	type FollowObserver,
@@ -18,13 +19,12 @@ import {
 	ordered,
 	type PiRoamPrincipal,
 	sortedSplices,
-	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
+import { callerOfPrincipal, givesTo, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
 import { ForwardCarriers } from "./contract.server.ts";
-import { Forward, ForwardStatus, ForwardsOn, type MachineForwards, type PortsId } from "./contract.ts";
+import { Forward, ForwardStatus, ForwardsOn, type MachineForwards, type PortsId, withoutShareUrl } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { portsPlugin } from "./plugin.ts";
 
@@ -35,7 +35,8 @@ const ForwardOrder = ordered(Forward, { key: ["forward"], order: ["port"] });
 const MachinePorts = portsPlugin.local("machine-ports", {
 	version: 1,
 	params: { machine: MachineId, kind: KindName },
-	members: { status: ForwardStatus, forwards: ForwardOrder },
+	// Hooty：`shown` 是给主人以外的人看的，没有分享的网址。
+	members: { status: ForwardStatus, forwards: ForwardOrder, shown: ForwardOrder },
 });
 
 /** A machine whose kind carries no forwards. */
@@ -51,10 +52,9 @@ export function serveForwardsOn(host: FacetHost<PiRoamPrincipal>): void {
 		});
 		// A follow that failed while activating fails the object; the registry's next value retries it.
 		self.retryOn(carriers);
-		return {
-			status: self.derive([followed], ([now]) => now.status),
-			// Attached only while a list reads it: the forwards now, then each change told as the splices that make it.
-			forwards: self.ordered(async (observer: FollowObserver<Forward[]>, ctx) => {
+		// Attached only while a list reads it: the forwards now, then each change told as the splices that make it.
+		const listed = (byPort: (forwards: readonly Forward[]) => Forward[]) =>
+			self.ordered(async (observer: FollowObserver<Forward[]>, ctx) => {
 				const watch = await followed.watch(ctx);
 				let before = byPort(watch.value.forwards);
 				let failed = false;
@@ -71,15 +71,22 @@ export function serveForwardsOn(host: FacetHost<PiRoamPrincipal>): void {
 					if (ops.length > 0) observer.advance({ kind: "value", value: after, ops, retired: false }, context);
 				});
 				return { value: before, detach: () => void watch.stop() };
-			}),
+			});
+		return {
+			status: self.derive([followed], ([now]) => now.status),
+			forwards: listed(byPort),
+			shown: listed((forwards) => byPort(forwards.map(withoutShareUrl))),
 		};
 	});
 	host.serve(
 		ForwardsOn,
-		({ machine }, _principal, { kind }, self) => {
+		({ machine }, _principal, { kind, owner }, self) => {
 			const source = self.get(MachinePorts, { machine, kind });
 			// Whole: a machine's forwards are few.
-			return { status: source.status, forwards: self.list("forwards", source.forwards).value };
+			return {
+				status: source.status,
+				forwards: self.list("forwards", owner ? source.forwards : source.shown).value,
+			};
 		},
 		{ admit: admitReader },
 	);
@@ -104,15 +111,18 @@ function admitReader(
 	}: { readonly workspace: WorkspaceId; readonly forwards: PortsId; readonly machine: MachineId },
 	principal: PiRoamPrincipal,
 	self: AdmitSelf,
-): Watchable<Admission<{ kind: KindName }>> {
-	const answers = givesTo(self, workspace, callerOfPrincipal(principal));
-	let last: Admission<{ kind: KindName }> | undefined;
+) {
+	const caller = callerOfPrincipal(principal);
+	const answers = givesTo(self, workspace, caller);
+	const { owner } = self.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
+	let last: Admission<{ kind: KindName; owner: boolean }> | undefined;
 	// The params' ids are the caller's text: a row of the answers only by its own key (`Object.hasOwn`).
-	return self.derive([answers], ([given]) => {
+	return self.derive([answers, owner], ([given, owns]) => {
 		const reads = Object.hasOwn(given, forwards) && given[forwards]!.ticks.includes("read");
 		const seen = Object.hasOwn(given, machine) ? given[machine]! : undefined;
 		if (!reads || seen === undefined || seen.implements !== Machine.name) return NOT_LET_IN;
-		if (last?.kind !== "allow" || last.value.kind !== seen.kind) last = allow({ kind: seen.kind });
+		if (last?.kind !== "allow" || last.value.kind !== seen.kind || last.value.owner !== owns)
+			last = allow({ kind: seen.kind, owner: owns });
 		return last;
 	});
 }

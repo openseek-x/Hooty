@@ -25,7 +25,7 @@
 // the page; the sign-in route trusts its marks only on a request the relay admitted; a channel's end closes the
 // loopback socket it paused, reading Pi Roam's answer. This device's forwards: a private one looks unknown to visitors
 // and every one to anyone but the owner, Pi Roam's own port is never reached, another page's WebSocket gets no owner's
-// access, visitors hold at most so many channels and theirs end once the forward is private, a redirect to the
+// access, visitors hold at most so many channels and theirs end once the share stops, a redirect to the
 // program's address points at the forward, and the device forwards only while remote access is on. A Radius machine's
 // forwards: only this Pi's tag makes a forward its, opening a port forwarded already changes that forward, an agent
 // without the feature can't forward. The channel, revocation and end-to-end cases need a pi-env daemon
@@ -49,6 +49,7 @@ const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
 const SIGN_IN = [`${R}/test/remote-identities.test.ts`];
 const FORWARD = [`${R}/test/remote-forward.test.ts`];
+const SHARING = [`${R}/test/forward-cloud.test.ts`];
 const CARRIER = [`${R}/test/device-carrier.test.ts`];
 const MACHINE_FORWARDS = [`${R}/test/machine-forwards.test.ts`];
 const PI_RELAY = [`${R}/test/pi-relay.test.ts`];
@@ -780,20 +781,51 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: 'GET {"x-pi-radius-principal"',
 	},
 	{
-		rule: "a forward that is not public looks unknown to anyone not signed in",
-		file: `${R}/remote-forward.ts`,
-		find: 'if (caller === "anonymous" && !forward.public) return UNKNOWN;',
-		replace: "",
-		tests: FORWARD,
-		fails: "a private forward looks unknown",
-	},
-	{
-		rule: "nobody but the owner and a public forward's visitors reaches a forward",
+		rule: "nobody but the owner and a standing share's visitors reaches a forward",
 		file: `${R}/remote-forward.ts`,
 		find: ' || caller === "other") return UNKNOWN;',
 		replace: ") return UNKNOWN;",
 		tests: FORWARD,
-		fails: "unknown to",
+		fails: "a private forward looks unknown",
+	},
+	{
+		rule: "Hooty：云端说有、这台电脑没确认过的分享不放进来",
+		file: `${R}/forward-cloud.ts`,
+		find: "if (kept === undefined || kept.forward !== forward || !this.stands(share)) return false;",
+		replace: "if (kept === undefined) return true;",
+		tests: FORWARD,
+		fails: "云端说有、这里没确认过的分享不算",
+	},
+	{
+		rule: "Hooty：一个分享打不开别的端口",
+		file: `${R}/forward-cloud.ts`,
+		find: "kept.forward !== forward || ",
+		replace: "",
+		tests: FORWARD,
+		fails: "这个分享打不开别的端口",
+	},
+	{
+		rule: "Hooty：端口换成别的程序，分享就停",
+		file: `${R}/forward-cloud.ts`,
+		find: "else same = program.who.every((who) => kept.program!.includes(who));",
+		replace: "else same = true;",
+		tests: SHARING,
+		fails: "另一个文件夹里的程序",
+	},
+	{
+		rule: "Hooty：停止分享先在本机生效，云端还说有效也不认",
+		file: `${R}/forward-cloud.ts`,
+		find: "if (kept === undefined || kept.ended !== null) return false;",
+		replace: "if (kept === undefined) return false;",
+		tests: SHARING,
+		fails: "云端还说有效，这里不认",
+	},
+	{
+		rule: "Hooty：网关没说能分享，就不能分享",
+		file: `${R}/forward-cloud.ts`,
+		find: "if (link.modes === null || link.modes.length === 0 || (mode !== undefined && !link.modes.includes(mode)))",
+		replace: "if (false)",
+		tests: SHARING,
 	},
 	{
 		rule: "a forward never reaches Pi Roam's own port",
@@ -817,13 +849,13 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (visitor && ask.visitors >= VISITORS[ask.kind]) return BUSY;",
 		replace: "",
 		tests: FORWARD,
-		fails: "the ninth visitor refused",
+		fails: "one more refused",
 	},
 	{
-		rule: "a visitor's channels end once their forward is private",
+		rule: "a visitor's channels end once their share stops",
 		file: `${R}/remote-link.ts`,
-		find: "if (!visitor || this.#forwardOf(forward)?.public === true) continue;",
-		replace: "continue;",
+		find: "(share === undefined || this.#parts.shares.stands(share))",
+		replace: "true",
 		tests: FORWARD,
 		fails: "the visitor's socket closed",
 	},
@@ -838,10 +870,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "this device forwards only while remote access is on",
 		file: `${R}/remote.ts`,
-		find: "isOn ? READY : REMOTE_OFF",
-		replace: "READY",
+		find: "status: signedIn === undefined ? SIGNED_OUT : REMOTE_OFF,",
+		replace: "status: signedIn === undefined ? SIGNED_OUT : READY,",
 		tests: CARRIER,
-		fails: "unavailable while remote access is off",
+		fails: "says why not while registration is off or signed out",
 	},
 	{
 		rule: "only forwards tagged with this Pi's id are opened by it",

@@ -9,13 +9,13 @@ import { radiusWorld } from "./radius-world.ts";
 
 describe("机器上的端口", () => {
 	const { has } = HOOTY_CLOUD;
-	const { ports } = has;
+	const { machinePorts } = has;
 	after(() => {
-		has.ports = ports;
+		has.machinePorts = machinePorts;
 	});
 	for (const on of [false, true])
 		it(on ? "云端能给网址就登记" : "云端不能给网址就不登记，机器还在", async () => {
-			has.ports = on;
+			has.machinePorts = on;
 			const w = await radiusWorld();
 			try {
 				await w.signIn();

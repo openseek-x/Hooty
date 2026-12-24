@@ -9,15 +9,17 @@ import {
 	type Context,
 	type FacetHost,
 	forbidden,
+	invalid,
 	type PiRoamPrincipal,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MANAGE, switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { Things, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { ForwardCarriers } from "./contract.server.ts";
-import { PORTS_SWITCHES, PortsKind, type PortsSwitch } from "./contract.ts";
+import { type ForwardCarrier, ForwardCarriers, type ShareCarrier } from "./contract.server.ts";
+import { PORTS_SWITCHES, PortsKind, type PortsSwitch, withoutShareUrl } from "./contract.ts";
 import { carrierFor } from "./machine-carrier.ts";
+import { messages } from "./messages.ts";
 import { ownerOf } from "./owner.ts";
 import { portsPlugin } from "./plugin.ts";
 
@@ -62,17 +64,33 @@ export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 					await (await on(machine, ctx)).close(machine, forward, ctx);
 					return null;
 				},
-				forwardsOn: async ({ machine }, ctx) => (await on(machine, ctx)).read(machine, ctx),
+				share: async ({ machine, ...request }, ctx) => {
+					await ownerOf(caller, ctx);
+					return sharesOf(await on(machine, ctx)).open(request, ctx);
+				},
+				changeShare: async ({ machine, ...request }, ctx) => {
+					await ownerOf(caller, ctx);
+					return sharesOf(await on(machine, ctx)).change(request, ctx);
+				},
+				stopShare: async ({ machine, ...request }, ctx) => {
+					await ownerOf(caller, ctx);
+					await sharesOf(await on(machine, ctx)).stop(request, ctx);
+					return null;
+				},
+				forwardsOn: async ({ machine }, ctx) => {
+					const now = await (await on(machine, ctx)).read(machine, ctx);
+					return { ...now, forwards: now.forwards.map(withoutShareUrl) };
+				},
 				forwardPort: async ({ machine, conversation, port, ...change }, ctx) => {
 					const opened = { kind: "agent", session: sessionOf(caller), conversation } as const;
-					return (await on(machine, ctx)).open(machine, { port, ...change, opened }, ctx);
+					return withoutShareUrl(await (await on(machine, ctx)).open(machine, { port, ...change, opened }, ctx));
 				},
 				closePort: async ({ machine, port }, ctx) => {
 					const carrier = await on(machine, ctx);
 					const found = (await carrier.read(machine, ctx)).forwards.find((forward) => forward.port === port);
 					if (found === undefined) return null;
 					await carrier.close(machine, found.forward, ctx);
-					return found;
+					return withoutShareUrl(found);
 				},
 			};
 		},
@@ -80,6 +98,12 @@ export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 			await PortsSwitches.start(thing, inOrder(input.disabled ?? []), ctx);
 		},
 	});
+}
+
+/** Hooty：这种机器的限时分享；没有的说清楚，不当成“公开”来开。 */
+function sharesOf({ shares }: ForwardCarrier): ShareCarrier {
+	if (shares !== undefined) return shares;
+	throw invalid("args", "ports: this machine's ports can't be shared", { message: messages.message("noSharing") });
 }
 
 /** Every switch the kind knows, in its order: the tools', then `manage`. */

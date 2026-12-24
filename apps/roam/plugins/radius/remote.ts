@@ -32,7 +32,6 @@ import {
 	contribute,
 	type FacetHost,
 	HOOTY_CLOUD,
-	mapShared,
 	method,
 	nul,
 	obj,
@@ -47,7 +46,7 @@ import {
 	uuidv7,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import type { Forward, MachineForwards } from "@earendil-works/pi-roam/v1/ports";
+import type { Forward, ForwardLink, MachineForwards } from "@earendil-works/pi-roam/v1/ports";
 import {
 	effectsOpen,
 	Http,
@@ -69,7 +68,9 @@ import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { MAX_REMOTE_NAME_LENGTH, RadiusAccount, RadiusServerId, RemoteName, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
-import { DeviceForwardsStore, MAX_FORWARDS, type StoredForward } from "./device-forwards.ts";
+import { DeviceForwardsStore, MAX_FORWARDS } from "./device-forwards.ts";
+import { type CloudView, ForwardCloud, ForwardShares, NOTHING } from "./forward-cloud.ts";
+import { PortPrograms } from "./forward-ports.ts";
 import { shellOf, shellPageOf } from "./gateway.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
@@ -131,19 +132,21 @@ const OFF: RemoteStatus = { status: "off" };
 /** How long a Radius user's redeemed link waits for Radius to take the report naming them. */
 const REPORTED_WAIT_MS = 15_000;
 
-/** This device forwards. */
-const READY: MachineForwards["status"] = { kind: "ready" };
+/** Hooty：没连着，什么都分享不了。 */
+const UNLINKED: ForwardLink = { state: "offline", modes: [] };
 
 /** This device can't forward: the Pi isn't signed in to Radius. */
 const SIGNED_OUT: MachineForwards["status"] = {
 	kind: "unavailable",
 	problem: { message: messages.message("forwardsSignedOut"), details: SIGNED_OUT_FIX },
+	link: UNLINKED,
 };
 
 /** This device can't forward: remote access is off. */
 const REMOTE_OFF: MachineForwards["status"] = {
 	kind: "unavailable",
 	problem: { message: messages.message("forwardsRemoteOff"), details: REMOTE_OFF_FIX },
+	link: UNLINKED,
 };
 
 /** Serves `RadiusRemote` on `host`, and holds it for the plugin's life. */
@@ -181,19 +184,57 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 		);
 		// The access to connect with: the sign-in's while the switch is on, none otherwise; a new one is a new link.
 		const on = self.derive([remote], ([{ on }]) => on);
-		// One mapper per origins value: a row that did not change keeps its forward's object, so the switch, a sign-in or
-		// another row's change re-sends no unchanged forward to the carrier's followers.
-		let mapper:
-			| { readonly named: RemoteOrigins; readonly map: (rows: readonly StoredForward[]) => Forward[] }
-			| undefined;
-		const forwards = self.derive([stored, on, access, origins], ([now, isOn, signedIn, named]): MachineForwards => {
-			if (mapper?.named !== named) mapper = { named, map: mapShared((row: StoredForward) => forwardOf(row, named)) };
-			return { status: signedIn === undefined ? SIGNED_OUT : isOn ? READY : REMOTE_OFF, forwards: mapper.map(now) };
-		});
 		const port = () => runtime.value.listening()?.port;
+		// Hooty：和云端对账，管对外分享。
+		const view = self.writable<CloudView>(NOTHING);
+		const programs = new PortPrograms();
+		let followers = 0;
+		const cloud = new ForwardCloud({
+			rows: stored,
+			kept: self.document(ForwardShares),
+			view,
+			programs,
+			ownPort: port,
+			watched: () => followers > 0,
+		});
+		self.on(stored, () => {
+			void cloud.sync();
+			cloud.look();
+		});
+		// A forward that did not change keeps its object, so the switch, a sign-in or another row's change re-sends no
+		// unchanged forward to the carrier's followers.
+		let before = new Map<string, Forward>();
+		const forwards = self.derive(
+			[stored, on, access, origins, view, status],
+			([now, isOn, signedIn, named, seen, link]): MachineForwards => {
+				const listed = now.map((row) => {
+					const forward = forwardOf(row, named, seen);
+					const was = before.get(row.forward);
+					return was !== undefined && sameForward(was, forward) ? was : forward;
+				});
+				before = new Map(listed.map((row) => [row.forward, row]));
+				if (signedIn === undefined || !isOn)
+					return { status: signedIn === undefined ? SIGNED_OUT : REMOTE_OFF, forwards: listed };
+				return { status: { kind: "ready", link: linkOf(link, seen) }, forwards: listed };
+			},
+		);
 		// Hooty：云端不能给端口网址时不登记，AI 也就不会去开、更不会叫人为这个登录。
 		if (HOOTY_CLOUD.has.ports)
-			self.contribute(ForwardCarriers, [deviceCarrier({ forwards, store, port, origins: () => origins.value })]);
+			self.contribute(ForwardCarriers, [
+				deviceCarrier({
+					forwards,
+					store,
+					cloud,
+					programs,
+					port,
+					shown: (row) => forwardOf(row, origins.value, view.value),
+					followed: () => {
+						followers++;
+						if (followers === 1) cloud.look();
+						return () => void followers--;
+					},
+				}),
+			]);
 		// Who may reach the Pi through Radius now (`ReportedAccess`), mirrored while a link is kept (`mirrorAccess`).
 		const set = self.writable<AccessSet>(NO_ACCESS);
 		const connects = self.writable<Connects>({ count: 0, server: "" });
@@ -270,7 +311,10 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 			// A status that says what the shown one says is not shown again: "offline, trying again" comes after every
 			// failed connect, each a new object with the same words.
 			const show = (now: RemoteStatus) => {
-				if (now.status !== "online") up = undefined;
+				if (now.status !== "online") {
+					up = undefined;
+					cloud.disconnected();
+				}
 				if (!context.abortSignal?.aborted && !sameStatus(status.value, now)) status.set(now);
 			};
 			try {
@@ -284,13 +328,19 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 						serverOf: (owner, ctx) => serverOf(current.gateway, owner, ctx),
 						show,
 						forwards: stored,
+						shares: {
+							changed: view,
+							admits: (share, forward) => cloud.admits(share, forward),
+							stands: (share) => cloud.stands(share),
+						},
 						origins: (named) => {
 							const was = origins.value;
 							if (named.forward !== was.forward || named.publicForward !== was.publicForward) origins.set(named);
 						},
 						addresses: (named) => void keepAddresses(named, context),
-						connected: (server, carried) => {
+						connected: (server, carried, modes) => {
 							up = { access: current, context, server, name: carried };
+							cloud.connected({ access: current, server, modes, context });
 							tellName();
 							// Hooty：断开的时候团队可能变过，云端说了也听不到，重连后再拉一次名单。
 							if (connects.value.count > 0) rosterChanged(current);
@@ -330,6 +380,8 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 				});
 		};
 		self.onLive(async (ctx) => {
+			ctx.abortSignal?.addEventListener("abort", () => cloud.dispose(), { once: true });
+			cloud.look();
 			want();
 			let current = wanted.value;
 			for (;;) {
@@ -354,9 +406,12 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 					return;
 				} finally {
 					stop.abort();
+					cloud.disconnected();
 					if (!ctx.abortSignal?.aborted) status.set(OFF);
 					await running;
 				}
+				// Hooty：退出或者换了登录，云端就把以前的分享都停了，不再显示。
+				if (access.value !== seen) cloud.forget();
 				// Turned off on purpose: Radius lets no one in from now on, sent after the last report of the link (a
 				// failure goes to the log; Radius drops a Pi offline for 30 days anyway).
 				const registration = remote.value.registration;
@@ -364,6 +419,10 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 					await putAccess(seen, registration.server, NO_ACCESS, ctx).catch((error: unknown) =>
 						reportError("radius: reporting that no one may reach this Pi", error, ctx),
 					);
+					// Hooty：以后再打开远程访问，以前的分享也不恢复。
+					await cloud
+						.stopAll({ access: seen, server: registration.server, context: ctx }, ctx)
+						.catch((error: unknown) => reportError("radius: 停止对外分享", error, ctx));
 				}
 			}
 		});
@@ -434,6 +493,17 @@ function sameOwner(
 		registration.organization === owner.organization &&
 		registration.principal === owner.principal
 	);
+}
+
+/** Hooty：和云端连得怎样，能用哪几种分享。刚连上、还没对完账的算正在连。 */
+function linkOf({ status }: RemoteStatus, { state, modes }: CloudView): ForwardLink {
+	if (status !== "online") return { state: status === "offline" ? "offline" : "connecting", modes: [] };
+	return { state: state ?? "connecting", modes: [...modes] };
+}
+
+/** Whether forwards `a` and `b` of one id say the same (their rows' opener is never changed). */
+function sameForward(a: Forward, b: Forward): boolean {
+	return a.port === b.port && a.name === b.name && a.url === b.url && a.share === b.share && a.serving === b.serving;
 }
 
 /** Whether two remote statuses say the same, field by field (a problem by its message and details). */

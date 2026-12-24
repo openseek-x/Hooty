@@ -6,8 +6,16 @@ import type { Forward, MachineForwards, Opened } from "./contract.ts";
 export function forwardText(forward: Forward): string {
 	const name = forward.name === "" ? "" : ` (${forward.name})`;
 	const url = forward.url ?? "address not known yet";
-	const open = forward.public ? `; public: ${forward.publicUrl ?? "address not known yet"}` : "; private to the owner";
-	return `Port ${forward.port}${name}: ${url}${open}; ${openedText(forward.opened)}.`;
+	const open = forward.public ? `; public: ${forward.publicUrl ?? "address not known yet"}` : sharedText(forward);
+	const serving = forward.serving === false ? "; nothing is listening there now" : "";
+	return `Port ${forward.port}${name}: ${url}${open}${serving}; ${openedText(forward.opened)}.`;
+}
+
+/** Hooty：对外分享得怎样。 */
+function sharedText({ share }: Forward): string {
+	if (share?.state !== "live") return "; private to the owner";
+	const who = share.mode === "password" ? "people with its link and password" : "anyone with its link";
+	return `; the owner shares it with ${who} until ${new Date(share.expiresAt).toISOString()}`;
 }
 
 /** A machine's forwards, a line each, after whether it can forward now. */

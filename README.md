@@ -40,10 +40,12 @@ npm run stop     # 只停止 Hooty 开发实例
 | `src/things/names.ts` | 自带条目（技能、备份等）跟着界面语言显示 | 存的是英文名，界面上没有替换点 |
 | `plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 把中文改得更口语、更好懂 | 插件只能整份替换文案，不能只改几条 |
 | `src/api/v1/shared/hooty-cloud.ts`（新）、`src/api/v1/shared/providers.ts`、`plugins/radius/gateway.ts` | 默认连 Hooty 云；官方的登录和 API 密钥不会发给我们 | 默认地址写死在代码里 |
-| `plugins/radius/`、`plugins/providers/contract.ts`、`plugins/home/`、`plugins/backup/`、`plugins/onboarding/steps/share.tsx` | Hooty 云还没有的功能（模型、端口、云备份）不显示，后台也不去问 | 都是上游组件内部的判断 |
+| `plugins/radius/`、`plugins/providers/contract.ts`、`plugins/home/`、`plugins/backup/`、`plugins/onboarding/steps/share.tsx` | Hooty 云还没有的功能（模型、云备份）不显示，后台也不去问 | 都是上游组件内部的判断 |
 | `plugins/radius/mcp-sync.ts` | 联网搜索的工具名用 `hooty`，不用 `radius` | 名字写死在代码里，AI 和看步骤的人都会看到 |
 | `plugins/radius/contract.server.ts` | 多给插件一个函数：从云端地址算出账号站地址 | “去管理”要用，上游没有公开 |
 | `plugins/radius/roster-hint.ts`（新）、`roster-sync.ts`、`remote-protocol.ts`、`remote-link.ts`、`remote.ts` | 团队里的人变了，马上重新拉名单，不用等 5 分钟 | 和云端的长连接在上游内部 |
+| `plugins/ports/`、`plugins/radius/forward-cloud.ts`、`forward-ports.ts`（新）、`device-*.ts`、`remote*.ts`、`relay-origins.ts` | 电脑上的网站可以限时分享：密码或公开、到期自动停、随时停；AI 不能替主人分享 | 上游只有“一直公开”的开关，转发和协议都在内部 |
+| `src/things/row-tokens.ts`、`plugins/things/rows.tsx` | 输入行可以填日期和时间 | 上游的输入行只收文字 |
 | `plugins/harness/runtime.ts` | 在别的机器上开的会话，第一次回答就能看到那边的 AGENTS.md | 上游的毛病：提前读的时候没带会话的身份，第一次读不到 |
 | `plugins/radius/relayed.ts` | 机器离线、被移除时，步骤里写清楚原因，不只给一个代号 | 这句话写死在代码里 |
 | `plugins/radius/credential.ts`、`plugins/providers/stored-credential.ts` | 退出登录时告诉云端；断网不再误报“要重新登录” | 登录逻辑在上游内部 |
@@ -93,6 +95,7 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个
 - 会话停下来等你回话时，左边列表仍显示“正在做”的眼睛：上游没有给出“在等人”这个状态，要改功能才行。
 - 不登录就是纯本地，完整可用，不会向云端发任何请求。登录入口在设置的“Hooty 云”。云端是单独的服务，不在这个仓库，代码不公开。
 - `npm run dev` 默认连本机 `http://127.0.0.1:8480` 的云端，没有也不影响使用。要连别的就在启动前设 `PI_ROAM_RADIUS_GATEWAY` 和 `PI_ROAM_RADIUS_SHELL`。海外默认网关为 `https://gw.hooty.dev`，账号站为 `https://hooty.dev`，远程页面使用 `*.hooty.cc`。海外站支持邮箱验证码登录，首次验证成功后自动注册。可以主动分享项目或会话、创建访客链接、管理团队和发布文件。发布默认仅自己可见。云端联网搜索和读网页暂未开放。国内验收网关仍限本人访问。
+- 电脑上正在跑的网站可以从别处打开：在设置的“Hooty 云 → 端口转发”里填端口，得到只有自己登录后能开的网址；要给别人看，再开一个有截止时间的分享，用密码或公开，随时能停。要云端也支持才会出现分享，目前只在本机的云端上验收过，海外站还没有更新。只支持这台电脑上的网站；在 Windows 上，网站停过一次就要重新分享。
 - 中文界面已经没有 Radius 字样，英文等其他语言还写 Radius。
 - 目前只在手机尺寸的浏览器中完成了受限环境验收，尚未在真实手机上验证公网访问。
 - 桌面外壳的默认名称、签名和更新地址仍沿用上游配置。

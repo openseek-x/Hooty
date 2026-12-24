@@ -12,7 +12,7 @@
 // Radius user's (a join grant) only under the join prefix, each marked as relayed with its principal (`remote-mark.ts`;
 // Pi Roam decides what each may reach); Pi Roam's answer to a joiner's channel admits its admission (`x-radius-admit`,
 // `remote-http.ts`) once Pi Roam signed it in; one naming a forward of this device to that forward's program,
-// a visitor's ended once the forward is closed or private; every other is refused with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
+// ended once the forward is closed, a visitor's also once its share no longer stands; every other is refused with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
 // pairing it need not authenticate the owner again. `join_prefix` names the base's invite address, where Radius sends
 // a link's visitor with the link's token after it. The upgrade's answer names the Pi's addresses at Radius
 // (`relay-origins.ts`), kept by the remote object across reconnects.
@@ -21,11 +21,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type Context,
 	INVITE_PATH,
+	type NativeWatchable,
 	type Problem,
 	reportError,
 	type Watchable,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
+import type { ShareMode } from "@earendil-works/pi-roam/v1/ports";
 import { WebSocket } from "@earendil-works/pi-roam/v1/server";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import type { RemoteStatus } from "./contract.ts";
@@ -35,7 +37,7 @@ import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { problemOf, redacted } from "./problems.ts";
 import { connectTo, RelayDial } from "./relay-dial.ts";
-import { addressesOf, originsOf, type RadiusAddresses, type RemoteOrigins } from "./relay-origins.ts";
+import { addressesOf, originsOf, type RadiusAddresses, type RemoteOrigins, sharingOf } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
 import { type ForwardCaller, forwardRoute, type LinkForward } from "./remote-forward.ts";
 import { httpChannel, type ResponsePass, textAnswer } from "./remote-http.ts";
@@ -74,12 +76,21 @@ export type LinkParts = {
 	show(status: RemoteStatus): void;
 	/** This device's forwards, live. */
 	readonly forwards: Watchable<readonly StoredForward[]>;
+	/** Hooty：对外分享在这台电脑上算不算数（`forward-cloud.ts`），`changed` 一变就把正连着的访客再核对一遍。 */
+	readonly shares: {
+		readonly changed: NativeWatchable<unknown>;
+		admits(share: string, forward: string): Promise<boolean>;
+		stands(share: string): boolean;
+	};
 	/** Takes the forwards' origins the relay named at a connect. */
 	origins(origins: RemoteOrigins): void;
 	/** Takes the Pi's addresses at Radius the relay named at a connect (none named: none taken). */
 	addresses(addresses: RadiusAddresses): void;
-	/** Told at each connect, once the host socket is open, with the server id it connected as and the name it carried. */
-	connected(server: string, name: string): void;
+	/**
+	 * Told at each connect, once the host socket is open, with the server id it connected as, the name it carried and
+	 * (Hooty) the ways of sharing the gateway says it has (`null`: it doesn't say).
+	 */
+	connected(server: string, name: string, sharing: readonly ShareMode[] | null): void;
 	/** The admissions Pi Roam signed in, which its answer to a joining channel of that id takes. */
 	readonly admitted: Admitted;
 };
@@ -222,10 +233,13 @@ class HostLink implements ChannelSink {
 			else socket.terminate();
 			ended.resolve({ kind: "closed", problem: lost("ended") });
 		};
-		void this.#followForwards();
+		void this.#follow(parts.forwards);
+		void this.#follow(parts.shares.changed);
+		let sharing: readonly ShareMode[] | null = null;
 		context.abortSignal?.addEventListener("abort", stop, { once: true });
 		socket.on("upgrade", (response) => {
 			parts.origins(originsOf(response.headers));
+			sharing = sharingOf(response.headers);
 			const addresses = addressesOf(response.headers);
 			if (addresses !== null) parts.addresses(addresses);
 		});
@@ -235,7 +249,7 @@ class HostLink implements ChannelSink {
 			this.#heard = Date.now();
 			beat = setInterval(() => this.#beat(), BEAT_MS);
 			parts.show({ status: "online", url: this.#shellUrl() });
-			parts.connected(connected.server, connected.name);
+			parts.connected(connected.server, connected.name, sharing);
 		});
 		// With this listener `ws` leaves a refused handshake open: its status says why, its body goes to the log.
 		socket.on("unexpected-response", (_request, response) => {
@@ -374,10 +388,10 @@ class HostLink implements ChannelSink {
 			return;
 		}
 		if (message.forward !== undefined) {
-			this.#openForward(
-				{ id, kind, head, origin, forward: message.forward, window: message.window, ticket },
-				message.principal,
-			);
+			const { principal, share } = message;
+			const open = { id, kind, head, origin, forward: message.forward, window: message.window, ticket };
+			if (principal === undefined && share !== undefined) void this.#openShared(open, share);
+			else this.#openForward(open, this.#isOwner(principal) ? "owner" : "other");
 			return;
 		}
 		const principal = this.#markOf(message.principal, head.path);
@@ -417,11 +431,30 @@ class HostLink implements ChannelSink {
 		}
 	}
 
+	/**
+	 * Hooty：访客从分享 `share` 进来的通道。先认端口后面是不是分享时的那个程序，这期间到的请求内容替它留着
+	 * （中继最多发一个窗口那么多），核对完再真的打开。
+	 */
+	async #openShared(open: ForwardOpen, share: string): Promise<void> {
+		const { id } = open;
+		const early: [FrameType, Buffer][] = [];
+		const waiting: Channel = {
+			data: (type, payload) => void early.push([type, payload]),
+			credit: () => {},
+			close: () => this.ended(id),
+		};
+		this.#channels.set(id, waiting);
+		const admitted = await this.#parts.shares.admits(share, open.forward).catch(() => false);
+		// 等的时候对方走了，或者连接断了。
+		if (this.#channels.get(id) !== waiting) return;
+		this.#channels.delete(id);
+		this.#openForward(open, admitted ? "visitor" : "other", share);
+		for (const [type, payload] of early) this.#channels.get(id)?.data(type, payload);
+	}
+
 	/** Opens a channel naming a forward of this device as `remote-forward.ts` says, or answers it. */
-	#openForward(open: ForwardOpen, principal: RelayPrincipal | undefined): void {
+	#openForward(open: ForwardOpen, caller: ForwardCaller, share?: string): void {
 		const { id, kind, head, origin, forward } = open;
-		const caller: ForwardCaller =
-			principal === undefined ? "anonymous" : this.#isOwner(principal) ? "owner" : "other";
 		const route = forwardRoute({
 			kind,
 			head,
@@ -453,7 +486,7 @@ class HostLink implements ChannelSink {
 						)
 					: this.#socketTo({ id, head, headers, target, ticket: open.ticket });
 			this.#channels.set(id, channel);
-			this.#forwarded.set(id, { forward, kind, visitor });
+			this.#forwarded.set(id, { forward, kind, visitor, share });
 			if (visitor) this.#visitors[kind]++;
 		} catch {
 			// The browser's subprotocols may be no tokens: the loopback WebSocket refuses them at once.
@@ -479,18 +512,22 @@ class HostLink implements ChannelSink {
 		const now = this.#parts.forwards.value;
 		if (now !== this.#seen) {
 			this.#seen = now;
-			this.#byId = new Map(now.map((row) => [row.forward, { port: row.port, public: row.public }]));
+			this.#byId = new Map(now.map((row) => [row.forward, { port: row.port }]));
 		}
 		return this.#byId.get(forward);
 	}
 
-	/** Follows the forwards while the socket lives: a visitor's channel ends once its forward is gone or private. */
-	async #followForwards(): Promise<void> {
+	/**
+	 * Follows `source` (the forwards, the shares) while the socket lives: a channel ends once its forward is gone, a
+	 * visitor's also once its share no longer stands.
+	 */
+	async #follow(source: NativeWatchable<unknown>): Promise<void> {
 		try {
-			const watch = await this.#parts.forwards.watch(withAbortSignal(this.#followed.signal, this.#context));
+			const watch = await source.watch(withAbortSignal(this.#followed.signal, this.#context));
 			watch.start(async () => {
-				for (const [id, { forward, visitor }] of [...this.#forwarded]) {
-					if (!visitor || this.#forwardOf(forward)?.public === true) continue;
+				for (const [id, { forward, share }] of [...this.#forwarded]) {
+					if (this.#forwardOf(forward) !== undefined && (share === undefined || this.#parts.shares.stands(share)))
+						continue;
 					this.#refuse(id, 1008);
 					this.#channels.get(id)?.close();
 				}
@@ -574,8 +611,13 @@ type ForwardOpen = {
 	readonly ticket: string | undefined;
 };
 
-/** An open channel naming a forward: which, its kind, and whether a visitor's. */
-type Forwarded = { readonly forward: string; readonly kind: "http" | "ws"; readonly visitor: boolean };
+/** An open channel naming a forward: which, its kind, whether a visitor's, and through which share. */
+type Forwarded = {
+	readonly forward: string;
+	readonly kind: "http" | "ws";
+	readonly visitor: boolean;
+	readonly share: string | undefined;
+};
 
 /** How Pi Roam's page's responses pass on. */
 const PAGE: ResponsePass = { kind: "page" };

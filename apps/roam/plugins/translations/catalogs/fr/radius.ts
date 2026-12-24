@@ -179,6 +179,18 @@ export const catalog = {
 		tooManyForwards: (count: number) =>
 			`Cet appareil a déjà ${formatNumber(count)} redirections de port. Fermez-en une d’abord.`,
 		ownPort: (port: number) => `Le port ${port} appartient à ce Pi. Il n’est jamais redirigé.`,
+		blockedPort: (port: number) =>
+			`Le port ${port} sert d’ordinaire à une base de données, une connexion à distance ou un service système : il n’est jamais redirigé.`,
+		noPublic: "Ici, un port n’est jamais public pour de bon. Partagez-le plutôt pour une durée limitée.",
+		shareStale: "Cela a changé entre-temps. Regardez l’état actuel, puis réessayez.",
+		shareNotRunning: (port: number) =>
+			`Rien ne tourne sur le port ${port}. Démarrez d’abord le site, puis partagez-le.`,
+		shareOffline:
+			"Cet ordinateur n’est pas connecté : le partage ne peut ni commencer ni être modifié. Réessayez une fois la connexion rétablie.",
+		shareUnsupported: "Le serveur auquel cet ordinateur se connecte ne propose pas ce type de partage.",
+		sharePassword:
+			"Un mot de passe compte de 8 à 72 caractères. Les lettres accentuées et les symboles spéciaux comptent pour plusieurs.",
+		shareExpiry: "La fin doit se situer entre une minute et 30 jours à partir de maintenant.",
 		forwardsFailed:
 			"Impossible d’atteindre les redirections de port de la machine. Les détails indiquent ce qui s’est mal passé.",
 		machineNoForwards:

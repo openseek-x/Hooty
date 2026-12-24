@@ -173,6 +173,8 @@ export type InputRowProps = {
 	readonly placeholder?: string;
 	/** Masked while typed. */
 	readonly secret?: boolean;
+	/** Hooty：填日期和时间的（当地时间的 `datetime-local`）。 */
+	readonly time?: boolean;
 	readonly autoFocus?: boolean;
 	readonly end?: ReactNode;
 	readonly data?: RowData;

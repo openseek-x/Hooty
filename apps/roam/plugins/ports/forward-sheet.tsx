@@ -1,7 +1,7 @@
 // A forward's sheet, opened from its row in the port forwards' Settings: a bottom sheet on a phone, a small modal on a
 // desktop, Back closing it.
 
-import { Button, CopyButton, Link, ProgressiveDisclosure, Stack } from "@earendil-works/elanor-react";
+import { Button, ProgressiveDisclosure, Stack } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	type Action,
@@ -17,16 +17,20 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import type { RefObject } from "react";
-import type { Forward } from "./contract.ts";
+import type { Forward, ForwardLink } from "./contract.ts";
+import { Address } from "./forward-address.tsx";
 import type { Managed } from "./forwards-settings.tsx";
-import { OpenedBy } from "./forwards-settings.tsx";
+import { OpenedBy, stateOf } from "./forwards-settings.tsx";
 import { messages } from "./messages.ts";
+import { SharePart } from "./share-part.tsx";
 
 type Detail = {
 	readonly row: Forward;
 	readonly section: RefObject<HTMLElement | null>;
 	readonly machine: MachineId;
 	readonly manage: Managed | undefined;
+	/** Hooty：有它的走限时分享，没有的是一直公开的开关。 */
+	readonly link: ForwardLink | undefined;
 };
 
 /** Inside a phone's Session Settings drawer, expand the details in place instead of stacking another drawer. */
@@ -94,6 +98,7 @@ function ForwardDetails({
 	row,
 	machine,
 	manage,
+	link,
 	section,
 	action,
 	close,
@@ -105,21 +110,33 @@ function ForwardDetails({
 			<RowNote>
 				<OpenedBy opened={row.opened} />
 			</RowNote>
+			{link === undefined ? null : (
+				<RowList>
+					<ValueRow data={{ "data-ports-state": "" }} label={t("state")} value={t(stateOf(row, link))} />
+					<Address label={t("ownAddress")} url={row.url} which="owner" />
+				</RowList>
+			)}
+			{link === undefined ? null : <RowNote>{t("ownHint")}</RowNote>}
+			{link === undefined ? null : <SharePart link={link} machine={machine} manage={manage} row={row} />}
 			<RowList>
-				<Address label={t("address")} url={row.url} which="owner" />
-				{row.public ? <Address label={t("publicAddress")} url={row.publicUrl} which="public" /> : null}
-				<SwitchRow
-					checked={row.public}
-					data={{ "data-ports-public-switch": forward }}
-					description={t("publicHint")}
-					disabled={action.pending}
-					label={t("publicLabel")}
-					onChange={
-						manage === undefined
-							? undefined
-							: (on) => action.run((ctx) => manage.setPublic({ machine, forward, public: on }, ctx))
-					}
-				/>
+				{link === undefined ? (
+					<>
+						<Address label={t("address")} url={row.url} which="owner" />
+						{row.public ? <Address label={t("publicAddress")} url={row.publicUrl} which="public" /> : null}
+						<SwitchRow
+							checked={row.public}
+							data={{ "data-ports-public-switch": forward }}
+							description={t("publicHint")}
+							disabled={action.pending}
+							label={t("publicLabel")}
+							onChange={
+								manage === undefined
+									? undefined
+									: (on) => action.run((ctx) => manage.setPublic({ machine, forward, public: on }, ctx))
+							}
+						/>
+					</>
+				) : null}
 				{manage === undefined ? null : (
 					<ActionRow
 						danger
@@ -147,40 +164,5 @@ function ForwardDetails({
 			<ErrorLine text={action.error} />
 			{manage === undefined ? null : <RowNote>{t("closeHint")}</RowNote>}
 		</Stack>
-	);
-}
-
-/** An address's row: Open and Copy link, or that it isn't known yet. */
-function Address({
-	label,
-	url,
-	which,
-}: {
-	readonly label: string;
-	readonly url: string | null;
-	readonly which: "owner" | "public";
-}) {
-	const { t } = useMessages(messages);
-	if (url === null) return <ValueRow data={{ "data-ports-no-address": which }} label={label} value={t("noAddress")} />;
-	return (
-		<ValueRow
-			control={
-				<Stack align="center" direction="row" gap="small">
-					<Link data-ports-open={which} href={url} rel="noopener noreferrer" target="_blank">
-						{t("open")}
-					</Link>
-					<CopyButton
-						aria-label={t("copyLink")}
-						copiedLabel={t("copied")}
-						errorLabel={t("copyFailed")}
-						data-ports-copy={which}
-						value={url}
-					>
-						{t("copyLink")}
-					</CopyButton>
-				</Stack>
-			}
-			label={label}
-		/>
 	);
 }

@@ -177,6 +177,15 @@ export const messages = radiusPlugin.messages({
 		tooManyForwards: (count: number) =>
 			`This device has ${formatNumber(count)} port forwards already. Close one first.`,
 		ownPort: (port: number) => `Port ${port} is this Pi's own. It is never forwarded.`,
+		blockedPort: (port: number) =>
+			`Port ${port} is usually a database, remote login or system service, so it never gets an address.`,
+		noPublic: "A port here is never public for good. Share it for a limited time instead.",
+		shareStale: "This changed in the meantime. Look at how it is now, then try again.",
+		shareNotRunning: (port: number) => `Nothing is running on port ${port}. Start the site first, then share it.`,
+		shareOffline: "This computer isn't connected right now, so sharing can't start or change. Try again once it is.",
+		shareUnsupported: "The server this computer connects to doesn't offer this way of sharing.",
+		sharePassword: "A password has 8 to 72 characters. Characters outside plain English count as more than one.",
+		shareExpiry: "The end must be at least a minute and at most 30 days from now.",
 		forwardsFailed: "Couldn't reach the machine's port forwards. The details say what went wrong.",
 		machineNoForwards: "This machine's Radius agent (pi-env) is too old to forward ports. Update it on the machine.",
 	},

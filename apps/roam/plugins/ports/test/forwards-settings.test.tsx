@@ -98,7 +98,7 @@ function forwardsOn(forwards: readonly Forward[] | undefined): StandIn {
 					if (forwards === undefined) throw new Error("the carrier can't be reached");
 					return { status: constant({ kind: "ready" } as const), forwards: rows.list(self, "forwards").value };
 				},
-				{ admit: () => constant(allow({ kind: ids.kind("test.box") })) },
+				{ admit: () => constant(allow({ kind: ids.kind("test.box"), owner: true })) },
 			);
 		},
 	};
@@ -139,6 +139,9 @@ describe("port forwards' Settings", () => {
 					standIn(PortsKind, ({ answer }) => ({
 						open: (args, ctx) => answer("open", args, ctx),
 						setPublic: (args, ctx) => answer("setPublic", args, ctx),
+						share: (args, ctx) => answer("share", args, ctx),
+						changeShare: (args, ctx) => answer("changeShare", args, ctx),
+						stopShare: (args, ctx) => answer("stopShare", args, ctx),
 						close: (args, ctx) => answer("close", args, ctx),
 						forwardsOn: (args, ctx) => answer("forwardsOn", args, ctx),
 						forwardPort: (args, ctx) => answer("forwardPort", args, ctx),
@@ -216,7 +219,7 @@ function carrier() {
 					machine === box
 						? { status: status.watch(self), forwards: forwards.list(self, "forwards").value }
 						: { status: constant({ kind: "none" } as const), forwards: none.list(self, "forwards").value },
-				{ admit: () => constant(allow({ kind: ids.kind("test.box") })) },
+				{ admit: () => constant(allow({ kind: ids.kind("test.box"), owner: true })) },
 			);
 		},
 	};
@@ -276,6 +279,9 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 					standIn(PortsKind, ({ answer }) => ({
 						open: (args, ctx) => answer("open", args, ctx),
 						setPublic: (args, ctx) => answer("setPublic", args, ctx),
+						share: (args, ctx) => answer("share", args, ctx),
+						changeShare: (args, ctx) => answer("changeShare", args, ctx),
+						stopShare: (args, ctx) => answer("stopShare", args, ctx),
 						close: (args, ctx) => answer("close", args, ctx),
 						forwardsOn: (args, ctx) => answer("forwardsOn", args, ctx),
 						forwardPort: (args, ctx) => answer("forwardPort", args, ctx),
