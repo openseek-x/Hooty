@@ -143,7 +143,7 @@ describe("the callback", () => {
 		assert.equal(answer.status, 200);
 		assert.match(
 			answer.body,
-			/<p>Pi received the reply\. You can close this tab and go back to Pi to finish signing in\.<\/p>/,
+			/<p>Hooty received the reply\. You can close this tab and go back to Hooty to finish signing in\.<\/p>/,
 		);
 		assert.doesNotMatch(answer.body, /the-code|<a |<script|<link|url\(|@import/);
 		// pi-ai's OAuth page with Pi's logo: one inline stylesheet (the system font, light and dark), and the CSP allows
@@ -170,7 +170,7 @@ describe("the callback", () => {
 	it("ends the attempt on the provider's denial", async () => {
 		const answer = await back(redirect, `state=${state}&error=access_denied`);
 		assert.equal(answer.status, 200);
-		assert.match(answer.body, /<p>Pi couldn’t finish signing in\. Go back to Pi and try again\.<\/p>/);
+		assert.match(answer.body, /<p>Hooty couldn’t finish signing in\. Go back to Hooty and try again\.<\/p>/);
 		// The probe's flow finishes with the address the browser reached: the denial in it, as a pasted one would read.
 		const { address } = (await adopted(attempt)) as { address: string };
 		assert.equal(address, `${redirect.href}?state=${state}&error=access_denied`);

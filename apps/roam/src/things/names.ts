@@ -40,7 +40,10 @@ export function useNames(): Names {
 				const title = things?.get(of)?.value.title;
 				const now = language.read();
 				if (title === undefined || now === undefined) return name;
-				return name === renderMessage(title, { ...now, locale: "en", chain: ["en"] }) ? kind(of) : name;
+				// 存的是插件自带的英文名，所以只看它自己的英文目录，不看别处盖上去的（云端的英文标题已经换成 Hooty Cloud）。
+				const translations = { ...now.translations, catalogs: new Map() };
+				const stored = renderMessage(title, { ...now, locale: "en", chain: ["en"], translations });
+				return name === stored ? kind(of) : name;
 			},
 			place: (of: KindName, name: string) => (of === Pi.name ? kind(of) : name),
 		};

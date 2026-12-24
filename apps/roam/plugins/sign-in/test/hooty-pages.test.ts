@@ -1,4 +1,4 @@
-// Hooty：登录和邀请的那几页，浏览器首选中文就说中文，别的照上游说英文；样子换成 Hooty 的。
+// Hooty：登录和邀请的那几页，浏览器首选中文就说中文，别的说英文；样子换成 Hooty 的。
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -37,11 +37,12 @@ describe("邀请页说浏览器的语言", () => {
 		}
 	});
 
-	it("别的照上游说英文", async () => {
+	it("别的说英文，产品名也是 Hooty", async () => {
 		for (const languages of [undefined, "en-US,zh;q=0.5", "ja"]) {
 			const html = await page(languages);
 			assert.ok(html.includes('<html lang="en">') && html.includes("Your name"), languages);
-			assert.doesNotMatch(html, /[\u4e00-\u9fff]/);
+			assert.ok(html.includes("<title>Hooty</title>") && html.includes("Continue to Hooty"), languages);
+			assert.doesNotMatch(html, /[\u4e00-\u9fff]|\bPi\b/);
 		}
 	});
 
@@ -49,6 +50,10 @@ describe("邀请页说浏览器的语言", () => {
 		const say = wordsFor("zh-CN");
 		assert.equal(say("noAccess", "$& 小李"), "你现在没有权限打开这里。请“$& 小李”分享给你。");
 		assert.equal(wordsFor("en"), ENGLISH);
+		assert.equal(
+			ENGLISH("noAccess", "$& Li"),
+			"You don't have access to this Hooty. Ask $& Li to share it with you.",
+		);
 		assert.equal(prefersChinese("zhx"), false);
 	});
 

@@ -53,7 +53,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 				kind: "route",
 				version: VERSION,
 				key: first.key,
-				title: "Pi Roam",
+				title: "Hooty",
 				entry: "replace",
 			});
 		});

@@ -152,7 +152,7 @@ function page(
 		say === ENGLISH ? '<html lang="en">' : '<html lang="zh-Hans">',
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
-		say === ENGLISH ? "<title>Pi Roam</title>" : "<title>Hooty</title>",
+		"<title>Hooty</title>",
 		...[...stylesheets, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
 		"<main>",
 		`<p id=status>${say("signingIn")}</p>`,

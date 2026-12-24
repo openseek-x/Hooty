@@ -218,7 +218,7 @@ function page(path: string, nonce: string, say: Say): string {
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		'<meta name="color-scheme" content="light dark">',
-		say === ENGLISH ? "<title>Pi Roam</title>" : "<title>Hooty</title>",
+		"<title>Hooty</title>",
 		`<style>${STYLE}</style>`,
 		`<p id=status>${say("signingIn")}</p>`,
 		`<script nonce="${nonce}">`,

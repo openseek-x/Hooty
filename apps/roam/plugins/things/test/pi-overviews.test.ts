@@ -85,7 +85,9 @@ for (const [form, viewport] of [
 				const revoke = `[data-things-person-revoke="${sam.person}"]`;
 				await w.shows(revoke);
 				// Revoke is already there while the sheet still names the plugin by id, before PluginInfo answers.
-				await w.page.browser.wait(`document.querySelector('${sheet}')?.textContent.includes("Managed by Radius")`);
+				await w.page.browser.wait(
+					`document.querySelector('${sheet}')?.textContent.includes("Managed by Hooty Cloud")`,
+				);
 				assert.ok(await w.gone("[data-things-person-remove]"));
 				await press(w, revoke);
 				const confirm = `[data-things-revoke-person-access="${sam.person}"]`;

@@ -1,5 +1,5 @@
 // Hooty：登录和邀请的那几页说什么、长什么样。被邀请的人还没进来，页面的语言设置和主题都还没加载，只能看浏览器首选什么
-// 语言（`Accept-Language`）：中文就说这里的，别的照上游说英文。样子跟账号站一致，
+// 语言（`Accept-Language`）：中文就说这里的，别的说英文，提到产品的几句也换成 Hooty。样子跟账号站一致，
 // 从那边点“加入”过来不会像换了一个产品。
 
 import type { MessagesOf } from "@earendil-works/pi-roam/v1";
@@ -32,13 +32,19 @@ export function prefersChinese(languages: string | null | undefined): boolean {
 	return typeof languages === "string" && /^\s*zh\b/i.test(languages);
 }
 
-/** 上游的英文。 */
+/** 英文：照上游的，只有提到产品的几句说 Hooty。 */
 export const ENGLISH: Say = (key, name = "") => {
 	switch (key) {
 		case "stillSignedIn":
-		case "nextTime":
-		case "noAccess":
 			return messages(key, name);
+		case "nextTime":
+			return `Next time, open Hooty at ${name}: this browser stays signed in.`;
+		case "continueToPi":
+			return "Continue to Hooty";
+		case "noAccess":
+			return `You don't have access to this Hooty. Ask ${name} to share it with you.`;
+		case "relayedSignInFailed":
+			return "Couldn't sign you in to this Hooty. Reload to try again.";
 		default:
 			return messages(key);
 	}

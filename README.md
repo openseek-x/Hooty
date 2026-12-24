@@ -37,7 +37,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `plugins/coding/rail-model.ts` | 插件给的菜单项和自带的同名时，用插件的 | 不改的话项目菜单里会有两个“设置” |
 | `plugins/coding/pane-commands.tsx` | ⌘K 里去掉“显示所有条目” | 命令由上游登记，插件去不掉 |
 | `plugins/coding/test/mutations.ts`、`test/things/mutations.ts` | 两条测试规则跟着上面的改动更新 | 上游提交前会检查 |
-| `src/things/names.ts` | 自带条目（技能、备份等）跟着界面语言显示 | 存的是英文名，界面上没有替换点 |
+| `src/things/names.ts` | 自带条目（技能、备份等）跟着界面语言显示，Hooty 云在英文里也不显示存的旧名 | 存的是英文名，界面上没有替换点 |
 | `plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 把中文改得更口语、更好懂 | 插件只能整份替换文案，不能只改几条 |
 | `src/api/v1/shared/hooty-cloud.ts`（新）、`src/api/v1/shared/providers.ts`、`plugins/radius/gateway.ts` | 默认连 Hooty 云；官方的登录和 API 密钥不会发给我们 | 默认地址写死在代码里 |
 | `plugins/radius/`、`plugins/providers/contract.ts`、`plugins/home/`、`plugins/backup/`、`plugins/onboarding/steps/share.tsx` | Hooty 云还没有的功能（模型、云备份）不显示，后台也不去问 | 都是上游组件内部的判断 |
@@ -49,10 +49,11 @@ npm run stop     # 只停止 Hooty 开发实例
 | `plugins/harness/runtime.ts` | 在别的机器上开的会话，第一次回答就能看到那边的 AGENTS.md | 上游的毛病：提前读的时候没带会话的身份，第一次读不到 |
 | `plugins/radius/relayed.ts` | 机器离线、被移除时，步骤里写清楚原因，不只给一个代号 | 这句话写死在代码里 |
 | `plugins/radius/credential.ts`、`plugins/providers/stored-credential.ts` | 退出登录时告诉云端；断网不再误报“要重新登录” | 登录逻辑在上游内部 |
-| `plugins/translations/hooty.ts`（新）、`languages.ts` | 中文里的 Radius 统一换成“Hooty 云” | 同上，插件不能只改几条 |
-| `plugins/auth/return-page.ts`、`callback-route.ts` | 登录完的那一页，中文浏览器显示中文 | 页面由服务端直接写出 |
-| `plugins/sign-in/hooty-pages.ts`（新）、`link-page.ts`、`relayed.ts`、`invite.ts`、`owner.ts`、`device-link.ts` | 被邀请的人看到的那几页，中文浏览器显示中文，样子是 Hooty 的 | 同上 |
-| `src/installable.ts`、`src/web/public/` | 加到主屏幕的名字和图标是 Hooty | 静态文件，没有替换点 |
+| `plugins/translations/hooty.ts`、`hooty-abroad.ts`（新）、`languages.ts`、`web.ts` | Radius 在中文里统一换成“Hooty 云”，在英文等其他语言里换成“Hooty Cloud” | 同上，插件不能只改几条 |
+| `plugins/auth/return-page.ts`、`callback-route.ts` | 登录完的那一页，中文浏览器显示中文，英文里的产品名也是 Hooty | 页面由服务端直接写出 |
+| `plugins/sign-in/hooty-pages.ts`（新）、`link-page.ts`、`relayed.ts`、`invite.ts`、`owner.ts`、`device-link.ts` | 被邀请的人看到的那几页，中文浏览器显示中文，别的显示英文，名字和样子都是 Hooty 的 | 同上 |
+| `plugins/home/intro.tsx`、`building-logo.tsx` | 标志的读屏名称写“Hooty” | 名字写死在组件里 |
+| `src/installable.ts`、`src/web/public/`、`src/server.ts` | 加到主屏幕的名字、图标和网页标题是 Hooty | 静态文件，没有替换点 |
 
 - 已经用过的实例会保留原来的起始应用，要在「偏好设置 → 起始应用」里选「编程」。
 
@@ -96,6 +97,6 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个
 - 不登录就是纯本地，完整可用，不会向云端发任何请求。登录入口在设置的“Hooty 云”。云端是单独的服务，不在这个仓库，代码不公开。
 - `npm run dev` 默认连本机 `http://127.0.0.1:8480` 的云端，没有也不影响使用。要连别的就在启动前设 `PI_ROAM_RADIUS_GATEWAY` 和 `PI_ROAM_RADIUS_SHELL`。海外默认网关为 `https://gw.hooty.dev`，账号站为 `https://hooty.dev`，远程页面使用 `*.hooty.cc`。海外站支持邮箱验证码登录，首次验证成功后自动注册。可以主动分享项目或会话、创建访客链接、管理团队和发布文件。发布默认仅自己可见。已登录的账号可使用联网搜索和网页读取，两项合计每人每天 100 次、全站每天 5000 次，北京时间零点重置。开启 Hooty 云工具后，搜索词或目标网址会交给 DeepSeek。国内验收网关仍限本人访问。
 - 电脑上正在跑的网站可以从别处打开：在设置的“Hooty 云 → 端口转发”里填端口，得到只有自己登录后能开的网址；要给别人看，再开一个有截止时间的分享，用密码或公开，随时能停。海外站已支持本机和添加的独立机器。选择机器后再填端口。分享时限为 1 分钟至 30 天。独立机器只能确认转发编号和端口，换用同一端口运行其他服务前要先停止分享。本机为 Windows 时，网站停过一次就要重新分享。
-- 中文界面已经没有 Radius 字样，英文等其他语言还写 Radius。
+- 各种语言的界面文案都不写 Radius 了：中文是“Hooty 云”，其他语言是“Hooty Cloud”。把 Hooty 叫作“Pi”的句子、插件页里上游的版本要求和文档名（Pi Roam）还没换，报错详情里的英文原文也还会写 Radius。
 - 目前只在手机尺寸的浏览器中完成了受限环境验收，尚未在真实手机上验证公网访问。
 - 桌面外壳的默认名称、签名和更新地址仍沿用上游配置。

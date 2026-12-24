@@ -64,7 +64,7 @@ describe("a Radius machine's Settings", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.evaluate(
 				`navigator.clipboard.writeText = async text => { window.copiedId = text }; true`,
 			);
-			await w.page.browser.click('[aria-label="Copy Radius ID"]');
+			await w.page.browser.click('[aria-label="Copy Hooty Cloud ID"]');
 			await w.shows('[data-radius-settings] [data-copy-state="copied"]');
 			assert.equal(await w.page.browser.evaluate("window.copiedId"), server);
 			await w.page.browser.click("[data-radius-remove]");

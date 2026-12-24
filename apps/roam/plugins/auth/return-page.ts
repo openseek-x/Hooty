@@ -23,11 +23,11 @@ export function returnPageHtml(outcome: ReturnOutcome, languages?: string | null
 		? oauthPageHtml({
 				title: "Signing in",
 				heading: "Almost done",
-				message: "Pi received the reply. You can close this tab and go back to Pi to finish signing in.",
+				message: "Hooty received the reply. You can close this tab and go back to Hooty to finish signing in.",
 			})
 		: oauthPageHtml({
 				title: "Signing in",
 				heading: "Signing in didn’t finish",
-				message: "Pi couldn’t finish signing in. Go back to Pi and try again.",
+				message: "Hooty couldn’t finish signing in. Go back to Hooty and try again.",
 			});
 }

@@ -376,7 +376,7 @@ describe("managed MCP HTTPS sign-in", () => {
 				assert.equal(answer.status, 200);
 				assert.match(
 					answer.body,
-					/Pi received the reply\. You can close this tab and go back to Pi to finish signing in\./,
+					/Hooty received the reply\. You can close this tab and go back to Hooty to finish signing in\./,
 				);
 				assert.doesNotMatch(answer.body, /Signed in/);
 				const ended = await until(

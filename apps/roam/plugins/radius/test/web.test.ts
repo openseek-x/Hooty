@@ -128,10 +128,7 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 			const provider = await eventually(models, (provider) => provider !== undefined);
 			await w.probe("settings-thing", { w: w.pi, t: provider!.thing });
 			await w.shows('[data-radius-models-status="signedIn"]');
-			assert.equal(
-				await browser.text("[data-radius-models-status]"),
-				"Signed in through Global → Radius connection",
-			);
+			assert.equal(await browser.text("[data-radius-models-status]"), "Signed in through Settings → Hooty Cloud");
 			await w.shows("[data-providers-models-open]");
 			await browser.settled("[data-radius-open-account]");
 			assert.equal(await w.gone("[data-providers-sign-in-again]"), true);

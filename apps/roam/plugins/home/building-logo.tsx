@@ -80,7 +80,7 @@ export function BuildingLogo({ built, pace = 1, onBuilt }: BuildingLogoProps) {
 			scheme.removeEventListener("change", repaint);
 		};
 	}, []);
-	return <canvas aria-label="Pi Roam" className={styles.logo} data-home-building-logo="" ref={canvas} role="img" />;
+	return <canvas aria-label="Hooty" className={styles.logo} data-home-building-logo="" ref={canvas} role="img" />;
 }
 
 /** Paints moments on `element` at its width on screen (the board's shape), sharp on any pixel density. */

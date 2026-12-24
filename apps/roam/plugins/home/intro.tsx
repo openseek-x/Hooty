@@ -82,7 +82,7 @@ export function RoamIntro({
 			delete root.dataset.introLetters;
 		};
 	}, [view]);
-	return <canvas aria-label="Pi Roam" className={styles.canvas} data-home-intro="" ref={canvas} role="img" />;
+	return <canvas aria-label="Hooty" className={styles.canvas} data-home-intro="" ref={canvas} role="img" />;
 }
 
 /** What the intro plays on: Home's view (the hero in it), the canvas over Home's area and its context. */

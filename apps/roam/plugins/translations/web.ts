@@ -3,15 +3,14 @@
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { PluginTexts } from "@earendil-works/pi-roam/v1/web";
+import { hootyEnglish } from "./hooty-abroad.ts";
 import { languages } from "./languages.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(
 		Translations,
-		languages.flatMap((language) => language.catalogs),
+		// Hooty：英文只盖上换过名字的句子。
+		[...languages.flatMap((language) => language.catalogs), ...hootyEnglish.catalogs],
 	);
-	self.contribute(
-		PluginTexts,
-		languages.map((language) => language.pluginTexts),
-	);
+	self.contribute(PluginTexts, [...languages.map((language) => language.pluginTexts), hootyEnglish.pluginTexts]);
 });

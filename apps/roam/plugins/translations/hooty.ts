@@ -1,6 +1,6 @@
 // Hooty：中文界面里把 Radius 说成“Hooty 云”。译文文件一句不改，上游更新了照样能直接合进来；在这里统一换字，
 // 换完意思不对的（我们的云端不卖模型、不按用量收费）才单独重写。
-// 英文和其他语言先不动，等要做海外再说。
+// 别的语言用同一套办法，说法在 `hooty-abroad.ts`。
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages as home } from "@earendil-works/pi-roam/v1/home";
@@ -19,12 +19,14 @@ type Rewritten = {
 	readonly "pi.things.page": Partial<MessagesOf<typeof page>>;
 };
 
-/** 一种中文的说法：云端叫什么、设置里在哪、重写的句子、这个插件的介绍。 */
-type Words = {
+/** 一种语言的说法：云端叫什么、设置里在哪、重写的句子、这个插件的介绍。 */
+export type Words = {
 	readonly cloud: string;
+	/** 后面用连字符接着别的词时怎么写（德语），不写就和 `cloud` 一样。 */
+	readonly compound?: string;
 	/** 原来指路的那一段，和现在的位置。 */
 	readonly path: readonly [from: string, to: string];
-	readonly rewritten: Rewritten;
+	readonly rewritten: Partial<Rewritten>;
 	readonly about: string;
 };
 
@@ -33,7 +35,10 @@ const SIMPLIFIED: Words = {
 	path: ["全局 → Radius 连接", "设置 → Hooty 云"],
 	about: "登录 Hooty 云后，可以用手机从任何地方打开这台电脑，在这里操作别的机器，也可以让 AI 发布文件链接。",
 	rewritten: {
-		"pi.home": { fromRadius: (count) => `本设备 · ${formatNumber(count)} 台来自 Hooty 云` },
+		"pi.home": {
+			fromRadius: (count) => `本设备 · ${formatNumber(count)} 台来自 Hooty 云`,
+			heroLabel: (line) => `Hooty：${line}`,
+		},
 		"pi.onboarding": {
 			anywhereText: "登录 Hooty 云后，在手机或别的电脑的浏览器里也能接着聊。",
 			radiusWhy:
@@ -113,7 +118,10 @@ const TRADITIONAL: Words = {
 	path: ["全域 → Radius 連線", "設定 → Hooty 雲"],
 	about: "登入 Hooty 雲後，可以用手機從任何地方開啟這部電腦，在這裡操作別的機器，也可以讓 AI 發布檔案連結。",
 	rewritten: {
-		"pi.home": { fromRadius: (count) => `這部裝置 · ${formatNumber(count)} 台來自 Hooty 雲` },
+		"pi.home": {
+			fromRadius: (count) => `這部裝置 · ${formatNumber(count)} 台來自 Hooty 雲`,
+			heroLabel: (line) => `Hooty：${line}`,
+		},
 		"pi.onboarding": {
 			anywhereText: "登入 Hooty 雲後，在手機或別的電腦的瀏覽器裡也能接著聊。",
 			radiusWhy:
@@ -191,19 +199,25 @@ const RADIUS = /Radius(?: (?=\p{Script=Han}))?/gu;
 export const hootySimplified = (texts: LanguageTexts) => renamed(texts, SIMPLIFIED);
 export const hootyTraditional = (texts: LanguageTexts) => renamed(texts, TRADITIONAL);
 
-/** 别的语言照旧叫 Radius：它的条目现在按类型名显示，类型名得是这个名字，不能是“连接”。 */
-export const keepsRadius = (texts: LanguageTexts): LanguageTexts => ({
-	...texts,
-	catalogs: texts.catalogs.map(
-		(catalog): Translation =>
-			catalog.namespace === "pi.radius"
-				? { ...catalog, messages: { ...catalog.messages, connectionTitle: "Radius" } }
-				: catalog,
-	),
-});
+/**
+ * 句子里自己写着 Radius、又带参数的。先用占位符代替传进来的名字，换完再放回去：用户的机器正好叫 Radius 时，不改它的名字。
+ * 只列单纯把参数放进句子的；拿参数算数、比较的不能这样换。
+ */
+const WITH_VALUES: Readonly<Record<string, readonly string[]>> = {
+	"pi.home": ["fromRadius"],
+	"pi.radius": ["removeNamed", "deviceOther", "deviceOtherNamed"],
+};
 
-function renamed(texts: LanguageTexts, { cloud, path, rewritten, about }: Words): LanguageTexts {
-	const say = (text: string) => text.replaceAll(...path).replace(RADIUS, cloud);
+/** 一种语言的文案换成 Hooty 的说法。 */
+export function renamed(
+	texts: LanguageTexts,
+	{ cloud, compound = cloud, path, rewritten, about }: Words,
+): LanguageTexts {
+	const say = (text: string) =>
+		text
+			.replaceAll(...path)
+			.replace(/Radius(?=-\p{L})/gu, compound)
+			.replace(RADIUS, cloud);
 	const { plugins } = texts.pluginTexts;
 	return {
 		...texts,
@@ -211,10 +225,20 @@ function renamed(texts: LanguageTexts, { cloud, path, rewritten, about }: Words)
 			const { namespace } = catalog;
 			const own = Object.hasOwn(rewritten, namespace) ? rewritten[namespace as keyof Rewritten] : {};
 			const messages = Object.entries(catalog.messages).map(([key, value]) => {
-				if (typeof value === "string") return [key, say(value)];
+				// 引导里说的是产品本身。别处的 Pi Roam 说的是上游的版本和文档，不换。
+				if (typeof value === "string")
+					return [key, say(namespace === "pi.onboarding" ? value.replaceAll("Pi Roam", "Hooty") : value)];
 				// 登录的句子由登录那边把名字传进来（“登录 Radius 失败。”），名字正好是它时换掉。
-				if (namespace !== "pi.auth") return [key, value];
 				const render = value as (...args: readonly unknown[]) => string;
+				if (WITH_VALUES[namespace]?.includes(key))
+					return [
+						key,
+						(...args: readonly unknown[]) =>
+							say(
+								render(...args.map((arg, at) => (typeof arg === "string" ? `\uE000${at}\uE001` : arg))),
+							).replace(/\uE000(\d+)\uE001/g, (_, at) => String(args[Number(at)])),
+					];
+				if (namespace !== "pi.auth") return [key, value];
 				return [
 					key,
 					(...args: readonly unknown[]) => render(...args.map((arg) => (arg === "Radius" ? cloud : arg))),
