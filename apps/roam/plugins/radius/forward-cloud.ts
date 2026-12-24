@@ -17,6 +17,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
 	type Schema,
 	type Static,
 	str,
@@ -66,7 +67,7 @@ export const ForwardShares = radiusPlugin.document("forward-shares", {
 });
 
 /** 云端说的一个分享，时间是秒。 */
-const CloudShare = open(
+export const CloudShare = open(
 	obj({
 		id: str({ min: 1, max: 64 }),
 		url: str({ max: 300 }),
@@ -79,11 +80,14 @@ const CloudShare = open(
 type CloudShare = Static<typeof CloudShare>;
 
 /** 云端说的整份名单。 */
-const CloudList = open(
+export const CloudList = open(
 	obj({
 		version: int(),
 		now: int(),
-		forwards: arr(open(obj({ forward: str(), port: int(), name: str(), share: union([CloudShare, nul()]) }))),
+		modes: opt(str()),
+		forwards: arr(
+			open(obj({ forward: str(), port: int(), name: str(), url: opt(str()), share: union([CloudShare, nul()]) })),
+		),
 	}),
 );
 type CloudList = Static<typeof CloudList>;
@@ -397,9 +401,8 @@ export class ForwardCloud {
 	/** 云端肯了就给回答，不肯就换成主人看得懂的话，再对一次账看看现在是什么样子。 */
 	async #accepted(response: Response): Promise<unknown> {
 		if (response.ok) return answered(response);
-		const code = codeOf(await response.text().catch(() => ""));
 		void this.sync();
-		throw refusal(REFUSALS[code] ?? "radiusFailed", `Radius answered ${response.status} ${code}`);
+		return acceptedShare(response);
 	}
 
 	#took(forward: ForwardId, share: CloudShare): Share {
@@ -512,11 +515,11 @@ export class ForwardCloud {
 	}
 }
 
-function shareOf({ id, url, mode, state, version, expires_at }: CloudShare): Share {
+export function shareOf({ id, url, mode, state, version, expires_at }: CloudShare): Share {
 	return { id, url, mode, state, version, expiresAt: expires_at * 1000 };
 }
 
-function sameShare(a: Share, b: Share): boolean {
+export function sameShare(a: Share, b: Share): boolean {
 	return (
 		a.id === b.id &&
 		a.url === b.url &&
@@ -532,7 +535,7 @@ function sameMap<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boolean {
 }
 
 /** 云端的名单和这里的是不是一样，不看顺序。 */
-function sameList(list: CloudList, wanted: readonly { forward: string; port: number; name: string }[]): boolean {
+export function sameList(list: CloudList, wanted: readonly { forward: string; port: number; name: string }[]): boolean {
 	if (list.forwards.length !== wanted.length) return false;
 	const byId = new Map(list.forwards.map((one) => [one.forward, one]));
 	return wanted.every(({ forward, port, name }) => {
@@ -547,11 +550,11 @@ function both(link: CloudLink, context: Context): CloudLink {
 	return signal === undefined ? link : { ...link, context: withAbortSignal(signal, link.context) };
 }
 
-function untilOf(until: ShareUntil): { seconds: number } | { expires_at: number } {
+export function untilOf(until: ShareUntil): { seconds: number } | { expires_at: number } {
 	return "seconds" in until ? { seconds: until.seconds } : { expires_at: Math.floor(until.at / 1000) };
 }
 
-function checkPassword(password: string): void {
+export function checkPassword(password: string): void {
 	const bytes = Buffer.byteLength(password);
 	if (bytes < PASSWORD_MIN || bytes > PASSWORD_MAX) throw refusal("sharePassword", "password length");
 }
@@ -601,7 +604,7 @@ function codeOf(body: string): string {
 }
 
 /** 回答里的 JSON；云端说不行就抛出。 */
-async function answered(response: Response): Promise<unknown> {
+export async function answered(response: Response): Promise<unknown> {
 	if (!response.ok) {
 		await response.body?.cancel();
 		throw radiusError(messages.message("radiusFailed"), `Radius answered ${response.status}`);
@@ -617,4 +620,10 @@ function backoff(fails: number): number {
 function wordsOf(error: unknown): string {
 	if (isRadiusError(error)) return error.message;
 	return error instanceof Error ? error.name : "";
+}
+
+export async function acceptedShare(response: Response): Promise<unknown> {
+	if (response.ok) return answered(response);
+	const code = codeOf(await response.text().catch(() => ""));
+	throw refusal(REFUSALS[code] ?? "radiusFailed", `Radius answered ${response.status}`);
 }

@@ -168,6 +168,8 @@ export async function startRadius(): Promise<StandInRadius> {
 	let listings = 0;
 	let gateway = "";
 	const oauth = oauthStandIn(() => gateway, BEARER);
+	type Port = { forward: string; port: number; name: string };
+	const lists = new Map<string, { version: number; forwards: Port[] }>();
 	const server: Server = createServer((request, response) => {
 		let body = "";
 		request.on("data", (chunk: Buffer) => {
@@ -184,6 +186,26 @@ export async function startRadius(): Promise<StandInRadius> {
 			return answer(response, 401, { error: echo });
 		}
 		const url = new URL(request.url ?? "/", "http://radius");
+		if (/^\/v1\/servers\/[^/]+\/forwards$/.test(url.pathname)) {
+			const list = lists.get(url.pathname) ?? { version: 0, forwards: [] };
+			if (request.method === "PUT") {
+				const payload = JSON.parse(body) as { base: number; forwards: Port[] };
+				if (payload.base !== list.version) return answer(response, 409, {});
+				list.version++;
+				list.forwards = payload.forwards;
+				lists.set(url.pathname, list);
+			}
+			return answer(response, 200, {
+				version: list.version,
+				now: Math.floor(Date.now() / 1000),
+				modes: "owner, password, public",
+				forwards: list.forwards.map((row) => ({
+					...row,
+					url: `https://fwd--machine1--${row.forward}.rdtun.example`,
+					share: null,
+				})),
+			});
+		}
 		if (request.method === "GET" && url.pathname === "/v1/config") {
 			configs++;
 			if (stand.configDown) return answer(response, 500, { error: echo });

@@ -39,9 +39,13 @@ export type ShareChange = {
 
 /** Hooty：限时分享的三个动作。只有主人能调，由端口插件把关。 */
 export type ShareCarrier = {
-	open(request: ShareOpen, context: Context): Promise<Share>;
-	change(request: ShareChange, context: Context): Promise<Share>;
-	stop(request: { readonly forward: ForwardId; readonly share: string }, context: Context): Promise<void>;
+	open(request: ShareOpen, context: Context, machine: MachineId): Promise<Share>;
+	change(request: ShareChange, context: Context, machine: MachineId): Promise<Share>;
+	stop(
+		request: { readonly forward: ForwardId; readonly share: string },
+		context: Context,
+		machine: MachineId,
+	): Promise<void>;
 };
 
 /**

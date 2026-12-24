@@ -1,8 +1,8 @@
 // The Radius machine's forward carrier (`machine-forwards.ts`) on Pi Roam's real server connected to a stand-in Radius
 // (`radius-world.ts`) whose machine runs a scripted pi-env agent (`pi-env-agent.ts`): a port opened on the machine is
-// the agent's forward, tagged as this Pi's with how it was opened, at the agent's addresses; one forward per port
+// the agent's forward, tagged as this Pi's with how it was opened, at the gateway's addresses; one forward per port
 // (opening it again changes it and keeps its opener); a forward this Pi didn't open (by hand, another Pi's) shows with
-// no opener; making one public and closing it reach the agent and every follower, told only what changed (an answer
+// no opener; renaming one and closing it reach the agent and every follower, told only what changed (an answer
 // that changes nothing tells nothing); signed out, offline or with an agent too old to forward, the machine can't
 // forward and says why.
 
@@ -70,7 +70,7 @@ async function forwardsUntil(done: (now: MachineForwards) => boolean, what: stri
 }
 
 describe("a Radius machine's forwards", () => {
-	it("open on the machine, tagged as this Pi's, at the agent's addresses", async () => {
+	it("open on the machine, tagged as this Pi's, at the gateway's addresses", async () => {
 		const opened = await carrier.open(machine, { port: 5173, name: "web", opened: BY_PERSON }, context);
 		assert.deepEqual(opened, {
 			forward: agent.forwards[0]!.id,
@@ -87,12 +87,12 @@ describe("a Radius machine's forwards", () => {
 
 	it("are one per port: opening it again changes it and keeps its opener", async () => {
 		const first = await carrier.open(machine, { port: 5173, opened: BY_AGENT }, context);
-		const again = await carrier.open(machine, { port: 5173, public: true, opened: BY_PERSON }, context);
+		await assert.rejects(carrier.open(machine, { port: 5173, public: true, opened: BY_PERSON }, context));
+		const again = await carrier.open(machine, { port: 5173, name: "renamed", opened: BY_PERSON }, context);
 		assert.equal(agent.forwards.length, 1, "one forward per port");
 		assert.deepEqual(again, {
 			...first,
-			public: true,
-			publicUrl: `https://pub--machine1--${first.forward}.rdtun.example`,
+			name: "renamed",
 		});
 		assert.deepEqual(again.opened, BY_AGENT, "its first opener kept");
 	});
@@ -119,11 +119,11 @@ describe("a Radius machine's forwards", () => {
 		);
 	});
 
-	it("tell every follower a forward made public and one closed", async () => {
+	it("reject permanent public access and tell every follower when closed", async () => {
 		const { forward } = await carrier.open(machine, { port: 8080, opened: BY_PERSON }, context);
-		await carrier.setPublic(machine, { forward, public: true }, context);
-		assert.equal(agent.forwards[0]!.public, true);
-		await forwardsUntil((now) => now.forwards[0]?.public === true, "made public");
+		await assert.rejects(carrier.setPublic(machine, { forward, public: true }, context));
+		assert.equal(agent.forwards[0]!.public, false);
+		await forwardsUntil((now) => now.forwards[0]?.public === false, "private");
 		await carrier.close(machine, forward, context);
 		await forwardsUntil((now) => now.forwards.length === 0, "closed");
 	});
@@ -151,7 +151,7 @@ describe("what a Radius machine's followers are told", () => {
 			// The same forward written again: the agent's answer is what the followers have.
 			await carrier.open(machine, { port: 5173, name: "web", opened: BY_PERSON }, context);
 			assert.equal(calls.length, 0, "nothing told for an answer that changes nothing");
-			await carrier.setPublic(machine, { forward: web.forward, public: true }, context);
+			await carrier.open(machine, { port: web.port, name: "renamed", opened: BY_PERSON }, context);
 			assert.equal(calls.length, 1);
 			const [told] = calls;
 			assert.ok(told!.value.forwards[1] === second, "the unchanged forward keeps its object");

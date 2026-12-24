@@ -91,7 +91,7 @@ export function forwardOf(row: StoredForward, origins: RemoteOrigins, view: Clou
 }
 
 /** Hooty：这台电脑上没有一直公开的端口。 */
-function noPublic() {
+export function noPublic() {
 	return invalid("args", "radius: a port of this device is never public: the owner shares it for a time instead", {
 		message: messages.message("noPublic"),
 	});

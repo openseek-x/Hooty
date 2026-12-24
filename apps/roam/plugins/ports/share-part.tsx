@@ -94,7 +94,7 @@ export function SharePart(props: Props) {
 			) : live !== undefined ? (
 				<Live
 					{...props}
-					manage={usable ? manage : undefined}
+					manage={usable || link.state === "offline" ? manage : undefined}
 					password={fresh?.share === live.id ? fresh.password : undefined}
 					setStep={setStep}
 					share={live}
@@ -188,24 +188,28 @@ function Live({
 				/>
 				{manage === undefined ? null : (
 					<>
-						<ActionRow
-							data={{ "data-ports-share-time": forward }}
-							label={t("changeTime")}
-							onChoose={() => setStep({ kind: "time", share })}
-						/>
-						{share.mode === "password" ? (
-							<ActionRow
-								data={{ "data-ports-share-reset": forward }}
-								label={t("resetPassword")}
-								onChoose={() => setStep({ kind: "password", share })}
-							/>
-						) : null}
-						{link.modes.includes(other) ? (
-							<ActionRow
-								data={{ "data-ports-share-switch": other }}
-								label={other === "public" ? t("toPublic") : t("toPassword")}
-								onChoose={() => setStep({ kind: "form", mode: other, replaces: share.id })}
-							/>
+						{link.state !== "offline" ? (
+							<>
+								<ActionRow
+									data={{ "data-ports-share-time": forward }}
+									label={t("changeTime")}
+									onChoose={() => setStep({ kind: "time", share })}
+								/>
+								{share.mode === "password" ? (
+									<ActionRow
+										data={{ "data-ports-share-reset": forward }}
+										label={t("resetPassword")}
+										onChoose={() => setStep({ kind: "password", share })}
+									/>
+								) : null}
+								{link.modes.includes(other) ? (
+									<ActionRow
+										data={{ "data-ports-share-switch": other }}
+										label={other === "public" ? t("toPublic") : t("toPassword")}
+										onChoose={() => setStep({ kind: "form", mode: other, replaces: share.id })}
+									/>
+								) : null}
+							</>
 						) : null}
 						<ActionRow
 							danger

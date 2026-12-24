@@ -33,8 +33,8 @@ export const HOOTY_CLOUD: {
 		machines: true,
 		// 给这台电脑上的端口一个网址，也能限时分享给别人。
 		ports: true,
-		// 给另一台机器（pi-env）上的端口网址。它自己管“公开”，没有密码、期限和撤销，所以先不开。
-		machinePorts: false,
+		// 给另一台机器（pi-env）上的端口网址。网址、密码、期限和撤销由 Hooty 云端管理。
+		machinePorts: true,
 		// 发链接请别人进来。
 		sharing: true,
 		backup: false,

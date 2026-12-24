@@ -79,8 +79,8 @@ async function forwardOf(options: { readonly port?: number } = {}): Promise<Forw
 
 /** Hooty：公开分享转发 `forward` 一小时。 */
 async function shareOf({ forward, port }: Forward): Promise<Share> {
-	const { carrier } = await device();
-	return carrier.shares!.open({ forward, port, mode: "public", until: { seconds: 3600 } }, context);
+	const { carrier, machine } = await device();
+	return carrier.shares!.open({ forward, port, mode: "public", until: { seconds: 3600 } }, context, machine);
 }
 
 /** `connection_open`'s fields of a channel to `forward` at its origin, as the owner. */
@@ -231,9 +231,9 @@ describe("who reaches a forward", () => {
 		const open = asVisitor(row.forward, id);
 		const stream = w.relay.http({ method: "GET", path: "/events" }, { open, started: started.resolve });
 		await named(started.promise, "the stream's first event");
-		const { carrier } = await device();
+		const { carrier, machine } = await device();
 		const closed = new Promise<number>((resolve) => visitor.on("close", resolve));
-		await carrier.shares!.stop({ forward: row.forward, share: id }, context);
+		await carrier.shares!.stop({ forward: row.forward, share: id }, context, machine);
 		await named(closed, "the visitor's socket closed");
 		assert.equal((await named(stream, "the visitor's stream ended")).kind, "closed");
 		owner.send("still here");

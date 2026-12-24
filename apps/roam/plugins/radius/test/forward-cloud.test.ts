@@ -62,8 +62,8 @@ async function forwardOf(port = site.port): Promise<Forward> {
 }
 
 async function share({ forward, port }: Forward, more: Partial<ShareOpen> = {}): Promise<Share> {
-	const { carrier } = await device();
-	return carrier.shares!.open({ forward, port, mode: "public", until: { seconds: 3600 }, ...more }, context);
+	const { carrier, machine } = await device();
+	return carrier.shares!.open({ forward, port, mode: "public", until: { seconds: 3600 }, ...more }, context, machine);
 }
 
 /** 等到 `done` 成立，每 20 毫秒看一次；等不到由用例的时限结束。 */
@@ -184,15 +184,19 @@ describe("改和停", () => {
 	it("改截止时间和密码，拿着旧版本的改不动", async () => {
 		await w.online();
 		const row = await forwardOf();
-		const { carrier } = await device();
+		const { carrier, machine } = await device();
 		const made = await share(row, { mode: "password", password: PASSWORD });
 		const change = { forward: row.forward, share: made.id, version: made.version };
-		const later = await carrier.shares!.change({ ...change, until: { seconds: 86_400 } }, context);
+		const later = await carrier.shares!.change({ ...change, until: { seconds: 86_400 } }, context, machine);
 		assert.ok(later.expiresAt > made.expiresAt);
 		assert.equal(later.url, made.url);
-		await refused(carrier.shares!.change({ ...change, password: "another one" }, context), "invalid", "shareStale");
+		await refused(
+			carrier.shares!.change({ ...change, password: "another one" }, context, machine),
+			"invalid",
+			"shareStale",
+		);
 		assert.equal(w.relay.forwards.shareOf(row.forward)!.password, PASSWORD);
-		await carrier.shares!.change({ ...change, version: later.version, password: "another one" }, context);
+		await carrier.shares!.change({ ...change, version: later.version, password: "another one" }, context, machine);
 		assert.equal(w.relay.forwards.shareOf(row.forward)!.password, "another one");
 	});
 
@@ -202,8 +206,8 @@ describe("改和停", () => {
 		const made = await share(row);
 		await eventually(() => asked("GET forwards").length > 1);
 		w.relay.forwards.failing = 503;
-		const { carrier } = await device();
-		await carrier.shares!.stop({ forward: row.forward, share: made.id }, context);
+		const { carrier, machine } = await device();
+		await carrier.shares!.stop({ forward: row.forward, share: made.id }, context, machine);
 		assert.equal((await shown(row.forward))?.state, "revoked");
 		assert.equal(await visit(row.forward, made.id), 404);
 		assert.equal(w.relay.forwards.shareOf(row.forward)!.state, "live", "云端还不知道");
@@ -219,8 +223,8 @@ describe("改和停", () => {
 			const [row, beside] = [await forwardOf(), await forwardOf(other.port)];
 			const [made, stopped] = [await share(row), await share(beside)];
 			w.relay.forwards.failing = 503;
-			const { carrier } = await device();
-			await carrier.shares!.stop({ forward: beside.forward, share: stopped.id }, context);
+			const { carrier, machine } = await device();
+			await carrier.shares!.stop({ forward: beside.forward, share: stopped.id }, context, machine);
 			w.t = await w.t.restart(context);
 			await w.relay.connected();
 			assert.equal(await visit(beside.forward, stopped.id), 404, "云端还说有效，这里不认");

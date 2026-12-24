@@ -66,15 +66,15 @@ export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				share: async ({ machine, ...request }, ctx) => {
 					await ownerOf(caller, ctx);
-					return sharesOf(await on(machine, ctx)).open(request, ctx);
+					return sharesOf(await on(machine, ctx)).open(request, ctx, machine);
 				},
 				changeShare: async ({ machine, ...request }, ctx) => {
 					await ownerOf(caller, ctx);
-					return sharesOf(await on(machine, ctx)).change(request, ctx);
+					return sharesOf(await on(machine, ctx)).change(request, ctx, machine);
 				},
 				stopShare: async ({ machine, ...request }, ctx) => {
 					await ownerOf(caller, ctx);
-					await sharesOf(await on(machine, ctx)).stop(request, ctx);
+					await sharesOf(await on(machine, ctx)).stop(request, ctx, machine);
 					return null;
 				},
 				forwardsOn: async ({ machine }, ctx) => {

@@ -3,10 +3,8 @@
 //
 // This Pi tags each forward it opens (`MachineTag`, versioned), so only its own count as opened by it; anyone else's
 // show with no opener. One forward per port: opening a port already forwarded changes that forward (its tag kept).
-// Forwards are asked when the first follower attaches, after each write this Pi makes, and when
-// the keeper's view of the machines or the sign-in to Radius changes; nothing else is polled, so another Pi's change
-// shows only at those moments. An answer that says what the followers have is sent to nobody; one that changes keeps
-// every unchanged forward's object and sends only what changed.
+// Only Hooty issues URLs. A machine can accept a guest channel, but the cloud checks the share before opening
+// each one and closes existing channels on revocation or expiry. Followed live shares are refreshed periodically.
 
 import {
 	arr,
@@ -36,13 +34,30 @@ import { type Connection, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
 import { type ForwardCarrier, ForwardCarriers, type ForwardOpen } from "@earendil-works/pi-roam/v1/server/ports";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { RadiusMachine } from "./contract.ts";
+import { RadiusMachine, type RadiusMachineId } from "./contract.ts";
+import { noPublic } from "./device-carrier.ts";
+import {
+	acceptedShare,
+	answered,
+	CloudList,
+	CloudShare,
+	checkPassword,
+	refusal,
+	sameList,
+	sameShare,
+	shareOf,
+	untilOf,
+} from "./forward-cloud.ts";
+import { forwardable } from "./forward-ports.ts";
 import { messages } from "./messages.ts";
 import { problemOf, radiusError, SIGNED_OUT_FIX } from "./problems.ts";
-import { open } from "./radius-api.ts";
+import { Queue } from "./queue.ts";
+import { checked, open, radiusRequest } from "./radius-api.ts";
+import { RadiusStore } from "./store.ts";
 
 /** What the carrier works with: the keeper and the Radius access now, a machine's connection, this Pi's id. */
 export type MachineForwardsParts = {
+	server(machine: MachineId, context: Context): Promise<string>;
 	keep(): MachineKeep;
 	access(): RadiusAccessValue | undefined;
 	/** The pi-env connection behind `host`, as the connector made it. */
@@ -63,10 +78,16 @@ export function serveMachineForwards(
 	// Hooty：云端不能给端口网址时不登记，机器的设置里就没有端口这一块，AI 也不会去开。
 	if (!HOOTY_CLOUD.has.machinePorts) return;
 	const keep = object.registry(MachineConnections);
+	const store = object.get(RadiusStore, {});
 	const access = object.registry(RadiusAccess);
 	const things = object.get(Things, {});
 	let pi: Promise<WorkspaceId> | undefined;
 	const forwards = machineForwards({
+		server: async (machine, ctx) => {
+			const found = await store.machines.get(machine as RadiusMachineId, ctx);
+			if (!found) throw refusal("shareOffline", "machine not found");
+			return found.server;
+		},
 		keep: () => keep.value,
 		access: () => access.value,
 		connectionOf: (host) => connections.get(host),
@@ -88,12 +109,20 @@ export function serveMachineForwards(
 				// The object ended.
 			}
 		};
-		await Promise.all([changes(keep), changes(access)]);
+		const timer = setInterval(() => void forwards.refresh(ctx, true).catch(() => {}), 15_000);
+		try {
+			await Promise.all([changes(keep), changes(access)]);
+		} finally {
+			clearInterval(timer);
+		}
 	});
 }
 
 /** The carrier, and how its owner tells it the machines or the connection changed (each followed one asked anew). */
-export type MachineForwardsCarrier = { readonly carrier: ForwardCarrier; refresh(context: Context): Promise<void> };
+export type MachineForwardsCarrier = {
+	readonly carrier: ForwardCarrier;
+	refresh(context: Context, liveOnly?: boolean): Promise<void>;
+};
 
 /** A followed machine: its forwards as last asked, its followers, and its first ask. */
 type Followed = { value: MachineForwards; readonly observers: Set<FollowObserver<unknown>>; asked: Promise<void> };
@@ -114,27 +143,99 @@ export function machineForwards(parts: MachineForwardsParts): MachineForwardsCar
 		const call = { kind: "value", value, ops: changesOf(before, value), retired: false } as const;
 		for (const observer of entry.observers) observer.advance(call, BACKGROUND_CONTEXT);
 	};
+	// 对账先取云端版本，再读机器实际列表；冲突时不把旧快照重新提交。
+	const queue = new Queue();
+	async function endpoint(machine: MachineId, context: Context) {
+		const access = parts.access();
+		if (!access) throw radiusError(messages.message("forwardsSignedOut"), SIGNED_OUT_FIX);
+		const server = await parts.server(machine, context);
+		return async (method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE", path: string, body?: object) => {
+			if (access !== parts.access()) throw refusal("shareOffline", "account changed");
+			return radiusRequest(
+				access.gateway,
+				await access.token(context),
+				method,
+				`/v1/servers/${encodeURIComponent(server)}/${path}`,
+				context,
+				body,
+			);
+		};
+	}
 	const read = async (machine: MachineId, context: Context): Promise<MachineForwards> => {
+		let cloud: Static<typeof CloudList> | undefined;
 		try {
-			const agent = await agentOf(parts, machine, context);
+			const call = await endpoint(machine, context);
 			const pi = await parts.pi(context);
-			return { status: READY, forwards: (await listed(agent, context)).map((row) => forwardOf(row, pi)) };
+			let list = checked(CloudList, await answered(await call("GET", "forwards")));
+			if (!list.modes) throw refusal("shareUnsupported", "server has no managed forwards");
+			cloud = list;
+			const agent = await agentOf(parts, machine, context);
+			const rows = (await listed(agent, context)).filter((r) => forwardable(r.port));
+			cloud = undefined;
+			const wanted = rows.map((r) => ({ forward: r.id, port: r.port, name: r.name ?? "" }));
+			if (!sameList(list, wanted))
+				list = checked(
+					CloudList,
+					await answered(await call("PUT", "forwards", { base: list.version, forwards: wanted })),
+				);
+			const modes = (list.modes ?? "")
+				.split(/,\s*/)
+				.filter((m): m is "public" | "password" => m === "public" || m === "password");
+			// 访客标记只在有授权时才有用。离线时到期或撤销的，下次连接时顺手关掉。
+			for (const row of rows) {
+				const share = list.forwards.find((one) => one.forward === row.id)?.share;
+				if (row.public && share && share.state !== "live")
+					await request(agent, "forwardSet", { id: row.id, port: row.port, public: false }, context);
+			}
+			const forwards = rows.map((row) => {
+				const entry = list.forwards.find((one) => one.forward === row.id && one.port === row.port);
+				if (!entry?.url) throw refusal("shareStale", "unsynced machine port");
+				return { ...forwardOf(row, pi), url: entry.url, ...(entry.share ? { share: shareOf(entry.share) } : {}) };
+			});
+			return { status: { kind: "ready", link: { state: "online", modes } }, forwards };
 		} catch (error) {
 			context.abortSignal?.throwIfAborted();
-			return { status: { kind: "unavailable", problem: problemOf(error, FAILED) }, forwards: [] };
+			return {
+				status: { kind: "unavailable", link: { state: "offline", modes: [] }, problem: problemOf(error, FAILED) },
+				// 云端仍可撤销，不能因为机器关了而让主人看不到有效的分享。
+				forwards: (cloud?.forwards ?? []).flatMap(({ forward, port, name, share, url }) =>
+					share?.state === "live"
+						? [
+								{
+									forward: forward as ForwardId,
+									port,
+									name,
+									opened: null,
+									public: false,
+									url: url ?? null,
+									publicUrl: null,
+									share: shareOf(share),
+								},
+							]
+						: [],
+				),
+			};
 		}
 	};
-	/** Sets `fields` on `machine`'s agent (`forwardSet`); answers its forward, the followers told the machine's list. */
-	const write = async (machine: MachineId, fields: Record<string, unknown>, context: Context): Promise<Forward> => {
+	async function update(machine: MachineId, context: Context) {
+		const got = await read(machine, context);
+		publish(machine, got);
+		return got;
+	}
+	async function rowOf(machine: MachineId, id: string, context: Context) {
+		const state = await update(machine, context);
+		if (state.status.kind === "unavailable") throw refusal("shareOffline", "machine sync failed");
+		const row = state.forwards.find((r) => r.forward === id);
+		if (!row) throw refusal("shareStale", "unknown machine port");
+		return row;
+	}
+	// pi-env 的 public 只允许来自已校验分享的匿名通道。它没有公开域名，访问期限由网关逐请求核验。
+	async function enableVisitors(machine: MachineId, forward: ForwardId, port: number, context: Context) {
 		const agent = await agentOf(parts, machine, context);
-		const reply = await request(agent, "forwardSet", fields, context);
-		const found = (reply as { readonly forward?: unknown }).forward;
-		if (checkValue(AgentForward, found) !== undefined) throw radiusError(FAILED, "pi-env answered no forward");
-		// Checked just before: the agent's answer.
-		const forward = forwardOf(found as AgentForward, await parts.pi(context));
-		publish(machine, await read(machine, context));
-		return forward;
-	};
+		const row = (await listed(agent, context)).find((r) => r.id === forward && r.port === port);
+		if (!row) throw refusal("shareStale", "changed machine port");
+		if (!row.public) await request(agent, "forwardSet", { id: forward, port, public: true }, context);
+	}
 	return {
 		carrier: {
 			kind: RadiusMachine.name,
@@ -143,16 +244,18 @@ export function machineForwards(parts: MachineForwardsParts): MachineForwardsCar
 				if (entry === undefined) {
 					// One first ask however many attach meanwhile; until it answers nobody follows the entry yet.
 					const made: Followed = { value: NOTHING_YET, observers: new Set(), asked: Promise.resolve() };
-					made.asked = read(machine, context).then(
-						(value) => {
-							made.value = value;
-						},
-						(error: unknown) => {
-							// Its asker went away (an abort): the next follower asks again.
-							if (followed.get(machine) === made) followed.delete(machine);
-							throw error;
-						},
-					);
+					made.asked = queue
+						.run(() => read(machine, context))
+						.then(
+							(value) => {
+								made.value = value;
+							},
+							(error: unknown) => {
+								// Its asker went away (an abort): the next follower asks again.
+								if (followed.get(machine) === made) followed.delete(machine);
+								throw error;
+							},
+						);
 					followed.set(machine, made);
 					entry = made;
 				}
@@ -167,33 +270,99 @@ export function machineForwards(parts: MachineForwardsParts): MachineForwardsCar
 					},
 				};
 			},
-			read,
-			open: async (machine, request: ForwardOpen, context) => {
-				const agent = await agentOf(parts, machine, context);
-				const found = (await listed(agent, context)).find((row) => row.port === request.port);
-				const tag =
-					found === undefined ? { tag: tagOf(await parts.pi(context), request.opened) } : { id: found.id };
-				return write(machine, { ...tag, ...changes(request), port: request.port }, context);
+			read: (machine, context) => queue.run(() => read(machine, context)),
+			open: (machine, input: ForwardOpen, context) =>
+				queue.run(async () => {
+					if (input.public) throw noPublic();
+					if (!forwardable(input.port)) throw refusal("blockedPort", "blocked machine port", input.port);
+					const agent = await agentOf(parts, machine, context);
+					const old = (await listed(agent, context)).find((r) => r.port === input.port);
+					const tag = old ? { id: old.id } : { tag: tagOf(await parts.pi(context), input.opened), public: false };
+					const reply = await request(
+						agent,
+						"forwardSet",
+						{ ...tag, port: input.port, ...(input.name === undefined ? {} : { name: input.name }) },
+						context,
+					);
+					const made = checked(AgentForward, (reply as { forward?: unknown }).forward);
+					return rowOf(machine, made.id, context);
+				}),
+			setPublic: async (machine, input, context) => {
+				if (input.public) throw noPublic();
+				return queue.run(() => rowOf(machine, input.forward, context));
 			},
-			setPublic: async (machine, { forward, public: on }, context) => {
-				const agent = await agentOf(parts, machine, context);
-				const found = (await listed(agent, context)).find((row) => row.id === forward);
-				if (found === undefined) throw radiusError(messages.message("noForward"), "");
-				return write(machine, { id: forward, port: found.port, public: on }, context);
-			},
-			close: async (machine, forward, context) => {
-				await request(await agentOf(parts, machine, context), "forwardRemove", { id: forward }, context);
-				publish(machine, await read(machine, context));
+			close: (machine, forward, context) =>
+				queue.run(async () => {
+					await request(await agentOf(parts, machine, context), "forwardRemove", { id: forward }, context);
+					const got = await update(machine, context);
+					if (got.status.kind !== "ready") throw refusal("shareOffline", "awaiting cloud close");
+				}),
+			shares: {
+				open: (input, context, machine) =>
+					queue.run(async () => {
+						const row = await rowOf(machine, input.forward, context);
+						if (row.port !== input.port) throw refusal("shareStale", "machine port changed");
+						if (input.mode === "password") checkPassword(input.password ?? "");
+						const call = await endpoint(machine, context);
+						const created = checked(
+							CloudShare,
+							await acceptedShare(
+								await call("POST", `forwards/${row.forward}/shares`, {
+									port: row.port,
+									mode: input.mode,
+									...(input.mode === "password" ? { password: input.password } : {}),
+									...untilOf(input.until),
+									...(input.replaces === undefined ? {} : { replaces: input.replaces }),
+								}),
+							),
+						);
+						try {
+							await enableVisitors(machine, row.forward, row.port, context);
+						} catch (error) {
+							const cancel = await endpoint(machine, BACKGROUND_CONTEXT);
+							await (await cancel("DELETE", `shares/${encodeURIComponent(created.id)}`)).body?.cancel();
+							throw error;
+						}
+						await update(machine, context);
+						return shareOf(created);
+					}),
+				change: (input, context, machine) =>
+					queue.run(async () => {
+						if (input.password !== undefined) checkPassword(input.password);
+						const call = await endpoint(machine, context);
+						const changed = checked(
+							CloudShare,
+							await acceptedShare(
+								await call("PATCH", `shares/${encodeURIComponent(input.share)}`, {
+									version: input.version,
+									...(input.password === undefined ? {} : { password: input.password }),
+									...(input.until === undefined ? {} : untilOf(input.until)),
+								}),
+							),
+						);
+						await update(machine, context);
+						return shareOf(changed);
+					}),
+				stop: (input, context, machine) =>
+					queue.run(async () => {
+						const call = await endpoint(machine, context);
+						const stopped = await call("DELETE", `shares/${encodeURIComponent(input.share)}`);
+						if (!stopped.ok && stopped.status !== 404) await acceptedShare(stopped);
+						await stopped.body?.cancel();
+						await update(machine, context);
+					}),
 			},
 		},
-		refresh: async (context) => {
-			await Promise.all([...followed.keys()].map(async (machine) => publish(machine, await read(machine, context))));
+		refresh: async (context, liveOnly) => {
+			const pending = [];
+			for (const [machine, entry] of followed) {
+				if (liveOnly && !entry.value.forwards.some((row) => row.share?.state === "live")) continue;
+				pending.push(queue.run(() => update(machine, context)));
+			}
+			await Promise.all(pending);
 		},
 	};
 }
-
-/** The machine forwards. */
-const READY: MachineForwards["status"] = { kind: "ready" };
 
 /** One change a follower is told (Chord's delta op, as a follow's `advance` takes it). */
 type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly kind: "value" }>["ops"][number];
@@ -240,6 +409,8 @@ function changesOf(before: MachineForwards, after: MachineForwards): Op[] {
 
 /** Whether statuses `a` and `b` say the same: the same kind, and for an unavailable one the same problem. */
 function sameStatus(a: MachineForwards["status"], b: MachineForwards["status"]): boolean {
+	if (a.kind === "none" || b.kind === "none") return a.kind === b.kind;
+	if (a.link?.state !== b.link?.state || a.link?.modes.join() !== b.link?.modes.join()) return false;
 	if (a.kind !== "unavailable" || b.kind !== "unavailable") return a.kind === b.kind;
 	return sameProblem(a.problem, b.problem);
 }
@@ -263,6 +434,7 @@ function sameForward(a: Forward, b: Forward): boolean {
 		a.public === b.public &&
 		a.url === b.url &&
 		a.publicUrl === b.publicUrl &&
+		(a.share === b.share || (a.share !== undefined && b.share !== undefined && sameShare(a.share, b.share))) &&
 		sameOpener(a.opened, b.opened)
 	);
 }
@@ -320,18 +492,10 @@ function forwardOf(row: AgentForward, pi: WorkspaceId): Forward {
 		forward: row.id as ForwardId,
 		port: row.port,
 		name: row.name ?? "",
-		public: row.public,
+		public: false,
 		opened: tag !== undefined && tag.pi === pi ? tag.opened : null,
-		url: row.url ?? null,
-		publicUrl: row.publicUrl ?? null,
-	};
-}
-
-/** The fields an open changes on its forward: the name (blank clears it) and `public`, when given. */
-function changes(request: ForwardOpen): Record<string, unknown> {
-	return {
-		...(request.name === undefined ? {} : { name: request.name }),
-		...(request.public === undefined ? {} : { public: request.public }),
+		url: null,
+		publicUrl: null,
 	};
 }
 
