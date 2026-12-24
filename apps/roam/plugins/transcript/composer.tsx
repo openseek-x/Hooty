@@ -91,6 +91,14 @@ const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below
 /** Where no `attach` part is (the slot dropped): no part attaches. */
 const NOWHERE: AttachPartNow = () => undefined;
 
+/** `keyCode` an input method's composing press reports where `isComposing` is false (Safari's first press). */
+const INPUT_METHOD_KEY = 229;
+
+/** Whether `event` is an input method's own press: composing, or the key that ends a composition in Safari (229). */
+function isInputMethodKey(event: { readonly isComposing: boolean; readonly keyCode: number }): boolean {
+	return event.isComposing || event.keyCode === INPUT_METHOD_KEY;
+}
+
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
 	const me = useMe();
@@ -237,8 +245,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const onPromptKey = useCallback(
 		(event: KeyboardEvent<HTMLDivElement>) => {
 			const native = event.nativeEvent;
-			// An input method's keys are its own, and an open list at the caret takes Enter first.
-			if (native.isComposing || event.defaultPrevented || event.currentTarget.hasAttribute("data-popup-open"))
+			// An input method's keys are its own (Safari's End-of-composition Enter is key 229, `isComposing` false), and an
+			// open list at the caret takes Enter first.
+			if (isInputMethodKey(native) || event.defaultPrevented || event.currentTarget.hasAttribute("data-popup-open"))
 				return;
 			const chat = latest.current.props.chat;
 			const queue = isQueue(native);
@@ -585,7 +594,7 @@ function StoppingPanel({
 				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();
 			}}
 			onKeyDown={(event) => {
-				if (!isStop(event.nativeEvent) || event.nativeEvent.isComposing || event.defaultPrevented) return;
+				if (!isStop(event.nativeEvent) || isInputMethodKey(event.nativeEvent) || event.defaultPrevented) return;
 				if (stop === undefined || !empty) return;
 				event.preventDefault();
 				stop();

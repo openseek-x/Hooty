@@ -275,7 +275,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an input method's Escape is its own",
 		file: `${T}/composer.tsx`,
-		find: "|| event.nativeEvent.isComposing || event.defaultPrevented",
+		find: "|| isInputMethodKey(event.nativeEvent) || event.defaultPrevented",
 		replace: "|| event.defaultPrevented",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an input method's Escape stops nothing",

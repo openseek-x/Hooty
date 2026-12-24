@@ -1,6 +1,8 @@
 // The composer's keys as commands (`composer-keys.ts`, the field's and the panel's `onKeyDown` in `composer.tsx`) on
 // page stand-ins, off a Mac (`mod` is Ctrl): by default Enter sends (steering), Alt+Enter queues, Ctrl+Enter (Elanor's
-// own key) sends nothing, Shift+Enter adds a line; Escape stops only with nothing written. With Anna's changes (Send on
+// own key) sends nothing, Shift+Enter adds a line; an input method's Enter never sends, also Safari's key that ends a
+// composition as keyCode 229 with `isComposing` false; an input method's Escape never stops; Escape stops only with
+// nothing written. With Anna's changes (Send on
 // Ctrl+Enter in place of Enter, Stop on Ctrl+. in place of Escape) Enter adds a line and Ctrl+Enter sends, Escape stops
 // nothing and Ctrl+. stops. With chat mode, Enter sends as the mode says, Ctrl+Enter the other way and Ctrl+Shift+Enter
 // switches the mode; the switch beside Attach shows it. The page's own sends in a browser: `composer.test.ts`.
@@ -116,6 +118,41 @@ describe("the composer's keys", () => {
 		assert.equal(seen.sent.length, 2, "Elanor's own key held back: only Send's and Queue's keys send");
 		assert.equal(seen.stops, 0, "something written keeps the run going");
 		assert.equal(field().textContent, "three");
+	});
+
+	it("Safari's composing Enter (keyCode 229, isComposing false) never sends; the next Enter does", async () => {
+		const seen = await opened(false);
+		insertText(field(), "ni");
+		await waitFor(() => assert.equal(field().textContent, "ni"));
+		// Safari reports the key that ends a composition as 229 after its end (`isComposing` false).
+		const composing = new KeyboardEvent("keydown", {
+			key: "Enter",
+			code: "Enter",
+			keyCode: 229,
+			bubbles: true,
+			cancelable: true,
+		});
+		field().dispatchEvent(composing);
+		assert.equal(seen.sent.length, 0, "the composing Enter sent nothing");
+		assert.equal(composing.defaultPrevented, false, "the input method keeps its key");
+		await page!.user.keyboard("{Enter}");
+		await waitFor(() => assert.deepEqual(seen.sent, [[["ni"], "steer"]]));
+	});
+
+	it("an input method's Escape as keyCode 229 stops nothing", async () => {
+		const seen = await opened(false);
+		const composing = new KeyboardEvent("keydown", {
+			key: "Escape",
+			code: "Escape",
+			keyCode: 229,
+			bubbles: true,
+			cancelable: true,
+		});
+		field().dispatchEvent(composing);
+		assert.equal(seen.stops, 0, "the composing Escape stopped nothing");
+		assert.equal(composing.defaultPrevented, false, "the input method keeps its key");
+		await page!.user.keyboard("{Escape}");
+		await waitFor(() => assert.equal(seen.stops, 1));
 	});
 
 	it("with Anna's changes: Enter adds a line, Ctrl+Enter sends, Ctrl+. stops and Escape doesn't", async () => {
