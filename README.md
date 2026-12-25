@@ -8,7 +8,7 @@
 npm run dev      # 启动独立实例，或给已运行的实例生成新的本机登录链接
 npm run status   # 查看端口、版本和进程
 npm run apply    # 编辑 plugins/hooty-ui 后同步并热加载
-npm run check    # 插件检查、类型检查、依赖补丁测试、接口名字测试、组件测试、浏览器测试、格式检查，并列出相对上游改过的文件
+npm run check    # 插件检查、类型检查、依赖补丁测试、接口和写法规则测试、组件测试、浏览器测试、格式检查，并列出相对上游改过的文件
 npm run stop     # 只停止 Hooty 开发实例
 ```
 

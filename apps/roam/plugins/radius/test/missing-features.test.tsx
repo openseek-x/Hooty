@@ -1,11 +1,11 @@
-// Hooty：我们的云端没有的功能（`HOOTY_CLOUD.has`），界面上不出现，也加不出来；有的照常。
+// Hooty：我们的云端没有的功能（`HOOTY_CLOUD.has`），界面上不出现；有的照常。
+// 模型服务加不出来的那一条在 `plugins/providers/test/missing-models.test.ts`。
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, HOOTY_CLOUD } from "@earendil-works/pi-roam/v1";
 import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { builtInModelProvider } from "../../providers/contract.ts";
 import { RemoteDevicePart, RemoteOffer } from "../address-parts.tsx";
 import { AccountPart, accountPage } from "./account-stand-ins.tsx";
 
@@ -49,10 +49,5 @@ describe("云端没有的功能", () => {
 		);
 		await waitFor(() => assert.ok(shown("[data-device] [data-radius-remote-offer]")));
 		assert.ok(!shown("[data-invite] [data-radius-remote-offer]"));
-	});
-
-	it("不能新加它的模型服务，别家的照旧", () => {
-		assert.equal(builtInModelProvider("radius").info.make, undefined);
-		assert.notEqual(builtInModelProvider("openrouter").info.make, undefined);
 	});
 });

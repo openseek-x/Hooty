@@ -13,8 +13,8 @@ case "${1:-}" in
     node_modules/.bin/tsc -p apps/roam/tsconfig.json --noEmit & roam=$!
     # 装依赖时打的补丁还在不在、管不管用。
     node --test --test-timeout=30000 "$ROOT"/scripts/test/*.test.mjs & deps=$!
-    # 插件能用的接口名字有没有增减。它要用 rolldown，见 test-node.sh。
-    (parser=$("$ROOT/scripts/test-node.sh") && cd apps/roam && "$parser" --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit --import @earendil-works/pi-roam/v1/testing/register --test-timeout=30000 test/entry-points.test.ts) & names=$!
+    # 插件能用的接口名字有没有增减，代码和测试的写法合不合上游的规则。它们要用 rolldown，见 test-node.sh。
+    (parser=$("$ROOT/scripts/test-node.sh") && cd apps/roam && "$parser" --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit --import @earendil-works/pi-roam/v1/testing/register --test-timeout=30000 test/entry-points.test.ts test/api-surface.test.ts test/assert-operands.test.ts) & names=$!
     # 没有 Chromium 时浏览器测试会跳过并说明。
     run=(node --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit)
     "${run[@]}" --import @earendil-works/pi-roam/v1/testing/page --test-timeout=25000 plugins/hooty-ui/test/*.test.tsx & parts=$!

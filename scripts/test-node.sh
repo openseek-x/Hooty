@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 输出一个能加载 rolldown 的 Node 的路径，给 `apps/roam/test/entry-points.test.ts` 用。
+# 输出一个能加载 rolldown 的 Node 的路径，给 `apps/roam/test/` 里要解析源码的测试用（`dev.sh check`）。
 # Pi Roam 自带的 Node 只准加载它自家签名的原生模块，rolldown 不在其中。这里复制一份，换成本机签名（没有这条限制），
 # 放在 .local/test-node/，只跑测试用；应用里的那份不动，开发实例也不用它。
 set -euo pipefail

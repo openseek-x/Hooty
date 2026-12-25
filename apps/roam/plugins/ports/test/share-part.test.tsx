@@ -118,7 +118,7 @@ describe("对外分享", () => {
 		});
 	const press = async (selector: string) => page!.user.click(await find(selector));
 	const text = () => document.body.textContent ?? "";
-	const none = (selector: string) => assert.equal(document.querySelector(selector), null, selector);
+	const none = (selector: string) => assert.ok(document.querySelector(selector) === null, selector);
 
 	it("默认密码、一小时；确认了端口、范围和截止时间才开，密码显示一次", async () => {
 		const made = shareOf({ expiresAt: Date.now() + HOUR });
