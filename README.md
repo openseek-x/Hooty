@@ -8,7 +8,7 @@
 npm run dev      # 启动独立实例，或给已运行的实例生成新的本机登录链接
 npm run status   # 查看端口、版本和进程
 npm run apply    # 编辑 plugins/hooty-ui 后同步并热加载
-npm run check    # 插件检查、类型检查、组件测试、浏览器测试、格式检查，并列出相对上游改过的文件
+npm run check    # 插件检查、类型检查、依赖补丁测试、组件测试、浏览器测试、格式检查，并列出相对上游改过的文件
 npm run stop     # 只停止 Hooty 开发实例
 ```
 
@@ -70,6 +70,7 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 
 - 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
 - `upstream` 分支只放上游原版，不要在上面改东西。
+- `scripts/fix-deps.mjs` 里的压缩补丁（`uncapSummary`）只给 `pi-durable` 1.11.0 用。新版本带了官方修复（[Pi 的 773096070 提交](https://github.com/earendil-works/pi/commit/773096070b91e4218e9d767d0af71ea8a3a1b967)）就把它和 `scripts/test/fix-deps.test.mjs` 删掉，`compaction.test.mjs` 留着；没带的话安装会报错提醒。
 
 ## 在新机器上初始化
 
@@ -77,7 +78,12 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 npm run setup
 ```
 
-需要 Git、Bash、rsync、npm 和 Node >= 26.15.1，不需要 Cargo。脚本优先使用 macOS 已安装的 Pi Roam 自带的 Node（可用 `HOOTY_RUNTIME` 指定）。它按 `package-lock.json` 安装依赖，不运行第三方包的安装脚本，再跑一次 `scripts/fix-deps.mjs`：npm 上的 Pi 包写了源码入口却没带源码，不处理的话从源码启动会报找不到文件。
+需要 Git、Bash、rsync、npm 和 Node >= 26.15.1，不需要 Cargo。脚本优先使用 macOS 已安装的 Pi Roam 自带的 Node（可用 `HOOTY_RUNTIME` 指定）。它按 `package-lock.json` 安装依赖，不运行第三方包的安装脚本，再跑一次 `scripts/fix-deps.mjs`，它修两处：
+
+- npm 上的 Pi 包写了源码入口却没带源码，不处理的话从源码启动会报找不到文件。
+- `pi-durable` 1.11.0 限制了压缩摘要的输出，思考强度高时长会话会压缩失败，之后每条消息都答不了。
+
+依赖改过后，已经在运行的开发实例要 `npm run stop` 再 `npm run dev` 才会用上，`npm run apply` 不够。
 
 ## 桌面外壳
 
