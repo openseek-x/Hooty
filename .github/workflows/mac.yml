@@ -39,7 +39,8 @@ jobs:
           list="$RUNNER_TEMP/xcodes.txt"
           for xcode in /Applications/Xcode*.app; do
             [ -d "$xcode" ] || continue
-            version="$("$xcode/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{print $2; exit}')"
+            # 某个 Xcode 的 xcodebuild 可能异常退出（例如测试版），跳过它继续找。
+            version="$("$xcode/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{print $2; exit}' || true)"
             [ -n "$version" ] && printf '%s %s\n' "$version" "$xcode" >>"$list"
           done
           [ -s "$list" ] || { echo "没有找到 Xcode" >&2; exit 1; }
