@@ -12,7 +12,7 @@
 #   3. a session's worker of that Pi (Pi Roam's test probe, a plugin of the Pi's user root) runs the release's worker
 #      bundle on the copy's Node, fits an image and runs a code-mode script.
 #
-#   ./scripts/smoke-app.sh "build/Pi Roam Dev.app"
+#   ./scripts/smoke-app.sh "build/Hooty Dev.app"
 #
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.

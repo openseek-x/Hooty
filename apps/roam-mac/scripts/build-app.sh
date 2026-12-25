@@ -14,7 +14,7 @@
 # so a change here changes it there too. The short version, the one people read, is Pi Roam's (apps/roam/package.json's
 # `version`, `1.10.0`), which its releases raise.
 #
-#   ./scripts/build-app.sh   → build/<the variant's app> (build/Pi Roam Dev.app), unsigned; build/runtime must exist
+#   ./scripts/build-app.sh   → build/<the variant's app> (build/Hooty Dev.app), unsigned; build/runtime must exist
 set -euo pipefail
 unset CDPATH
 cd "$(dirname "$0")/.."

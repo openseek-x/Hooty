@@ -26,13 +26,13 @@ import Testing
 		#expect(PageRoute.address(of: route, on: origin).absoluteString == "http://127.0.0.1:8789/")
 	}
 
-	@Test func `the sign-in's document is Pi Roam's path on the origin, and no route`() {
+	@Test func `the sign-in's document is Hooty's path on the origin, and no route`() {
 		let document = PageRoute.signInDocument(on: origin)
 		#expect(document.absoluteString == "http://127.0.0.1:8789/_pi-roam/signed-in")
 		#expect(PageRoute.isSignInDocument(document, of: origin))
 		#expect(!PageRoute.isRoute("/_pi-roam/signed-in") && !PageRoute.isRoute("/_pi-roam/sign-in/owner/x"))
 		#expect(PageRoute.isRoute("/w/_pi-roam/x") && PageRoute.isRoute("/_pi-roam"))
-		// The old prefix, where Pi Roam serves its routes too: no route either.
+		// The old prefix, where Hooty serves its routes too: no route either.
 		#expect(!PageRoute.isRoute("/_p4/sign-in/radius/x"))
 		#expect(PageRoute.isRoute("/w/_p4/x") && PageRoute.isRoute("/_p4"))
 		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789/_pi-roam/invite/x")!) == nil)

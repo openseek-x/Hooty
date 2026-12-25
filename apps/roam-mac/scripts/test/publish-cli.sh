@@ -3,7 +3,7 @@
 # scripts/publish-cli.sh (ERNDL-1827), against a stand-in of dl and of GitHub's token endpoint
 # (scripts/test/stand-in-dl.py): every piece the manifest names, then the manifest, each request with a token of its
 # own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token; any other failure fails
-# at once and publishes no manifest; a manifest of another commit, of format 1 (its Pi Roam piece `pieces.p4`, a build
+# at once and publishes no manifest; a manifest of another commit, of format 1 (its Hooty piece `pieces.p4`, a build
 # older than the piece's renaming) or of the format "2" (a string), or a piece missing or not as the manifest gives
 # it, fails before anything is uploaded; a channel another run moved fails it, and so does a manifest dl serves
 # otherwise than published.
@@ -20,7 +20,7 @@ piece_line() {
 }
 
 # A channel folder as `pieces:roam:local` writes it, in $scratch/out, for commit $1 (this test's by default), its
-# `format` the JSON $2 (2 by default; 1 names the Pi Roam piece `p4` and its file `p4-<build>.tar.gz`, ${pieces[0]}
+# `format` the JSON $2 (2 by default; 1 names the Hooty piece `p4` and its file `p4-<build>.tar.gz`, ${pieces[0]}
 # from then on).
 pieces_folder() {
 	local name format="${2:-2}" key=pi-roam

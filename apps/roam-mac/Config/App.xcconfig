@@ -6,10 +6,10 @@
 // the release of the stable channel. PI_VARIANT picks one (scripts/build-app.sh passes it); the scripts read the
 // variant's names from these lines (scripts/variant.sh).
 PI_VARIANT = dev
-PI_PRODUCT_NAME_dev = Pi Roam Dev
-PI_BUNDLE_ID_dev = com.earendil.pi-roam.dev
-PI_PRODUCT_NAME_public = Pi Roam
-PI_BUNDLE_ID_public = com.earendil.pi-roam
+PI_PRODUCT_NAME_dev = Hooty Dev
+PI_BUNDLE_ID_dev = com.hooty.app.dev
+PI_PRODUCT_NAME_public = Hooty
+PI_BUNDLE_ID_public = com.hooty.app
 PRODUCT_NAME = $(PI_PRODUCT_NAME_$(PI_VARIANT))
 // The app's URL scheme too (App/Info.plist): each variant opens the deep links of its own.
 PRODUCT_BUNDLE_IDENTIFIER = $(PI_BUNDLE_ID_$(PI_VARIANT))
@@ -21,7 +21,7 @@ SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 LOCALIZATION_PREFERS_STRING_CATALOGS = YES
 SWIFT_EMIT_LOC_STRINGS = YES
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
-INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
+INFOPLIST_KEY_NSHumanReadableCopyright = Hooty
 // Two kinds of request reach the system through this app. The page asks for the camera and the microphone through
 // WebKit, which asks the system first. A program an agent runs in the Pi's shell is a child of the app, so the system
 // attributes its requests to the app: each of the others below needs its entitlement (App/Pi.entitlements) under the
@@ -29,17 +29,17 @@ INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
 // audio and the local network take a string only. Xcode generates no key for system audio's: App/Info.plist has it.
 INFOPLIST_KEY_NSCameraUsageDescription = Pages of your Pi, and programs its agents run, use the camera when you ask them to.
 INFOPLIST_KEY_NSMicrophoneUsageDescription = Pages of your Pi, and programs its agents run, use the microphone when you ask them to.
-INFOPLIST_KEY_NSAppleEventsUsageDescription = A program run by your Pi's agents wants to control other apps with AppleScript. Pi Roam does not send these commands itself.
-INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = A program run by your Pi's agents wants to use Bluetooth. Pi Roam does not use Bluetooth itself.
-INFOPLIST_KEY_NSCalendarsUsageDescription = A program run by your Pi's agents wants to read your calendars. Pi Roam does not read them itself.
-INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your calendars. Pi Roam does not read them itself.
-INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = A program run by your Pi's agents wants to add events to your calendars. Pi Roam does not add events itself.
-INFOPLIST_KEY_NSRemindersUsageDescription = A program run by your Pi's agents wants to read your reminders. Pi Roam does not read them itself.
-INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your reminders. Pi Roam does not read them itself.
-INFOPLIST_KEY_NSContactsUsageDescription = A program run by your Pi's agents wants to read your contacts. Pi Roam does not read them itself.
-INFOPLIST_KEY_NSLocationUsageDescription = A program run by your Pi's agents wants to know your location. Pi Roam does not track location itself.
-INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = A program run by your Pi's agents wants to know your location. Pi Roam does not track location itself.
-INFOPLIST_KEY_NSPhotoLibraryUsageDescription = A program run by your Pi's agents wants to access your photo library. Pi Roam does not read your photos itself.
+INFOPLIST_KEY_NSAppleEventsUsageDescription = A program run by your Pi's agents wants to control other apps with AppleScript. Hooty does not send these commands itself.
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = A program run by your Pi's agents wants to use Bluetooth. Hooty does not use Bluetooth itself.
+INFOPLIST_KEY_NSCalendarsUsageDescription = A program run by your Pi's agents wants to read your calendars. Hooty does not read them itself.
+INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your calendars. Hooty does not read them itself.
+INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = A program run by your Pi's agents wants to add events to your calendars. Hooty does not add events itself.
+INFOPLIST_KEY_NSRemindersUsageDescription = A program run by your Pi's agents wants to read your reminders. Hooty does not read them itself.
+INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your reminders. Hooty does not read them itself.
+INFOPLIST_KEY_NSContactsUsageDescription = A program run by your Pi's agents wants to read your contacts. Hooty does not read them itself.
+INFOPLIST_KEY_NSLocationUsageDescription = A program run by your Pi's agents wants to know your location. Hooty does not track location itself.
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = A program run by your Pi's agents wants to know your location. Hooty does not track location itself.
+INFOPLIST_KEY_NSPhotoLibraryUsageDescription = A program run by your Pi's agents wants to access your photo library. Hooty does not read your photos itself.
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = Your Pi and the programs its agents run use this to find and connect to devices on your local network.
 // Keys the build cannot generate (Sparkle's), merged with the generated ones.
 INFOPLIST_FILE = App/Info.plist

@@ -98,7 +98,18 @@ macOS 开发版可以直接编译，需要 Xcode：
 cd apps/roam-mac && xcodebuild -scheme Pi -derivedDataPath build/dd build
 ```
 
-Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个平台的正式安装包也还没做：上游的打包脚本要用它自己仓库里的 `packages/`、签名证书和更新地址，要先改成我们的。
+Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个平台的正式安装包也还没做：上游的打包脚本要用它自己仓库里的 `packages/`、签名证书和更新地址，要先改成我们的。macOS 已有 GitHub Actions 自动构建和自动更新，见下。
+
+### macOS 发布通道
+
+`.github/workflows/mac.yml` 在 `main` 有新提交或手动触发时，构建带 Hooty 界面的 `Hooty.app`（`public` 版，bundle id `com.hooty.app`；本地构建用 `dev` 版 `Hooty Dev.app`，bundle id `com.hooty.app.dev`），内置 Node 26.15.1 和本仓库的 Pi Roam，`plugins/hooty-ui` 作为内置插件打进 runtime；ad-hoc 签名并打包成 DMG，生成 Sparkle 签名过的 appcast，发布到 GitHub Release 固定标签 `mac`。已安装的 Hooty 每 4 小时检查一次这个 appcast，自动下载，退出或点“Restart to Update”时安装。
+
+- 首次使用前，在终端运行一次 `apps/roam-mac/scripts/setup-mac-channel.sh`：在登录钥匙串里为 `hooty-mac` 生成 Sparkle 密钥，把私钥设成仓库密钥 `SPARKLE_PRIVATE_KEY`、公钥设成仓库变量 `MAC_SPARKLE_PUBLIC_KEY`。私钥不要提交，丢了这个密钥所有已装的 Hooty 都收不到更新。
+- 没有 Apple 开发者证书，应用是 ad-hoc 签名的：第一次安装打开时系统会拦截，去“系统设置 → 隐私与安全性”点“仍要打开”。之后的自动更新不再需要这一步。
+- 下载地址：<https://github.com/openseek-x/Hooty/releases/tag/mac>（Release 里最新的 `Hooty-<版本>.dmg`），更新 feed 是同一 Release 里的 `appcast.xml`。
+- 手动发布：在 Actions 里运行“macOS 发布”，或在本地 `gh workflow run mac.yml --ref main`。同一个提交重复运行不会重复发布（版本号是提交时间到分钟）。
+- 本地复现构建：`node apps/roam-mac/scripts/pieces-hooty.ts --out "$TMPDIR/pieces"`（要用 Node 26.15.1），再在 `apps/roam-mac` 里依次运行 `./scripts/payload.sh "$TMPDIR/pieces"`、`PI_VARIANT=public PI_FEED_URL=… PI_SPARKLE_PUBLIC_KEY=… ./scripts/build-app.sh`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/sign-app.sh "build/Hooty.app"`、`PI_VARIANT=public ./scripts/smoke-app.sh "build/Hooty.app"`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/dmg.sh "build/Hooty.app"`。
+- 应用名和 bundle id 已改成 Hooty 的（发布版 `Hooty` / `com.hooty.app`，本地开发版 `Hooty Dev` / `com.hooty.app.dev`）；发布后再改 bundle id 已装用户就收不到更新。
 
 ## 现在做到哪
 

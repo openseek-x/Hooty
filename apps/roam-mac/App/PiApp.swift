@@ -29,7 +29,7 @@ struct PiApp: App {
 	}
 
 	var body: some Scene {
-		WindowGroup("Pi Roam", id: "pi", for: PiWindow.Value.self) { $value in
+		WindowGroup("Hooty", id: "pi", for: PiWindow.Value.self) { $value in
 			PiWindow(value: $value)
 				.environment(delegate.localPis)
 				.environment(delegate.appMove)

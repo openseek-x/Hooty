@@ -1,0 +1,111 @@
+# Hooty 的 macOS 发布通道：手动触发（或 main 有新提交）时，构建带 Hooty 界面的 Hooty.app（public 版），按 ad-hoc
+# 签名打包成 DMG，生成 Sparkle 签名过的 appcast，发布到 GitHub Release（固定标签 mac）的 assets。已装的 Hooty 每 4 小时
+# 检查一次这个 appcast，自动下载并在退出或点“Restart to Update”时安装。
+#
+# 首次使用前，由有仓库权限的人在自己的终端里运行一次 apps/roam-mac/scripts/setup-mac-channel.sh，生成 Sparkle 密钥并
+# 设置 SPARKLE_PRIVATE_KEY（secret）和 MAC_SPARKLE_PUBLIC_KEY（variable）。
+#
+# 应用是 ad-hoc 签名的（没有 Apple 开发者证书、没有公证）：第一次安装后要在“系统设置 → 隐私与安全性”里点“仍要打开”。
+name: macOS 发布
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      PI_VARIANT: public
+      PI_FEED_URL: https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml
+      MAC_RELEASE_TAG: mac
+      MAC_REPO: ${{ github.repository }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 选择 Xcode 并检查 macOS SDK
+        run: |
+          set -euo pipefail
+          list="$RUNNER_TEMP/xcodes.txt"
+          for xcode in /Applications/Xcode*.app; do
+            [ -d "$xcode" ] || continue
+            version="$("$xcode/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{print $2; exit}')"
+            [ -n "$version" ] && printf '%s %s\n' "$version" "$xcode" >>"$list"
+          done
+          [ -s "$list" ] || { echo "没有找到 Xcode" >&2; exit 1; }
+          chosen="$(sort -t. -k1,1n -k2,2n -k3,3n "$list" | tail -1 | awk '{print $2}')"
+          rm -f "$list"
+          echo "使用 $chosen"
+          sudo xcode-select -s "$chosen"
+          xcodebuild -version
+          sdk="$(xcrun --show-sdk-version --sdk macosx)"
+          echo "macOS SDK: $sdk"
+          awk -v v="$sdk" 'BEGIN { split(v, a, "."); exit !(a[1] > 26 || (a[1] == 26 && a[2] >= 2)) }' ||
+            { echo "需要 macOS 26.2 或更新的 SDK，这台 runner 是 $sdk" >&2; exit 1; }
+
+      - name: 安装 Node 26.15.1
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.15.1
+
+      - name: 检查 Sparkle 密钥
+        env:
+          SPARKLE_PUBLIC_KEY: ${{ vars.MAC_SPARKLE_PUBLIC_KEY }}
+          SPARKLE_KEY_SECRET: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          [ -n "$SPARKLE_PUBLIC_KEY" ] || { echo "缺少仓库变量 MAC_SPARKLE_PUBLIC_KEY：先在本机运行 apps/roam-mac/scripts/setup-mac-channel.sh" >&2; exit 1; }
+          [ -n "$SPARKLE_KEY_SECRET" ] || { echo "缺少仓库密钥 SPARKLE_PRIVATE_KEY：先在本机运行 apps/roam-mac/scripts/setup-mac-channel.sh" >&2; exit 1; }
+
+      - name: 安装依赖
+        run: |
+          npm ci --ignore-scripts
+          node scripts/fix-deps.mjs
+
+      - name: 构建 runtime 和未签名应用
+        working-directory: apps/roam-mac
+        env:
+          PI_SPARKLE_PUBLIC_KEY: ${{ vars.MAC_SPARKLE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          node scripts/pieces-hooty.ts --out "$RUNNER_TEMP/pieces"
+          ./scripts/payload.sh "$RUNNER_TEMP/pieces"
+          ./scripts/build-app.sh
+
+      - name: ad-hoc 签名
+        working-directory: apps/roam-mac
+        run: DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/sign-app.sh "build/Hooty.app"
+
+      - name: 冒烟测试
+        working-directory: apps/roam-mac
+        run: ./scripts/smoke-app.sh "build/Hooty.app"
+
+      - name: 制作 DMG
+        working-directory: apps/roam-mac
+        run: DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/dmg.sh "build/Hooty.app"
+
+      - name: 生成 appcast 并发布
+        working-directory: apps/roam-mac
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bin="$(./scripts/sparkle-tools.sh "$RUNNER_TEMP/sparkle")"
+          folder="$RUNNER_TEMP/publish"
+          ./scripts/appcast-github.sh "$bin" build/dist/Hooty.dmg "$PI_FEED_URL" \
+            "https://github.com/${MAC_REPO}/releases/download/${MAC_RELEASE_TAG}/" "$folder"
+          if [ -d "$folder" ]; then
+            ./scripts/publish-github.sh "$folder" "$MAC_RELEASE_TAG" "$MAC_REPO" "$PI_FEED_URL"
+          else
+            echo "频道已经是最新构建，本次没有发布"
+          fi

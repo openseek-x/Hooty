@@ -4,7 +4,7 @@
 // cannot show and a Radius Pi offline disabled, highlighted and opened by no one), a separator only between sections;
 // the Radius account's section offers Sign In to Radius… alone while signed out (the default Pi's sign-in, in the
 // browser), and while signed in says the organization, lists the account's Pis, then those shared with it under "Shared
-// with you" (offline ones disabled too), and offers Sign Out; then Quit Pi Roam, ⌘Q. A row is the same item each time
+// with you" (offline ones disabled too), and offers Sign Out; then Quit Hooty, ⌘Q. A row is the same item each time
 // the menu is built; a change while the menu is open builds it again. Return on a row opens its Pi where the window
 // showing it is, else a new one, and starts it if it does not run; AppKit's highlight of a row reaches the row; a row
 // and its switch say the Pi's listed name (a Radius Pi's, a Pi of This Mac's given at Radius), never its id's. The menu

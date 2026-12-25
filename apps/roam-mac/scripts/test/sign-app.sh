@@ -9,9 +9,9 @@
 # What sign-app.sh says of the fixture app after `$@` changed it (run in the app's folder), signed as the environment
 # says.
 sign() {
-	sparkle_app "$scratch/Pi Roam Dev.app"
-	(cd "$scratch/Pi Roam Dev.app" && "$@")
-	scripts/sign-app.sh "$scratch/Pi Roam Dev.app"
+	sparkle_app "$scratch/Hooty Dev.app"
+	(cd "$scratch/Hooty Dev.app" && "$@")
+	scripts/sign-app.sh "$scratch/Hooty Dev.app"
 }
 
 test_an_app_as_built_reaches_the_payload_check() {
@@ -70,7 +70,7 @@ test_a_release_of_another_channel_fails() {
 test_a_release_whose_feed_is_not_https_with_a_host_fails() {
 	local url
 	for url in http://dl.earendil.com/pi-roam-mac-dev/nightly/appcast.xml https://:443/appcast.xml; do
-		rm -rf "$scratch/Pi Roam Dev.app"
+		rm -rf "$scratch/Hooty Dev.app"
 		expect_failure "PI_FEED_URL is no https URL with a host" release "$url" "$key" true
 	done
 }
@@ -113,9 +113,9 @@ test_a_release_with_another_key_fails() {
 # architecture, and a pi-env daemon of Linux, by a copy of the scripts whose pins name that Node, after `$@` changed it
 # (run in the app's folder).
 sign_payload() {
-	local runtime="$scratch/Pi Roam Dev.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
-	sparkle_app "$scratch/Pi Roam Dev.app"
-	cp /usr/bin/true "$scratch/Pi Roam Dev.app/Contents/MacOS/Pi Roam Dev"
+	local runtime="$scratch/Hooty Dev.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
+	sparkle_app "$scratch/Hooty Dev.app"
+	cp /usr/bin/true "$scratch/Hooty Dev.app/Contents/MacOS/Hooty Dev"
 	echo 'int main(void) { return 0; }' >"$scratch/main.c"
 	while IFS=$'\t' read -r path _ architecture; do
 		mkdir -p "$(dirname "$runtime/$path")"
@@ -126,19 +126,19 @@ sign_payload() {
 	mkdir -p "$tree/App"
 	cp -R scripts Config "$tree/"
 	cp App/Info.plist App/Pi.entitlements "$tree/App/"
-	(cd "$scratch/Pi Roam Dev.app" && "$@")
+	(cd "$scratch/Hooty Dev.app" && "$@")
 	sed -i '' "s/^NODE_BINARY_SHA256=.*/NODE_BINARY_SHA256=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" \
 		"$tree/scripts/pins/pins.env"
-	"$tree/scripts/sign-app.sh" "$scratch/Pi Roam Dev.app"
+	"$tree/scripts/sign-app.sh" "$scratch/Hooty Dev.app"
 }
 
 test_a_payload_as_listed_is_signed_and_its_signatures_checked() {
 	local said
 	said="$(expect_success sign_payload true)"
-	grep -q '^signed .*/Pi Roam Dev.app (-)$' <<<"$said" || fail "$said"
-	grep -q '^[0-9a-f]\{64\} [0-9]* node/bin/node$' "$scratch/Pi Roam Dev.app/Contents/Resources/runtime/MANIFEST" ||
+	grep -q '^signed .*/Hooty Dev.app (-)$' <<<"$said" || fail "$said"
+	grep -q '^[0-9a-f]\{64\} [0-9]* node/bin/node$' "$scratch/Hooty Dev.app/Contents/Resources/runtime/MANIFEST" ||
 		fail "no MANIFEST line for Node"
-	codesign -d --entitlements - --xml "$scratch/Pi Roam Dev.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
+	codesign -d --entitlements - --xml "$scratch/Hooty Dev.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
 		grep -q com.apple.security.cs.allow-jit || fail "Node has not its entitlements"
 }
 
@@ -159,13 +159,13 @@ test_a_listed_file_of_another_architecture_fails() {
 }
 
 test_a_node_other_than_the_pinned_one_fails() {
-	local runtime="$scratch/Pi Roam Dev.app/Contents/Resources/runtime"
-	sparkle_app "$scratch/Pi Roam Dev.app"
+	local runtime="$scratch/Hooty Dev.app/Contents/Resources/runtime"
+	sparkle_app "$scratch/Hooty Dev.app"
 	mkdir -p "$runtime/node/bin"
 	cp /usr/bin/true "$runtime/node/bin/node"
-	expect_failure "node/bin/node is not the pinned Node" scripts/sign-app.sh "$scratch/Pi Roam Dev.app"
+	expect_failure "node/bin/node is not the pinned Node" scripts/sign-app.sh "$scratch/Hooty Dev.app"
 }
 
 test_an_app_of_the_other_variant_fails() {
-	PI_VARIANT=public expect_failure "the app's bundle id is not com.earendil.pi-roam" sign_payload true
+	PI_VARIANT=public expect_failure "the app's bundle id is not com.hooty.app" sign_payload true
 }

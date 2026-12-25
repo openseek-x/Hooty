@@ -5,9 +5,12 @@
 //
 // 二、pi-durable 1.11.0 压缩长会话时限制了摘要的输出，思考强度高会写不完，会话从此答不了话（见 `uncapSummary`）。
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
-const scope = join(import.meta.dirname, "..", "node_modules", "@earendil-works");
+// 不带参数时修本仓库的 node_modules；带一个参数时修那个目录（打包时对独立安装的 node_modules/@earendil-works 用）。
+const scope = process.argv[2]
+	? resolve(process.argv[2])
+	: join(import.meta.dirname, "..", "node_modules", "@earendil-works");
 
 /** 去掉 `entry` 里各层指向不存在文件的 `source`；返回有没有改动。 */
 function dropMissingSource(entry, dir) {

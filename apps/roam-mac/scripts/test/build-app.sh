@@ -3,7 +3,7 @@
 # scripts/build-app.sh: the feed and the key go together; either alone fails before anything is built (a copy of the
 # script in a tree of its own, so nothing would build into this checkout). It makes the variant's app at build/<its
 # name> with the committer time in UTC to the minute as its version, whatever the commit's own time zone or the build
-# machine's, and Pi Roam's version as its short version (a repository of its own, with one commit at the time given, and
+# machine's, and Hooty's version as its short version (a repository of its own, with one commit at the time given, and
 # a stand-in xcodebuild).
 
 # A copy of build-app.sh in $scratch/repo/apps/roam-mac, beside Config/App.xcconfig and an apps/roam/package.json of
@@ -34,7 +34,7 @@ test_another_variant_fails() {
 	expect_failure "PI_VARIANT is stable, not dev or public" build PI_VARIANT=stable
 }
 
-# What a copy of build-app.sh in a repository of its own, committed at $1, with Pi Roam's version $2 and the variant $3
+# What a copy of build-app.sh in a repository of its own, committed at $1, with Hooty's version $2 and the variant $3
 # (none: the default), passes xcodebuild as the variant and the versions, on a machine in Los Angeles; the stand-in
 # xcodebuild makes the build's app of that variant, which must be at build/$4 with its payload.
 built() {
@@ -60,20 +60,20 @@ built() {
 
 test_the_app_has_the_commits_utc_minute_and_pi_roams_version() {
 	local said
-	said="$(built 2026-12-10T03:14:59+01:00 1.10.0 "" "Pi Roam Dev.app")"
+	said="$(built 2026-12-10T03:14:59+01:00 1.10.0 "" "Hooty Dev.app")"
 	[ "$said" = "PI_VARIANT=dev CURRENT_PROJECT_VERSION=202612100214 MARKETING_VERSION=1.10.0 " ] || fail "$said"
 }
 
 test_the_minute_is_the_utc_minute() {
 	# Before midnight in UTC, after it in the commit's zone.
 	local said
-	said="$(built 2026-12-10T00:30:00+02:00 1.10.0 "" "Pi Roam Dev.app")"
+	said="$(built 2026-12-10T00:30:00+02:00 1.10.0 "" "Hooty Dev.app")"
 	[ "$said" = "PI_VARIANT=dev CURRENT_PROJECT_VERSION=202612092230 MARKETING_VERSION=1.10.0 " ] || fail "$said"
 }
 
 test_the_public_variant_is_pi_roam_app() {
 	local said
-	said="$(built 2026-12-10T03:14:59Z 1.11.2 public "Pi Roam.app")"
+	said="$(built 2026-12-10T03:14:59Z 1.11.2 public "Hooty.app")"
 	[ "$said" = "PI_VARIANT=public CURRENT_PROJECT_VERSION=202612100314 MARKETING_VERSION=1.11.2 " ] || fail "$said"
 }
 

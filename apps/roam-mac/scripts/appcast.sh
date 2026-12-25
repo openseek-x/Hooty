@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the update channel's next appcast and its deltas for a notarized DMG of the variant PI_VARIANT names
-# (scripts/variant.sh; its file name `Pi-Roam-Dev` and its app `Pi Roam Dev.app` below), as CI's publish-app job runs
+# (scripts/variant.sh; its file name `Hooty-Dev` and its app `Hooty Dev.app` below), as CI's publish-app job runs
 # it before scripts/publish-app.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the channel's
 # EdDSA key:
 #
@@ -11,16 +11,16 @@
 #      publish-app job got holding the channel's lock): its newest item that version, or, for `none`, no feed yet (an
 #      HTTP 404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists
 #      is then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then
-#      files/), each item's DMG `Pi-Roam-Dev-<version>.dmg` holding `Pi Roam Dev.app`, of a version older than the new
+#      files/), each item's DMG `Hooty-Dev-<version>.dmg` holding `Hooty Dev.app`, of a version older than the new
 #      one, no version twice, of the new app's minimum macOS (another one: below), a length of at most 150 MB
 #      (ERNDL-1375) and an EdDSA signature of Sparkle's form. Then the DMGs of the 3 newest builds, which the deltas
 #      start from, each checked against its length and signature;
 #   3. a delta from each of those builds to the new app (Sparkle's BinaryDelta, as generate_appcast makes them, which
 #      takes a delta it finds made), 2 at a time: BinaryDelta takes about 2 GB and CI's runner has 7. Then Sparkle's
-#      generate_appcast on those DMGs and the new one, named Pi-Roam-Dev-<version>.dmg: the feed keeps the 7 newest
+#      generate_appcast on those DMGs and the new one, named Hooty-Dev-<version>.dmg: the feed keeps the 7 newest
 #      versions (the channel's other items as they are listed), and the new item gets the 3 deltas. It signs the new
-#      DMG, the deltas and the feed. It names a delta after the new app, `Pi Roam Dev<new>-<old>.delta`, which dl
-#      refuses (a space, earendil-pkg's src/dl/names.ts): each is renamed `Pi-Roam-Dev<new>-<old>.delta`, its URL in the
+#      DMG, the deltas and the feed. It names a delta after the new app, `Hooty Dev<new>-<old>.delta`, which dl
+#      refuses (a space, earendil-pkg's src/dl/names.ts): each is renamed `Hooty-Dev<new>-<old>.delta`, its URL in the
 #      feed with it, and the feed signed again. Sparkle checks each delta where it is applied: an installed app that
 #      cannot apply one downloads the DMG;
 #   4. checks of what it made, apart from generate_appcast: the feed's signature; its newest item is the new version
@@ -231,7 +231,7 @@ mkdir "$work/home"
 CFFIXED_USER_HOME="$work/home" keyed generate_appcast --download-url-prefix "$prefix" \
 	--maximum-versions "$versions" --maximum-deltas "$bases" "$archives" || fail "generate_appcast failed"
 took "generate_appcast done"
-# Its deltas are named after the new app, `Pi Roam Dev<new>-<old>.delta`, their URLs with each space as %20: dl takes
+# Its deltas are named after the new app, `Hooty Dev<new>-<old>.delta`, their URLs with each space as %20: dl takes
 # no space in a name. Renamed, their URLs with them, and the feed signed again.
 for delta in "$archives/$product_name$version-"*.delta; do
 	[ -e "$delta" ] || continue

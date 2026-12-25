@@ -1,4 +1,4 @@
-// The page's downloads as a person makes them, against a Pi Roam server from this checkout the tests start for this
+// The page's downloads as a person makes them, against a Hooty server from this checkout the tests start for this
 // class (`Support/PiRoam.swift`), through XCUIAutomation: Export in the account's Keyboard shortcuts (a link with
 // `download` to a `data:` address) saves `pi-keys.json` into the home's Downloads folder, and the Downloads button
 // comes at the bar's trailing end, after the switcher; it opens the list, which shows the file, and closes it again,
@@ -14,7 +14,7 @@ final class DownloadsUITests: XCTestCase {
 	/// The dev app's user defaults its runs write, as they were before the test.
 	private var kept: KeptDefaults?
 
-	/// The Pi Roam server this class's tests show: started by its first test, stopped after its last (the class's
+	/// The Hooty server this class's tests show: started by its first test, stopped after its last (the class's
 	/// `tearDown()`).
 	private static var roam: PiRoam?
 

@@ -1,4 +1,4 @@
-// A payload the tests make (StandInRuntime), shared by the start's, the runtime copies', Pi Roam's and This Mac's
+// A payload the tests make (StandInRuntime), shared by the start's, the runtime copies', Hooty's and This Mac's
 // tests: its Node a stand-in script that records how it is run and acts as `node --version`, `pi-roam start` and
 // `pi-roam list --json`.
 
@@ -56,7 +56,7 @@ struct StandInRuntime {
 				echo "pi-roam: the server did not start: it exited; see /tmp/pi roam test/logs/server.log" >&2
 				exit 1
 			fi
-			echo "Pi Roam on x, port 1. Open http://127.0.0.1:1/_pi-roam/sign-in/owner/#secret"
+			echo "Hooty on x, port 1. Open http://127.0.0.1:1/_pi-roam/sign-in/owner/#secret"
 			"""
 		let files = [
 			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,

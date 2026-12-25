@@ -18,7 +18,7 @@ import Testing
 		("/w/pi/s/1?tab=2#end", "/w/pi/s/1?tab=2#end"), (nil, "/"), ("/_pi-roam/sign-in/owner/x", "/"),
 		("/_p4/sign-in/radius/x", "/"),
 	])
-	func `signed in, the last known route loads, the root when there is none, never one under Pi Roam's own prefixes`(
+	func `signed in, the last known route loads, the root when there is none, never one under Hooty's own prefixes`(
 		route: String?, address: String
 	) {
 		var machine = WindowMachine(.checking(origin: origin), recovered: false, route: route)
@@ -27,7 +27,7 @@ import Testing
 	}
 
 	@Test(arguments: [("/_pi-roam/signed-in", "/w/pi"), ("/w/other", "/w/other"), (nil, "/w/pi")])
-	func `a route the window learns replaces it, one under Pi Roam's own prefixes leaves it`(
+	func `a route the window learns replaces it, one under Hooty's own prefixes leaves it`(
 		learned: String?, route: String
 	) {
 		var machine = WindowMachine(shown(.asked(4)), recovered: false, route: "/w/pi")

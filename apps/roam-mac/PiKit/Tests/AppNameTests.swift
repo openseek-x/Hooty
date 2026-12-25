@@ -1,6 +1,6 @@
 // The app's name in its own menus and alerts (AppName.swift): its bundle's display name, the variant's (the dev app's
-// `Pi Roam Dev`), else its name, else `Pi Roam`. The strings that say it are checked where they are used (AppMoveTests,
-// AppLocationTests, UpdateReminderTests, MenuBarItemTests; the UI tests' Quit Pi Roam Dev).
+// `Hooty Dev`), else its name, else `Hooty`. The strings that say it are checked where they are used (AppMoveTests,
+// AppLocationTests, UpdateReminderTests, MenuBarItemTests; the UI tests' Quit Hooty Dev).
 
 import Foundation
 import Testing
@@ -19,9 +19,9 @@ import Testing
 	}
 
 	@Test(arguments: [
-		(["CFBundleDisplayName": "Pi Roam Dev", "CFBundleName": "Other"], "Pi Roam Dev"),
-		(["CFBundleName": "Pi Roam Dev"], "Pi Roam Dev"),
-		([:], "Pi Roam"),
+		(["CFBundleDisplayName": "Hooty Dev", "CFBundleName": "Other"], "Hooty Dev"),
+		(["CFBundleName": "Hooty Dev"], "Hooty Dev"),
+		([:], "Hooty"),
 	])
 	func theAppIsNamedByItsDisplayNameElseItsName(_ info: [String: String], _ name: String) throws {
 		let (bundle, folder) = try Self.bundle(info)

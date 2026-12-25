@@ -1,4 +1,4 @@
-// `pi-look-up` as the app reads it (PiLookUp.swift), against a socket the test holds (HeldSocket) answering as Pi Roam
+// `pi-look-up` as the app reads it (PiLookUp.swift), against a socket the test holds (HeldSocket) answering as Hooty
 // does: the request carries the Pi's id as `pi` and the route as `route`, and nothing else; a Radius Pi gives its
 // identity (gateway, organization, server id), extra fields ignored; another relay's answer (its Pi, reach or sign-in)
 // is that relay's alone; not claimed, and Radius out of reach and signed out are their own answers; refused, each for

@@ -1,13 +1,13 @@
 #!/bin/bash
 # Packs a signed app of the variant PI_VARIANT names (scripts/variant.sh) into build/dist/<its file name>.dmg, the
-# volume named after the app (`Pi-Roam-Dev.dmg`, volume "Pi Roam Dev"): HFS+ (APFS compresses to more than twice the
+# volume named after the app (`Hooty-Dev.dmg`, volume "Hooty Dev"): HFS+ (APFS compresses to more than twice the
 # size), lzfse (ULFO) rather than LZMA (ULMO), since Gatekeeper's first check and the move to Applications decompress
 # every file: ULMO saves 14 MB but makes each take close to a minute instead of seconds. Signed with the identity of
 # scripts/signing-identity.sh, or unsigned without one; the app goes in as it is, never signed again. Notarizing and
 # stapling the DMG are CI's. The image is built in a scratch folder and moved into place only once every check passed,
 # so a failed run leaves no DMG.
 #
-#   ./scripts/dmg.sh <app>   → build/dist/Pi-Roam-Dev.dmg (PI_VARIANT=public: build/dist/Pi-Roam.dmg)
+#   ./scripts/dmg.sh <app>   → build/dist/Hooty-Dev.dmg (PI_VARIANT=public: build/dist/Hooty.dmg)
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {

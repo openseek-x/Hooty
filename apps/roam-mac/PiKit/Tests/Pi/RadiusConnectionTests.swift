@@ -4,7 +4,7 @@
 // a tab's own load, for the origin's view cookie, which goes into the Pi's store, and the grant's origin is the Pi's; a
 // Pi offline or unknown, one the account (or another account) does not list, no grant (signed out, not enabled, not
 // found, a default Pi without the commands or not running) and a refused exchange give no origin and no cookie; its
-// sign-in is Pi Roam's `radius` sign-in on that origin; `radius-open`, for a grant and for each renewal, names the Pi's
+// sign-in is Hooty's `radius` sign-in on that origin; `radius-open`, for a grant and for each renewal, names the Pi's
 // organization unless the account lists it as its own, also for a connection made from its identity alone; a Pi that
 // gave none is waited for backing off from 5 s to a minute; the view cookie is renewed every 6 hours, 5 minutes after a
 // failure, until the page's task ends; a navigation to the gateway's `/pi/forward` off the Pi's origin is the Pi lost,

@@ -31,8 +31,8 @@ stand_in_channel() {
 }
 
 # The app's name, and the name of minute $1's DMG: the dev variant's.
-app_name() { echo "Pi Roam Dev.app"; }
-dmg_name() { echo "Pi-Roam-Dev-$(version "$1").dmg"; }
+app_name() { echo "Hooty Dev.app"; }
+dmg_name() { echo "Hooty-Dev-$(version "$1").dmg"; }
 
 # Makes $scratch/stage-<version>/<app_name> of minute $1, for macOS $2 (26.2 by default), carrying the public key $3
 # (the channel's by default) and following the feed $4 (the channel's by default); its path is then $app. It is signed
@@ -59,7 +59,7 @@ dmg() {
 	rm -f "$dmg"
 	# hdiutil create fails now and then on CI's runner ("Resource busy"): tried again, its last answer said.
 	for attempt in 1 2 3 4 5; do
-		said="$(hdiutil create -volname "Pi Roam Dev" -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
+		said="$(hdiutil create -volname "Hooty Dev" -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
 		[ "$attempt" != 5 ] || fail "hdiutil create: $said"
 		rm -f "$dmg"
 		sleep 2
@@ -91,7 +91,7 @@ publish() {
 			*) cp "$1/archives/$name" "$channel/files/$name" ;;
 		esac
 	done <"$1/upload"
-	current="$(head -1 "$1/upload" | sed 's/^Pi-Roam-Dev-\(.*\)\.dmg$/\1/')"
+	current="$(head -1 "$1/upload" | sed 's/^Hooty-Dev-\(.*\)\.dmg$/\1/')"
 }
 
 # A channel with the builds of minutes 0 to $1 - 1: the first published by appcast.sh, the others by one run of
@@ -113,10 +113,10 @@ channel_with() {
 		fail "generate_appcast failed: $said"
 	# Its unmounts may still be running, and appcast.sh mounts copies of the same DMGs.
 	while hdiutil info | grep -q "image-path *: .*$(basename "$scratch")/"; do sleep 0.5; done
-	for delta in "$archives/Pi Roam Dev"*.delta; do
-		mv "$delta" "$archives/Pi-Roam-Dev${delta#"$archives/Pi Roam Dev"}"
+	for delta in "$archives/Hooty Dev"*.delta; do
+		mv "$delta" "$archives/Hooty-Dev${delta#"$archives/Hooty Dev"}"
 	done
-	sed -i '' 's|/Pi%20Roam%20Dev|/Pi-Roam-Dev|g' "$archives/appcast.xml"
+	sed -i '' 's|/Pi%20Roam%20Dev|/Hooty-Dev|g' "$archives/appcast.xml"
 	cp "$archives"/*.dmg "$archives"/*.delta "$channel/files/"
 	cp "$archives/appcast.xml" "$channel/"
 	sign_feed
@@ -135,11 +135,11 @@ test_the_channels_first_build_gets_a_feed_of_one_signed_item() {
 	build 0
 	before="$(ls "$HOME/Library/Caches/Sparkle_generate_appcast" 2>/dev/null || true)"
 	expect_success_saying "has no feed yet: the channel's first build" appcast 0
-	[ "$(cat "$scratch/out-0/upload")" = "$(printf 'Pi-Roam-Dev-%s.dmg\nappcast.xml' "$(version 0)")" ] ||
+	[ "$(cat "$scratch/out-0/upload")" = "$(printf 'Hooty-Dev-%s.dmg\nappcast.xml' "$(version 0)")" ] ||
 		fail "upload list"
 	publish "$scratch/out-0"
 	[ "$(listed | cut -f1-3)" = \
-		"$(printf 'item\t%s\t%sPi-Roam-Dev-%s.dmg' "$(version 0)" "${feed%/*}/files/" "$(version 0)")" ] ||
+		"$(printf 'item\t%s\t%sHooty-Dev-%s.dmg' "$(version 0)" "${feed%/*}/files/" "$(version 0)")" ] ||
 		fail "feed: $(listed)"
 	[ "$(ls "$HOME/Library/Caches/Sparkle_generate_appcast" 2>/dev/null || true)" = "$before" ] ||
 		fail "generate_appcast's cache in the user's home changed"
@@ -151,8 +151,8 @@ test_a_build_gets_a_delta_from_each_of_the_three_newest_builds_and_the_feed_keep
 	build 7
 	said="$(expect_success appcast 7)"
 	[ "$(grep -c 'appcast: the delta from .* made after' <<<"$said")" = 3 ] || fail "not 3 deltas made: $said"
-	for minute in 6 5 4; do expected+="Pi-Roam-Dev$(version 7)-$(version "$minute").delta"$'\n'; done
-	[ "$(cat "$scratch/out-7/upload")" = "Pi-Roam-Dev-$(version 7).dmg"$'\n'"${expected}appcast.xml" ] ||
+	for minute in 6 5 4; do expected+="Hooty-Dev$(version 7)-$(version "$minute").delta"$'\n'; done
+	[ "$(cat "$scratch/out-7/upload")" = "Hooty-Dev-$(version 7).dmg"$'\n'"${expected}appcast.xml" ] ||
 		fail "upload: $(cat "$scratch/out-7/upload")"
 	publish "$scratch/out-7"
 	[ "$(listed | awk -F '\t' '$1 == "item" { print $2 }' | tr '\n' ' ')" = \
@@ -170,8 +170,8 @@ test_every_file_the_feed_lists_is_named_as_dl_takes_it() {
 	publish "$scratch/out-2"
 	build 3
 	expect_success appcast 3 >/dev/null
-	expected="Pi-Roam-Dev-$(version 3).dmg"$'\n'
-	for minute in 2 1 0; do expected+="Pi-Roam-Dev$(version 3)-$(version "$minute").delta"$'\n'; done
+	expected="Hooty-Dev-$(version 3).dmg"$'\n'
+	for minute in 2 1 0; do expected+="Hooty-Dev$(version 3)-$(version "$minute").delta"$'\n'; done
 	[ "$(cat "$scratch/out-3/upload")" = "${expected}appcast.xml" ] || fail "upload: $(cat "$scratch/out-3/upload")"
 	publish "$scratch/out-3"
 	# Every file the feed lists by a name dl takes, the deltas of both runs among them.
@@ -179,15 +179,15 @@ test_every_file_the_feed_lists_is_named_as_dl_takes_it() {
 		[[ "$file" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "the feed lists $file"
 		[ -f "$channel/files/$file" ] || fail "the feed lists $file, which the channel does not hold"
 	done < <(listed | cut -f3 | sed "s|^${feed%/*}/files/||")
-	listed | cut -f3 | grep -q "/Pi-Roam-Dev$(version 2)-$(version 0).delta$" ||
+	listed | cut -f3 | grep -q "/Hooty-Dev$(version 2)-$(version 0).delta$" ||
 		fail "the delta of the first run is not listed: $(listed)"
 }
 
 test_a_build_on_the_channel_that_changed_is_refused() {
 	channel_with 1
-	printf 'x' | dd of="$channel/files/Pi-Roam-Dev-$(version 0).dmg" bs=1 seek=4096 conv=notrunc 2>/dev/null
+	printf 'x' | dd of="$channel/files/Hooty-Dev-$(version 0).dmg" bs=1 seek=4096 conv=notrunc 2>/dev/null
 	build 1
-	expect_failure "Pi-Roam-Dev-$(version 0).dmg's signature does not verify" appcast 1
+	expect_failure "Hooty-Dev-$(version 0).dmg's signature does not verify" appcast 1
 }
 
 test_a_feed_whose_signature_fails_is_refused() {
@@ -202,7 +202,7 @@ test_a_feed_listing_a_build_elsewhere_is_refused_though_signed() {
 	sed -i '' "s|${feed%/*}/files/|https://elsewhere.example/files/|" "$channel/appcast.xml"
 	sign_feed
 	build 1
-	expect_failure "https://elsewhere.example/files/Pi-Roam-Dev-$(version 0).dmg is not a file of ${feed%/*}/files/" \
+	expect_failure "https://elsewhere.example/files/Hooty-Dev-$(version 0).dmg is not a file of ${feed%/*}/files/" \
 		appcast 1
 }
 
@@ -211,7 +211,7 @@ test_a_feed_listing_a_build_by_a_bare_name_is_refused_though_signed() {
 	sed -i '' "s|${feed%/*}/files/||" "$channel/appcast.xml"
 	sign_feed
 	build 1
-	expect_failure "Pi-Roam-Dev-$(version 0).dmg is not a file of ${feed%/*}/files/" appcast 1
+	expect_failure "Hooty-Dev-$(version 0).dmg is not a file of ${feed%/*}/files/" appcast 1
 }
 
 test_a_feed_with_a_signature_of_another_form_is_refused_though_signed() {
@@ -219,7 +219,7 @@ test_a_feed_with_a_signature_of_another_form_is_refused_though_signed() {
 	sed -i '' '1,/sparkle:edSignature="/s/sparkle:edSignature="/sparkle:edSignature="--help /' "$channel/appcast.xml"
 	sign_feed
 	build 1
-	expect_failure "Pi-Roam-Dev-$(version 0).dmg's signature --help " appcast 1
+	expect_failure "Hooty-Dev-$(version 0).dmg's signature --help " appcast 1
 }
 
 test_a_feed_listing_a_version_twice_is_refused_though_signed() {
@@ -253,7 +253,7 @@ test_a_build_carrying_another_key_is_refused() {
 	channel_with 1
 	build 1 26.2 "$key"
 	# generate_appcast leaves it unsigned.
-	expect_failure "Pi-Roam-Dev-$(version 1).dmg's signature - is not in Sparkle's form" appcast 1
+	expect_failure "Hooty-Dev-$(version 1).dmg's signature - is not in Sparkle's form" appcast 1
 }
 
 test_a_build_following_another_feed_is_refused() {

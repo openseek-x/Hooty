@@ -1,4 +1,4 @@
-// `HeldSocket`, a socket the test holds as a Pi Roam server holds its command channel, bound in a fresh private folder
+// `HeldSocket`, a socket the test holds as a Hooty server holds its command channel, bound in a fresh private folder
 // or in one the test gives, through a link to it: CommandChannelTests, LocalSocketTests, LocalPiTests and the stand-in
 // Pi (TestPi.swift) answer the app through it. And `temporaryDirectory()`, the fresh private folder under `/tmp` it and
 // the tests make.
@@ -15,7 +15,7 @@ func temporaryDirectory() throws -> URL {
 	return URL(filePath: String(cString: path), directoryHint: .isDirectory)
 }
 
-/// A socket the test holds at `<directory>/server.sock`, as a Pi Roam server: it reads one line per connection and
+/// A socket the test holds at `<directory>/server.sock`, as a Hooty server: it reads one line per connection and
 /// writes what `answer` gives for it (nothing, keeping the connection open, for `nil`).
 ///
 /// `directory` is a fresh one under `/tmp`, or one the test made, then bound through a link to it whose socket path
@@ -138,7 +138,7 @@ final class HeldSocket: Sendable {
 				bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
 			}
 		}
-		// The longest queue Darwin gives (`SOMAXCONN`, 128; Node asks Pi Roam's server 511, which the kernel caps): a
+		// The longest queue Darwin gives (`SOMAXCONN`, 128; Node asks Hooty's server 511, which the kernel caps): a
 		// connection past a full queue is refused at once.
 		guard bound == 0, listen(fd, SOMAXCONN) == 0 else {
 			let code = POSIXErrorCode(rawValue: errno) ?? .EIO

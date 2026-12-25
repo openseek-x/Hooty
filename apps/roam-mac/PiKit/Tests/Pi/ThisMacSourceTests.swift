@@ -1,5 +1,5 @@
 // This Mac's Pis (ThisMacSource.swift). `pi-roam list --json`'s answer read as wire input: version 1 only, every state
-// Pi Roam gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name Pi Roam
+// Hooty gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name Hooty
 // takes or an absolute data directory (one with a NUL too) left out, an answer that is no JSON object or lacks its Pis
 // refused. The source, on a payload the test makes (Support/StandInRuntime.swift) whose Node acts as `pi-roam list
 // --json`: loading until its first answer; the default Pi always first, in the data directory the app's start asks, its
@@ -9,7 +9,7 @@
 // directory in the user defaults for it once stopped; one that says it has none forgotten, one that could not say
 // keeping what was kept. A running Pi named by the name its owner gave it at Radius, from the same answer: its local
 // name once it says it has none, kept while it could not say, its local name once it stopped and after. And the real
-// Pi Roam of this checkout, on a temporary home.
+// Hooty of this checkout, on a temporary home.
 
 import Darwin
 import Foundation
@@ -63,7 +63,7 @@ import Testing
 	}
 
 	@Test func aPiWithoutANamePiRoamTakesOrAnAbsoluteDataDirectoryIsLeftOut() async throws {
-		// A name Pi Roam does not take would go into the cover's command.
+		// A name Hooty does not take would go into the cover's command.
 		let answer = Self.answer(
 			#"{"name":"dev","state":"running","port":1}"#,
 			#"{"name":"rel","state":"running","port":1,"dataDir":"pis/rel"}"#,
@@ -196,7 +196,7 @@ import Testing
 		let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 		pi.answer("radius-status", with: Self.status(#""\#(server)""#))
 		let directory = pi.dataDirectory.path(percentEncoded: false)
-		/// The listing's `dev` once Pi Roam lists it in `state`.
+		/// The listing's `dev` once Hooty lists it in `state`.
 		func dev(_ state: String) async throws -> Pi? {
 			try Self.list(fixture, #"{"name":"dev","state":"\#(state)","port":5,"dataDir":"\#(directory)"}"#)
 			let source = ThisMacSource(roam: Self.roam(fixture), home: Self.home, defaults: defaults.defaults)
@@ -241,7 +241,7 @@ import Testing
 		defer { pi.close() }
 		let directory = pi.dataDirectory.path(percentEncoded: false)
 		let source = ThisMacSource(roam: Self.roam(fixture), home: Self.home, defaults: defaults.defaults)
-		/// The name of the listing's `dev` once Pi Roam lists it in `state`.
+		/// The name of the listing's `dev` once Hooty lists it in `state`.
 		func dev(_ state: String) async throws -> String? {
 			try Self.list(fixture, #"{"name":"dev","state":"\#(state)","port":5,"dataDir":"\#(directory)"}"#)
 			await source.refresh()
@@ -266,8 +266,8 @@ import Testing
 	}
 }
 
-/// The real Pi Roam of this checkout, from source with `PI_ROAM_NODE`, else the login shell's Node, on a temporary
-/// home: a Pi that started once and stopped (its data folder holds `server/`, as Pi Roam lists it), one running, and a
+/// The real Hooty of this checkout, from source with `PI_ROAM_NODE`, else the login shell's Node, on a temporary
+/// home: a Pi that started once and stopped (its data folder holds `server/`, as Hooty lists it), one running, and a
 /// folder of one never started (left out).
 ///
 /// One test at a time, each run of pi-roam given `deadline`: a pi-roam from source on a loaded CI runner (Node's start,
@@ -277,9 +277,9 @@ import Testing
 	/// How long each run of pi-roam may take here: the app's runtime copy is built, this one runs from source.
 	private static let deadline = Duration.seconds(60)
 
-	/// The environment Pi Roam runs in, with the folder of `PI_ROAM_NODE` first on its `PATH` when that is set.
+	/// The environment Hooty runs in, with the folder of `PI_ROAM_NODE` first on its `PATH` when that is set.
 	///
-	/// CI sets `PI_ROAM_NODE` to its pinned Node, which Pi Roam accepts, as the UI tests take theirs; without it, the
+	/// CI sets `PI_ROAM_NODE` to its pinned Node, which Hooty accepts, as the UI tests take theirs; without it, the
 	/// login shell's environment, as a Debug build reads it.
 	private static let environment: @Sendable () async -> [String: String] = {
 		var environment = ProcessInfo.processInfo.environment
@@ -293,7 +293,7 @@ import Testing
 		let home = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: home) }
 		let pis = Pi.pisFolder(home: home)
-		/// The data directory of the Pi `name`, made private as Pi Roam makes it.
+		/// The data directory of the Pi `name`, made private as Hooty makes it.
 		func data(_ name: String) throws -> URL {
 			let folder = pis.appending(path: name, directoryHint: .isDirectory)
 			try FileManager.default.createDirectory(
@@ -313,7 +313,7 @@ import Testing
 			command: nil, in: try data("live"))
 		defer { held.close() }
 		let roam = PiRoamCommand(.checkout(Checkout.root), home: home, environment: Self.environment)
-		// Pi Roam's first start from source reads its whole module graph from a cold disk: on a CI runner that alone
+		// Hooty's first start from source reads its whole module graph from a cold disk: on a CI runner that alone
 		// can outlast the list's deadline (`deadline`). One start first, unbounded by it, so the list's own run is what
 		// that deadline bounds.
 		let warm = try await roam.run(["--version"], deadline: .seconds(90))

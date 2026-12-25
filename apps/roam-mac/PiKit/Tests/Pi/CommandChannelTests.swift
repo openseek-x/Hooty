@@ -1,5 +1,5 @@
 // The command channel's client (CommandChannel.swift) against a socket the test holds (HeldSocket), answering as
-// Pi Roam's server does (`apps/roam/src/local-socket.ts`): the origin, the owner link (under `/_pi-roam/`, or the old
+// Hooty's server does (`apps/roam/src/local-socket.ts`): the origin, the owner link (under `/_pi-roam/`, or the old
 // `/_p4/`), and any server command by its name with its arguments, its value decoded as the caller reads it, a command
 // the Pi does not have told apart, anything else unexpected.
 
@@ -34,10 +34,10 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		#expect(held.requests == [#"{"kind":"status"}"#, #"{"kind":"command","name":"owner-link"}"#])
 	}
 
-	/// Pi Roam names its owner link under `/_pi-roam/`, and serves its routes under the old `/_p4/` too: either is the
+	/// Hooty names its owner link under `/_pi-roam/`, and serves its routes under the old `/_p4/` too: either is the
 	/// Pi's.
 	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
-	func `an owner link under either of Pi Roam's own prefixes is the Pi's`(_ path: String) async throws {
+	func `an owner link under either of Hooty's own prefixes is the Pi's`(_ path: String) async throws {
 		let link = "http://127.0.0.1:8789\(path)#token"
 		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"\#(link)"}"#)
 		defer { held.close() }
@@ -58,7 +58,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		#expect(held.requests.isEmpty)
 	}
 
-	/// Starting is the status's answer, or the owner link's while the plugins load (Pi Roam answers it with the
+	/// Starting is the status's answer, or the owner link's while the plugins load (Hooty answers it with the
 	/// status).
 	@Test func aStartingPiIsToldApart() async throws {
 		let held = try HeldSocket(status: starting, command: starting)
@@ -91,7 +91,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 			(#"{"kind":"running","port":1.5}"#, "status running"),
 			(#"{"kind":"running","port":true}"#, "status running"),
 		])
-	func `A status Pi Roam does not give is unexpected`(_ status: String, _ reason: String) async throws {
+	func `A status Hooty does not give is unexpected`(_ status: String, _ reason: String) async throws {
 		let held = try HeldSocket(status: status, command: running)
 		defer { held.close() }
 		await #expect(throws: CommandChannelError.unexpected(reason)) {
@@ -99,7 +99,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		}
 	}
 
-	/// `owner-link` throws while its server does not listen yet (Pi Roam's `plugins/sign-in/owner.ts`).
+	/// `owner-link` throws while its server does not listen yet (Hooty's `plugins/sign-in/owner.ts`).
 	@Test(
 		arguments: [
 			(
@@ -108,7 +108,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 			),
 			(#"{"kind":"answer"}"#, "owner-link answered no value the app reads"),
 		])
-	func `An owner link's answer Pi Roam does not give, or its refusal, is unexpected`(
+	func `An owner link's answer Hooty does not give, or its refusal, is unexpected`(
 		_ answer: String, _ reason: String
 	) async throws {
 		let held = try HeldSocket(status: running, command: answer)

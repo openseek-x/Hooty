@@ -19,9 +19,9 @@ import Testing
 		var moved: URL { destination.appending(path: name, directoryHint: .isDirectory) }
 		var trash: URL { folder.appending(path: "Trash", directoryHint: .isDirectory) }
 
-		/// The app's bundle id, as this app's (the dev variant's, `com.earendil.pi-roam.dev`) is: its own copies have
+		/// The app's bundle id, as this app's (the dev variant's, `com.hooty.app.dev`) is: its own copies have
 		/// it.
-		static let bundleID = "com.earendil.pi-roam.dev"
+		static let bundleID = "com.hooty.app.dev"
 
 		/// A fixture of an app named `name`.
 		init(name: String = "Pi-\(UUID().uuidString).app") throws {
@@ -130,9 +130,9 @@ import Testing
 	}
 
 	// An app of another bundle id under this app's name never goes to the Trash: p2's, the other variant's, a nightly of
-	// dl's `pi-mac-dev` (`com.earendil.pi.dev`, installed as `Pi Roam.app`); nil: a folder of that name that is no app
+	// dl's `pi-mac-dev` (`com.earendil.pi.dev`, installed as `Hooty.app`); nil: a folder of that name that is no app
 	// (no Info.plist, no bundle id).
-	@Test(arguments: ["com.earendil.pi", "com.earendil.pi-roam", "com.earendil.pi.dev", nil] as [String?])
+	@Test(arguments: ["com.earendil.pi", "com.hooty.app", "com.earendil.pi.dev", nil] as [String?])
 	func anotherAppThereIsLeftAsItIsAndStopsTheMove(_ bundleID: String?) async throws {
 		if let bundleID {
 			try fixture.occupied(bundleID: bundleID, marker: "other")
@@ -147,13 +147,13 @@ import Testing
 
 	// The dev and the public app have names and bundle ids of their own, so either moves beside the other, which stays.
 	@Test func theOtherVariantBesideItStays() async throws {
-		let dev = try Fixture(name: "Pi Roam Dev.app")
+		let dev = try Fixture(name: "Hooty Dev.app")
 		defer { dev.done() }
-		let other = dev.destination.appending(path: "Pi Roam.app", directoryHint: .isDirectory)
-		try Fixture.info(at: other, bundleID: "com.earendil.pi-roam")
+		let other = dev.destination.appending(path: "Hooty.app", directoryHint: .isDirectory)
+		try Fixture.info(at: other, bundleID: "com.hooty.app")
 		try Data("public".utf8).write(to: other.appending(path: "public"))
 		_ = try await dev.move()
-		#expect(Set(dev.destinationNames) == ["Pi Roam Dev.app", "Pi Roam.app"], "both side by side")
+		#expect(Set(dev.destinationNames) == ["Hooty Dev.app", "Hooty.app"], "both side by side")
 		#expect(
 			FileManager.default.fileExists(atPath: other.appending(path: "public").path(percentEncoded: false)),
 			"the other untouched")
@@ -224,7 +224,7 @@ import Testing
 	/// is said as given: AppMoveTests).
 	private static let reasons: [(error: AppMoveError, reason: String)] = [
 		(
-			.running(URL(filePath: "/Applications/Pi Roam.app", directoryHint: .isDirectory)),
+			.running(URL(filePath: "/Applications/Hooty.app", directoryHint: .isDirectory)),
 			"Quit the \(AppName.display) app in /Applications first."
 		)
 	]
@@ -236,16 +236,16 @@ import Testing
 
 	// The owner's words (2026-12-15): what is in the way, named as the Finder shows it, and what to do.
 	@Test func anotherAppInTheWayIsNamedAsTheFinderShowsItWithWhatToDo() throws {
-		// Another app under this app's name: "Pi Roam.app" in a folder "Applications", its extension hidden as the
+		// Another app under this app's name: "Hooty.app" in a folder "Applications", its extension hidden as the
 		// Finder hides an app's.
-		var other = fixture.destination.appending(path: "Pi Roam.app", directoryHint: .isDirectory)
+		var other = fixture.destination.appending(path: "Hooty.app", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
 		var hidden = URLResourceValues()
 		hidden.hasHiddenExtension = true
 		try other.setResourceValues(hidden)
 		#expect(
 			AppMoveError.otherApp(other, bundleID: "com.earendil.pi").localizedDescription
-				== "Another app named “Pi Roam” is already in Applications. Move it to the Trash or rename it, then open \(AppName.display) again."
+				== "Another app named “Hooty” is already in Applications. Move it to the Trash or rename it, then open \(AppName.display) again."
 		)
 	}
 }

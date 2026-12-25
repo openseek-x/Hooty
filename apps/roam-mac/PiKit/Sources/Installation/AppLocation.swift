@@ -39,7 +39,7 @@ extension AppMoveError: LocalizedError {
 					"Quit the \(AppName.display) app in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
 				bundle: .module)
 		case .otherApp(let app, _):
-			// What to do, with the app and its folder named as the Finder shows them (owner, 2026-12-15): `Pi Roam.app`
+			// What to do, with the app and its folder named as the Finder shows them (owner, 2026-12-15): `Hooty.app`
 			// is "Pi Roam" in "Applications". Over 120 columns: the literal is the string catalog's key, kept whole.
 			String(
 				localized:

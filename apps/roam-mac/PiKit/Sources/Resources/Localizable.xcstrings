@@ -2,7 +2,7 @@
   "sourceLanguage": "en",
   "strings": {
     "Check for Updates…": {
-      "comment": "App menu, after About Pi Roam: checks for a new version of the app now, in the updater's window",
+      "comment": "App menu, after About Hooty: checks for a new version of the app now, in the updater's window",
       "extractionState": "manual"
     },
     "Restart to Update": {
@@ -10,7 +10,7 @@
       "extractionState": "manual"
     },
     "An update is ready. Restart %@ to update?": {
-      "comment": "The alert after a downloaded update has waited a week; its buttons are Restart to Update and Later. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "The alert after a downloaded update has waited a week; its buttons are Restart to Update and Later. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "Later": {
@@ -66,35 +66,35 @@
       "extractionState": "manual"
     },
     "Move %@ to Applications?": {
-      "comment": "Heads the alert at launch when Pi Roam runs from its disk image or a read-only place: offers to move the app to the Applications folder. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "Heads the alert at launch when Hooty runs from its disk image or a read-only place: offers to move the app to the Applications folder. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "%@ is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.": {
-      "comment": "The text of the alert offering to move Pi Roam to the Applications folder. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "The text of the alert offering to move Hooty to the Applications folder. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "Move to Applications": {
-      "comment": "A button of the alert at launch: moves Pi Roam to the Applications folder and opens it from there",
+      "comment": "A button of the alert at launch: moves Hooty to the Applications folder and opens it from there",
       "extractionState": "manual"
     },
     "Not Now": {
-      "comment": "A button of the alert at launch: Pi Roam runs from where it is, and asks again at its next launch from there",
+      "comment": "A button of the alert at launch: Hooty runs from where it is, and asks again at its next launch from there",
       "extractionState": "manual"
     },
     "%@ couldn't be moved to Applications.": {
-      "comment": "Heads an alert when moving Pi Roam to the Applications folder failed; the reason follows. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "Heads an alert when moving Hooty to the Applications folder failed; the reason follows. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "%@ was moved to Applications, but couldn't reopen automatically.": {
-      "comment": "Heads an alert when Pi Roam was copied to the Applications folder but the copy there could not be set to open by itself once this one quits; this copy keeps running. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "Heads an alert when Hooty was copied to the Applications folder but the copy there could not be set to open by itself once this one quits; this copy keeps running. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "%@ keeps running from where it is now. Next time, open %@ from Applications.": {
-      "comment": "Says in the alert that Pi Roam couldn't reopen from the Applications folder after the move: this copy keeps running from where it was opened. Both %@ are the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "Says in the alert that Hooty couldn't reopen from the Applications folder after the move: this copy keeps running from where it was opened. Both %@ are the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "Moving %@ to Applications…": {
-      "comment": "Says on the window's cover that the app copies itself to the Applications folder. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "Says on the window's cover that the app copies itself to the Applications folder. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "Setting up Pi…": {
@@ -146,7 +146,7 @@
       "extractionState": "manual"
     },
     "Quit the %@ app in %@ first.": {
-      "comment": "Says in the alert why Pi Roam couldn't be moved to Applications: a Pi Roam app there is open; %@ is that folder, as /Applications. The first %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev), the second that folder",
+      "comment": "Says in the alert why Hooty couldn't be moved to Applications: a Hooty app there is open; %@ is that folder, as /Applications. The first %@ is the app's name (Hooty, the dev app's Hooty Dev), the second that folder",
       "extractionState": "manual"
     },
     "Pi stopped while starting, without saying why.": {
@@ -242,7 +242,7 @@
       "extractionState": "manual"
     },
     "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open %@ again.": {
-      "comment": "Says in the alert why Pi Roam couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Pi Roam), the second the folder's (as Applications). The third %@ is this app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "Says in the alert why Hooty couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Hooty), the second the folder's (as Applications). The third %@ is this app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "Radius": {
@@ -354,11 +354,11 @@
       "extractionState": "manual"
     },
     "Allow %@ to Open at Login…": {
-      "comment": "The menu bar item's menu and the app menu, while macOS waits for the person's approval of the login item: opens System Settings › Login Items. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "The menu bar item's menu and the app menu, while macOS waits for the person's approval of the login item: opens System Settings › Login Items. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "About %@": {
-      "comment": "The app menu's first item: opens the About panel with the app's version, copyright and license. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "The app menu's first item: opens the About panel with the app's version, copyright and license. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "License": {
@@ -418,7 +418,7 @@
       "extractionState": "manual"
     },
     "Quit %@": {
-      "comment": "The app menu and the menu bar item's menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
+      "comment": "The app menu and the menu bar item's menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
     "Stopping Pi…": {

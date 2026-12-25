@@ -7,7 +7,7 @@
 # Packing prints the zip's sha256, which the next job checks before it unpacks: the job that holds the keys unpacks
 # another job's artifact. Unpacking checks that hash and that every name stays inside the app's folder (relative, no
 # `..` component), then unpacks into a fresh folder of its own and moves the app into place, so nothing lands
-# elsewhere. The app is the variant's PI_VARIANT names (scripts/variant.sh): `Pi Roam Dev.app` or `Pi Roam.app`.
+# elsewhere. The app is the variant's PI_VARIANT names (scripts/variant.sh): `Hooty Dev.app` or `Hooty.app`.
 # Links travel (Sparkle's framework needs its own, ERNDL-1383): sign-app.sh allows only relative ones that stay inside
 # their folder, and no special file. Not bounded: the zip's size or its entries' count. A build-app
 # job that made a huge one makes the sign job fail (a full disk), and no key is exposed by that.

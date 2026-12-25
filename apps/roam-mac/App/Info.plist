@@ -26,7 +26,7 @@
 	<true/>
 	<!-- System audio's usage string, a key Xcode has no INFOPLIST_KEY_ setting for (the others are in App.xcconfig). -->
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>A program run by your Pi's agents wants to record your system's audio. Pi Roam does not record audio itself.</string>
+	<string>A program run by your Pi's agents wants to record your system's audio. Hooty does not record audio itself.</string>
 	<!-- The app's URL scheme, its bundle identifier: the deep link `<bundle id>://open/<pi id>/<route>` opens the
 	     Pi's page in the app (PiKit's DeepLink.swift, LinkOpener.swift). Xcode has no INFOPLIST_KEY_ setting for
 	     it. -->

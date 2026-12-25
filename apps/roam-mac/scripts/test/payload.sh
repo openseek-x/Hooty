@@ -1,11 +1,11 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's $scratch: test-scripts.sh sources it first
-# scripts/payload.sh on a small build laid out as `pieces:roam:local` writes it (a manifest, a Pi Roam piece with its five
-# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the Pi Roam piece's
+# scripts/payload.sh on a small build laid out as `pieces:roam:local` writes it (a manifest, a Hooty piece with its five
+# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the Hooty piece's
 # node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
 # modes the app's copy keeps under any umask, also with CDPATH set. A call without a build folder or with "" for one
 # (also from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
-# manifest's, a build of another commit and a link of the Pi Roam piece besides its five are refused, and leave no runtime,
+# manifest's, a build of another commit and a link of the Hooty piece besides its five are refused, and leave no runtime,
 # also where an earlier run left one. The script runs as a copy in a repository of its own, whose commit the build
 # names.
 

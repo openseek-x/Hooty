@@ -9,7 +9,7 @@
 
 sha="$(printf 'a%.0s' {1..40})"
 version=202612100001
-files=("Pi-Roam-Dev-$version.dmg" "Pi-Roam-Dev$version-202612100000.delta")
+files=("Hooty-Dev-$version.dmg" "Hooty-Dev$version-202612100000.delta")
 
 # What publish-app.sh says publishing appcast.sh's output (a DMG, a delta and a feed listing them) to the stand-in's
 # channel `pi-roam-mac-dev/nightly` (stand_in_dl first). Each file is its name unless the test put it there, the DMG $1

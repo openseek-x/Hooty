@@ -1,9 +1,9 @@
 // The URL of the app's scheme that opens a Pi's page in the app (a deep link): `<bundle id>://open/<pi id>/<route>`,
-// e.g. `com.earendil.pi-roam.dev://open/01a27dfb-bc79-7167-abde-65baaf6a6e4f/at/w/ws?app=pi.coding.app` (the route
+// e.g. `com.hooty.app.dev://open/01a27dfb-bc79-7167-abde-65baaf6a6e4f/at/w/ws?app=pi.coding.app` (the route
 // `/at/w/ws?app=pi.coding.app`), the app's URL scheme being its bundle identifier (App/Info.plist's
 // `CFBundleURLTypes`). Planned, not built yet: an "Open in Pi" offer beside a shared Pi's link, made by the Radius
-// shell or by the radius plugin's page; either may offer the public app's scheme (`com.earendil.pi-roam`) and the dev
-// app's (`com.earendil.pi-roam.dev`), for whichever app the person has. Until then a deep link comes only from whoever
+// shell or by the radius plugin's page; either may offer the public app's scheme (`com.hooty.app`) and the dev
+// app's (`com.hooty.app.dev`), for whichever app the person has. Until then a deep link comes only from whoever
 // writes one (`open`, a test). It names the Pi by its id, not by a link to it (owner): the offer knows the Pi's id, a
 // relay's address for it is the relay's own, and the app never reads a link.
 //

@@ -1,5 +1,5 @@
 // The Radius plugin's commands as the app reads them (RadiusCommands.swift), against a socket the test holds
-// (HeldSocket) answering as Pi Roam's Radius plugin does (`apps/roam/plugins/radius/commands.ts`): `radius-status`
+// (HeldSocket) answering as Hooty's Radius plugin does (`apps/roam/plugins/radius/commands.ts`): `radius-status`
 // gives the server id (none before the first link), one that is no lowercase UUID refused, and the name an owner gave
 // the Pi (none while none is given, an empty one or an older Pi's that does not say), a name that is no text refused;
 // `radius-pis` gives signed out, not enabled, or the account and its Pis, each state by its code (one without a code

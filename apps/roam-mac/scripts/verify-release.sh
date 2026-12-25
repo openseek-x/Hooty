@@ -7,7 +7,7 @@
 #   2. the DMG: at most 150 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
 #      signed by the team's Developer ID Application certificate with a secure timestamp and dmg.sh's identifier, its
 #      ticket stapled, and Gatekeeper's verdict for opening it, "accepted" from "Notarized Developer ID";
-#   3. what it holds: exactly the variant's app (`Pi Roam Dev.app`, `Pi Roam.app`) and the link to /Applications;
+#   3. what it holds: exactly the variant's app (`Hooty Dev.app`, `Hooty.app`) and the link to /Applications;
 #   4. the app: its ticket stapled, and Gatekeeper's verdict for running it, as above.
 #
 #   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <dmg> <folder>   → <folder>/<the variant's app>

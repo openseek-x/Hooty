@@ -3,7 +3,7 @@
 // its runtime copy's pi-roam with the copy's Node, in the app's own environment, from the home folder, its output kept;
 // a Debug build runs its checkout's `apps/roam/src/bin.ts` from source with the first Node on the login shell's `PATH`
 // (a folder or a socket named `node` is none, a link to one is), else Homebrew's, in that environment, read once; every
-// pi-roam runs with its home folder (the app's) as `HOME`; a checkout without Pi Roam fails, and so does no Node, which
+// pi-roam runs with its home folder (the app's) as `HOME`; a checkout without Hooty fails, and so does no Node, which
 // is looked for again; with neither payload nor checkout there is no pi-roam; the app's pi-roam is its payload's, else
 // its Info.plist's `PiCheckout`, else none.
 
@@ -20,7 +20,7 @@ import Testing
 		return home.hasSuffix("/") ? String(home.dropLast()) : home
 	}
 
-	/// A checkout in the folder of `fixture`, with Pi Roam's command if `withPiRoam`.
+	/// A checkout in the folder of `fixture`, with Hooty's command if `withPiRoam`.
 	private static func checkout(in fixture: StandInRuntime, withPiRoam: Bool = true) throws -> URL {
 		let checkout = fixture.folder.appending(path: "checkout", directoryHint: .isDirectory)
 		let src = checkout.appending(path: "apps/roam/src", directoryHint: .isDirectory)
@@ -73,8 +73,8 @@ import Testing
 	}
 
 	@Test func everyPiRoamRunsWithItsHomeFolderAsHome() async throws {
-		// The app finds the default Pi under its home folder (`CFFIXED_USER_HOME` moves it), Pi Roam under `HOME`: a
-		// login shell's HOME elsewhere is not Pi Roam's. A home of the test's own, for both programs: the one given,
+		// The app finds the default Pi under its home folder (`CFFIXED_USER_HOME` moves it), Hooty under `HOME`: a
+		// login shell's HOME elsewhere is not Hooty's. A home of the test's own, for both programs: the one given,
 		// not the app's.
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
