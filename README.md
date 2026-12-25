@@ -71,6 +71,11 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 - 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
 - `upstream` 分支只放上游原版，不要在上面改东西。
 - `scripts/fix-deps.mjs` 里的压缩补丁（`uncapSummary`）只给 `pi-durable` 1.11.0 用。新版本带了官方修复（[Pi 的 773096070 提交](https://github.com/earendil-works/pi/commit/773096070b91e4218e9d767d0af71ea8a3a1b967)）就把它和 `scripts/test/fix-deps.test.mjs` 删掉，`compaction.test.mjs` 留着；没带的话安装会报错提醒。
+- 有 4 个官方修复等不及发版，已经提前合进来，内容和官方一致。升级时这几处有冲突，用官方的版本：
+  - [`da2844c89`](https://github.com/earendil-works/pi/commit/da2844c89)：远程连接握手失败时服务崩溃。
+  - [`b3db101f0`](https://github.com/earendil-works/pi/commit/b3db101f0)：主会话换模型并重启后，子代理没有模型。
+  - [`9df9d5dfa`](https://github.com/earendil-works/pi/commit/9df9d5dfa)：新会话的第一次请求漏掉技能。
+  - [`6458b2eb5`](https://github.com/earendil-works/pi/commit/6458b2eb5)：代码更新后没重启，新会话答不了话；现在提示重启。
 
 ## 在新机器上初始化
 
