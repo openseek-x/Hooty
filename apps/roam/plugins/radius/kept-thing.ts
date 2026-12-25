@@ -94,6 +94,18 @@ export type Keeping = {
 };
 
 /**
+ * Hooty：现在连的云端有没有这一样。地址写错时连不上任何云端，只看我们有没有：不能当作没有，不然写错一次地址，做好的就被删了。
+ * 地址错在哪由登录那边报（`configuredGateway`）。
+ */
+function offered(field: "models" | "tools"): boolean {
+	try {
+		return HOOTY_CLOUD.supports(field, radiusGateway());
+	} catch {
+		return HOOTY_CLOUD.has[field];
+	}
+}
+
+/**
  * Keeps one thing of kind `kind` in `self`'s object (see the file's head): its switch and place in `kept` (the object's
  * document of `Kept`), a thing made by `make` (in Pi under its key, the id the make answers; `undefined`: none made
  * now), `what` naming it in reports.
@@ -112,7 +124,7 @@ export function keepOne(
 	// Pi follows the switch only while no lock on the account is being applied or held closed.
 	const open = effectsOpen(self, RadiusAccount.name);
 	let line: Promise<unknown> = Promise.resolve();
-	const isOn = ({ on }: Kept) => on && HOOTY_CLOUD.supports(field, radiusGateway());
+	const isOn = ({ on }: Kept) => on && offered(field);
 
 	/** Changes the document by `change`, refused at its commit while a lock keeps the switch (`field`) as it is. */
 	const write = (change: { on?: boolean; place?: Place }, ctx: Ctx<PiRoamPrincipal>) =>
