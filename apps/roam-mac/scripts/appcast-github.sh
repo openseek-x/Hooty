@@ -1,15 +1,17 @@
 #!/bin/bash
 # Makes the macOS release channel's appcast for a new DMG, for a GitHub release as the channel (Hooty): the
-# channel holds `appcast.xml` and each build's `<file_name>-<version>.dmg` (Hooty-<version>.dmg for the public
-# variant, Hooty-Dev-<version>.dmg for the dev variant) as assets of one rolling prerelease
+# channel holds `appcast.xml` and each build's `<file_name>-<short version>.dmg` (Hooty-<short version>.dmg for the
+# public variant, Hooty-Dev-<short version>.dmg for the dev variant; the short version is CFBundleShortVersionString,
+# e.g. Hooty-1.11.0.dmg) as assets of one rolling prerelease
 # (`mac`), and the feed lists one item, the newest build, with no deltas (the app downloads the whole DMG).
 #
 # It reads the channel's feed at <feed URL> (404: the first build) and checks its signature; refuses a build that is
 # not newer than the feed's newest (a re-run of the same commit: prints so and exits 0, leaving no <folder>); reads the
-# new app out of the DMG for its version (CFBundleVersion, the commit's UTC minute), its SUFeedURL (must be <feed URL>)
+# new app out of the DMG for its build version (CFBundleVersion, the commit's UTC minute) and short version
+# (CFBundleShortVersionString), its SUFeedURL (must be <feed URL>)
 # and its minimum macOS; runs Sparkle's generate_appcast on the new DMG with <download prefix> as the enclosures' URL
 # prefix (the app's Info.plist names the same feed, so a build only ever follows the channel it was built for); and
-# checks what it made: the feed's signature, its one item being the new version with the DMG's URL, length and an
+# checks what it made: the feed's signature, its one item being the new build version with the DMG's URL, length and an
 # EdDSA signature that verifies.
 #
 # The key is read from SPARKLE_PRIVATE_KEY (base64 of a 32-byte seed, or of 96 bytes in Sparkle's older format, as
@@ -124,10 +126,12 @@ copy_app "$work/new.dmg" "$new_app"
 info="$new_app/Contents/Info.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" || fail "$dmg holds no app with a version"
 [[ "$version" =~ ^[0-9]{12}$ ]] || fail "the app's version $version is no commit minute (scripts/build-app.sh)"
+short="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info")" || fail "$dmg holds no app with a short version"
+[[ "$short" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the app's short version $short is not x.y.z"
 app_feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$info" 2>/dev/null || true)"
 [ "$app_feed" = "$feed" ] || fail "the app follows ${app_feed:-no feed}, not $feed"
 macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$info")" || fail "the app names no minimum macOS"
-name="$file_name-$version.dmg"
+name="$file_name-$short.dmg"
 took "the new app read"
 
 # 2. The channel's feed as it is now (GitHub redirects the asset URL; -L follows it). A feed that is no build's
