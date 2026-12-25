@@ -101,6 +101,7 @@ describe("the entry points", () => {
 			"GroupId",
 			"GroupMember",
 			"GroupView",
+			"HOOTY_CLOUD",
 			"HostFailures",
 			"INVITE_PATH",
 			"InheritedRole",
