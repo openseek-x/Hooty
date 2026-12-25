@@ -27,6 +27,7 @@ import { hooty } from "./plugin.ts";
 import { PublishApproval } from "./publishing.ts";
 import { servePublishedPage, servePublishing } from "./publishing-server.ts";
 import { RecentSessions } from "./recent-sessions.ts";
+import { serveSchedules } from "./schedule-server.ts";
 
 /** 全局只有一行，`name` 固定是 `MODE`。 */
 const Settings = hooty.table("settings", {
@@ -49,6 +50,7 @@ export default defineFacet((host, self) => {
 	serveRequestTypes(self, [CommandApproval, PublishApproval]);
 	servePublishing(host);
 	servePublishedPage(host);
+	serveSchedules(host);
 	serveSelections(host, [RecentSessions]);
 	self.contribute(PageHeadScripts, { source: BACK_IN, when: "signedOut" });
 	host.serve(SettingsStore, (_params, own) => {

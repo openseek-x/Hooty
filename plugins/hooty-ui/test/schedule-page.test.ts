@@ -1,0 +1,128 @@
+// 定时任务的页面：侧边栏“新会话”下面有入口；点开画在编码应用的主区域里（左侧边栏保留），能新建（用简单的频率选项）、启停、看运行记录和删除。
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { has, open, q, START } from "./open.ts";
+
+const ENTRY = "[data-hooty-schedules]";
+const PAGE = "[data-hooty-schedules-page]";
+const CARD = "[data-hooty-schedule]";
+const NAME = "[data-hooty-schedule-field=name]";
+const PROMPT = "[data-hooty-schedule-field=prompt]";
+const FREQUENCY = "[data-hooty-schedule-field=frequency]";
+const WEEKDAY = "[data-hooty-schedule-field=weekday]";
+const HOUR = "[data-hooty-schedule-field=hour]";
+const MINUTE = "[data-hooty-schedule-field=minute]";
+const CRON = "[data-hooty-schedule-field=cron]";
+
+/** 把下拉框选成 `value`，和点选一样发出 change 事件。 */
+function choose(b: Browser, selector: string, value: string): Promise<void> {
+	return b.evaluate(
+		`(() => { const e = document.querySelector(${JSON.stringify(selector)});` +
+			` if (e === null) throw new Error("missing " + ${JSON.stringify(selector)});` +
+			` e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+	);
+}
+
+it("电脑：入口在新会话下面；画在编码应用主区域里，能用简单频率新建、启停、看记录和删除", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(DESKTOP);
+	const b = page.browser;
+	try {
+		await page.open("/");
+		await b.wait(`${has(START)} && ${has(ENTRY)}`);
+
+		// 入口在“新会话”下面（标志在 DOM 里挨着，靠样式排到最上）。
+		const order = await b.evaluate<string[]>(
+			`[...document.querySelectorAll("[data-coding-rail-actions] > *")].map((e)=> e.hasAttribute("data-coding-new") ? "new" : e.hasAttribute("data-hooty-schedules") ? "schedules" : "other")`,
+		);
+		assert.ok(order.indexOf("new") < order.indexOf("schedules"), `侧边栏入口的顺序：${order.join(", ")}`);
+
+		// 点开画在编码应用的主区域里（不是弹窗），地址指向 Pi 里的定时任务事物，左侧边栏还在。
+		await b.click(ENTRY);
+		await b.wait(
+			`${has(PAGE)} && !${has("[role=dialog]")} && location.search.includes("app=pi.coding.app") && location.pathname.includes("/t/") && ${has("[data-coding-sidebar]")} && ${has(ENTRY)}`,
+		);
+
+		// 新建：默认是每天 09:00；改成每周三 09:00。
+		await b.click("[data-hooty-schedule-new]");
+		await b.wait(`${has("[data-hooty-schedule-form]")} && location.pathname.includes("new")`);
+		assert.equal(await b.evaluate(`${q(FREQUENCY)}?.value`), "daily");
+		assert.equal(await b.evaluate(`${q(HOUR)}?.value`), "9");
+		assert.equal(await b.evaluate(`${q(MINUTE)}?.value`), "0");
+		assert.ok(!(await b.evaluate(has(CRON))));
+		await choose(b, FREQUENCY, "weekly");
+		await b.wait(has(WEEKDAY));
+		await choose(b, WEEKDAY, "3");
+		// 频率下面一句话说清楚选的是什么。
+		assert.notEqual(await b.evaluate<string>(`${q("[data-hooty-schedule-preview]")}?.textContent ?? ""`), "");
+		// 换成“自定义”才出现 cron 输入框，里面的 cron 和刚才选的一样。
+		await choose(b, FREQUENCY, "custom");
+		await b.wait(has(CRON));
+		assert.equal(await b.evaluate(`${q(CRON)}?.value`), "0 9 * * 3");
+		await choose(b, FREQUENCY, "weekly");
+		await b.wait(`${has(WEEKDAY)} && !${has(CRON)}`);
+		await choose(b, WEEKDAY, "3");
+		await b.type(NAME, "每周周报");
+		await b.type(PROMPT, "写本周的周报");
+		await b.click("[data-hooty-schedule-submit]");
+		await b.wait(`${has(CARD)} && !${has("[data-hooty-schedule-form]")}`);
+		const card = await b.evaluate<string>(`${q(CARD)}.textContent ?? ""`);
+		assert.ok(card.includes("每周周报"));
+		assert.ok((await b.evaluate<string>(`${q("[data-hooty-schedule-freq]")}?.textContent ?? ""`)).includes("09:00"));
+		assert.notEqual(await b.evaluate<string>(`${q("[data-hooty-schedule-next]")}?.textContent ?? ""`), "");
+
+		// 停用再启用。
+		assert.equal(await b.evaluate(`${q("[data-hooty-schedule-toggle]")}?.getAttribute("aria-checked")`), "true");
+		await b.click("[data-hooty-schedule-toggle]");
+		await b.wait(`${q("[data-hooty-schedule-toggle]")}?.getAttribute("aria-checked")==="false"`);
+		await b.click("[data-hooty-schedule-toggle]");
+		await b.wait(`${q("[data-hooty-schedule-toggle]")}?.getAttribute("aria-checked")==="true"`);
+
+		// 修改：频率从列表里读回来还是“每周三 09:00”。
+		await b.click("[data-hooty-schedule-edit]");
+		await b.wait(has("[data-hooty-schedule-form]"));
+		assert.equal(await b.evaluate(`${q(FREQUENCY)}?.value`), "weekly");
+		assert.equal(await b.evaluate(`${q(WEEKDAY)}?.value`), "3");
+		await b.click("[data-hooty-schedule-cancel]");
+		await b.wait(has(CARD));
+
+		// 运行记录：还没运行过；返回回到列表。
+		await b.click("[data-hooty-schedule-history]");
+		await b.wait(`${has("[data-hooty-schedule-runs]")} && !${has(CARD)}`);
+		assert.ok(!(await b.evaluate(has("[data-hooty-schedule-run]"))));
+		await b.click("[data-hooty-schedule-back]");
+		await b.wait(has(CARD));
+
+		// 删除前确认；确认后列表空了。
+		await b.click("[data-hooty-schedule-delete]");
+		await b.wait(has("[data-hooty-schedule-confirm] [data-things-confirm-go]"));
+		await b.click("[data-hooty-schedule-confirm] [data-things-confirm-go]");
+		await b.wait(`!${has(CARD)} && !${has("[data-hooty-schedule-confirm]")}`);
+
+		// 侧边栏顶上的标志回到新会话。
+		await b.click("[data-coding-pi-mark]");
+		await b.wait(`!${has(PAGE)} && ${has(START)}`);
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("手机：抽屉里也有入口，点开是定时任务页面，返回回到新会话", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(PHONE);
+	const b = page.browser;
+	try {
+		await page.open("/");
+		await b.wait(has(START));
+		await b.click("[data-coding-rail-open]");
+		await b.wait(`${has("[data-coding-drawer]")} && ${has(`${"[data-coding-drawer]"} ${ENTRY}`)}`);
+		await b.click(`${"[data-coding-drawer]"} ${ENTRY}`);
+		await b.wait(`${has(PAGE)} && !${has("[role=dialog]")}`);
+		await b.back();
+		await b.wait(`${has(START)} && !${has(PAGE)}`);
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});

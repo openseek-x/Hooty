@@ -23,6 +23,7 @@ import { hooty } from "./plugin.ts";
 import { preferenceRows } from "./preferences.tsx";
 import { publishCards } from "./publish-card.tsx";
 import { RailFoot, RailHead } from "./rail.tsx";
+import { registerSchedules, SchedulesEntry } from "./schedule.tsx";
 import { searchCards } from "./search-cards.ts";
 import { settingsSections } from "./settings.tsx";
 import { SessionShare, SHARE_ITEM } from "./share.tsx";
@@ -43,7 +44,10 @@ export default defineFacet((_host, self) => {
 	]);
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: hooty.id("rail-head"), order: 0, component: RailHead },
+		// “新会话”下面、搜索上面。
+		{ slot: "header", part: hooty.id("schedules"), order: 1, component: SchedulesEntry },
 	]);
+	registerSchedules(self);
 	settingsSections(self);
 	preferenceRows(self);
 	approvals(self);

@@ -1,0 +1,879 @@
+// 定时任务页：从侧边栏“新会话”下面的入口打开，画在编码应用的主区域里，左侧边栏保留。
+// 它登记在 Pi 里那个固定的定时任务事物上（`SchedulesKind`），是一个带地址的视图。
+// 列表、新建、修改和运行记录是页面里的几个地址（`new`、`edit/<编号>`、`runs/<编号>`）。
+// 频率给的是简单选项（每小时 / 每天 / 工作日 / 每周 / 每月），也可以选“自定义”手写 cron；
+// 存下来的仍是 cron 表达式。页面只管填写和展示；频率、时区、权限和数量上限都由服务端再检查一遍。
+
+import { Button, Input, Switch, TextArea } from "@earendil-works/elanor-react";
+import { type FacetSelf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import {
+	AddIcon,
+	ArrowBackIcon,
+	BoltIcon,
+	CalendarMonthIcon,
+	ConfirmSheet,
+	DeleteIcon,
+	EditIcon,
+	ErrorLine,
+	HistoryIcon,
+	RowNote,
+	type RouteShape,
+	thingPage,
+	useAction,
+	useHeld,
+	useLinks,
+	useMessages,
+	useNames,
+	useThings,
+	useWorkspace,
+	type ViewRoute,
+} from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useEffect, useState } from "react";
+import { messages } from "./messages.ts";
+import { hooty } from "./plugin.ts";
+import { localTimeLabel } from "./schedule-cron.ts";
+import {
+	clockText,
+	cronOf,
+	DAYS_OF_MONTH,
+	type Frequency,
+	frequencyOf,
+	HOURS,
+	MINUTES,
+	WEEKDAY_ORDER,
+	withKind,
+} from "./schedule-frequency.ts";
+import {
+	CRON_MAX,
+	NAME_MAX,
+	PROMPT_MAX,
+	type RunRow,
+	type RunStatus,
+	type ScheduleMode,
+	type ScheduleView,
+	Schedules,
+	SchedulesKind,
+	SchedulesView,
+	TIMEZONE_MAX,
+} from "./schedule.ts";
+import styles from "./schedule.module.css";
+
+/** 页面里的几个地址：列表、新建、修改、运行记录。 */
+export type SchedulesRoute =
+	| { readonly kind: "list" }
+	| { readonly kind: "new" }
+	| { readonly kind: "edit"; readonly id: string }
+	| { readonly kind: "runs"; readonly id: string };
+
+export const schedulesRoute: RouteShape<SchedulesRoute> = {
+	parse: (segments) => {
+		const [first, second, ...rest] = segments;
+		if (first === undefined) return { value: { kind: "list" }, inner: [] };
+		if (rest.length > 0) return undefined;
+		if (first === "new" && second === undefined) return { value: { kind: "new" }, inner: [] };
+		if (first === "edit" && second !== undefined) return { value: { kind: "edit", id: second }, inner: [] };
+		if (first === "runs" && second !== undefined) return { value: { kind: "runs", id: second }, inner: [] };
+		return undefined;
+	},
+	format: (value) => {
+		switch (value.kind) {
+			case "list":
+				return [];
+			case "new":
+				return ["new"];
+			case "edit":
+				return ["edit", value.id];
+			case "runs":
+				return ["runs", value.id];
+		}
+	},
+};
+
+/** 登记定时任务页：Pi 里那个固定事物的唯一视图，编码应用在主区域里画它。 */
+export function registerSchedules(self: FacetSelf): void {
+	thingPage(self, SchedulesKind, {
+		title: messages.message("schedules"),
+		icon: CalendarMonthIcon,
+		views: [
+			{
+				id: SchedulesView,
+				title: messages.message("schedules"),
+				area: "main",
+				component: SchedulesPage,
+				route: schedulesRoute,
+			},
+		],
+	});
+}
+
+/** 读 Pi 是什么用的那一项：它的编号。 */
+const PI_INFO = ["info"] as const;
+
+/** 侧边栏“新会话”下面的入口：打开 Pi 里那个定时任务事物，地址里带着当前应用（编码应用）。 */
+export function SchedulesEntry() {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const hold = useWorkspace(PI_WORKSPACE, PI_INFO);
+	const pi = hold.kind === "ready" && hold.held.data.info.present ? hold.held.data.info.workspace : undefined;
+	// 事物还没列出来（刚打开、正在建）时先画一个不带链接的占位，免得侧边栏跳一下。
+	const listed = useThings(pi ?? PI_WORKSPACE, { kind: SchedulesKind });
+	const thing =
+		pi === undefined || listed.kind !== "ready"
+			? undefined
+			: listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined);
+	if (pi === undefined || thing === undefined)
+		return (
+			<span aria-disabled="true" className={styles.entry} data-hooty-schedules="">
+				<CalendarMonthIcon />
+				<span className={styles.entryName}>{t("schedules")}</span>
+			</span>
+		);
+	return (
+		<>
+			{/* 这个事物带视图，侧边栏的列表里也会列出它；入口已经在上面了，这里把那一行藏掉。 */}
+			<style>{`[data-coding-places] > nav > ul > [data-coding-item="${CSS.escape(thing)}"] { display: none; }`}</style>
+			<a className={styles.entry} data-hooty-schedules="" href={links.href({ kind: "thing", workspace: pi, thing })}>
+				<CalendarMonthIcon />
+				<span className={styles.entryName}>{t("schedules")}</span>
+			</a>
+		</>
+	);
+}
+
+const READ = ["list", "editable"] as const;
+const CHILDREN = ["children"] as const;
+
+/** 表单里正在填的内容；`id` 没有表示新建。`custom` 是页面上的状态：选了“自定义”就一直手写 cron，哪怕写出来正好是常用频率。 */
+type Draft = {
+	readonly id?: string;
+	readonly name: string;
+	readonly prompt: string;
+	readonly cron: string;
+	readonly custom: boolean;
+	readonly timezone: string;
+	readonly mode: ScheduleMode;
+	readonly place: WorkspaceId;
+	readonly enabled: boolean;
+};
+
+function blank(): Draft {
+	return {
+		name: "",
+		prompt: "",
+		cron: "0 9 * * *",
+		custom: false,
+		timezone: browserTimezone(),
+		mode: "new",
+		place: PI_WORKSPACE,
+		enabled: true,
+	};
+}
+
+function draftOf(row: ScheduleView): Draft {
+	return {
+		id: row.id,
+		name: row.name,
+		prompt: row.prompt,
+		cron: row.cron,
+		custom: frequencyOf(row.cron).kind === "custom",
+		timezone: row.timezone,
+		mode: row.mode,
+		place: row.place,
+		enabled: row.enabled,
+	};
+}
+
+/** 浏览器认得的时区；认不出来时退回 UTC。 */
+function browserTimezone(): string {
+	try {
+		return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+	} catch {
+		return "UTC";
+	}
+}
+
+/** 能选的工作位置：全局加上所有还存在的项目。 */
+function useProjects(): readonly { readonly id: WorkspaceId; readonly name: string }[] {
+	const names = useNames();
+	const hold = useWorkspace(PI_WORKSPACE, CHILDREN);
+	if (hold.kind !== "ready") return [];
+	return hold.held.data.children.rows
+		.filter((row) => row.kind === Project.name && row.presence.kind === "present")
+		.map((row) => ({ id: row.workspace, name: names.place(row.kind, row.name) }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function placeLabel(
+	t: (key: "scheduleGlobal" | "schedulePlaceGone") => string,
+	place: WorkspaceId,
+	projects: readonly { readonly id: WorkspaceId; readonly name: string }[],
+): string {
+	if (place === PI_WORKSPACE) return t("scheduleGlobal");
+	return projects.find((project) => project.id === place)?.name ?? t("schedulePlaceGone");
+}
+
+function statusWord(
+	t: (key: "scheduleStatusFired" | "scheduleStatusFailed" | "scheduleStatusSkipped" | "scheduleStatusMissed") => string,
+	status: RunStatus,
+): string {
+	switch (status) {
+		case "fired":
+			return t("scheduleStatusFired");
+		case "failed":
+			return t("scheduleStatusFailed");
+		case "skipped":
+			return t("scheduleStatusSkipped");
+		case "missed":
+			return t("scheduleStatusMissed");
+	}
+}
+
+/** 星期几的名称。 */
+type WeekdayWords =
+	| "scheduleWeekday0"
+	| "scheduleWeekday1"
+	| "scheduleWeekday2"
+	| "scheduleWeekday3"
+	| "scheduleWeekday4"
+	| "scheduleWeekday5"
+	| "scheduleWeekday6";
+
+function weekdayName(t: (key: WeekdayWords) => string, day: number): string {
+	switch (day) {
+		case 0:
+			return t("scheduleWeekday0");
+		case 1:
+			return t("scheduleWeekday1");
+		case 2:
+			return t("scheduleWeekday2");
+		case 3:
+			return t("scheduleWeekday3");
+		case 4:
+			return t("scheduleWeekday4");
+		case 5:
+			return t("scheduleWeekday5");
+		default:
+			return t("scheduleWeekday6");
+	}
+}
+
+/** 一个频率用一句话说出来，比如“每天 09:00”“每周一 09:00”。 */
+function FrequencyText({ cron }: { readonly cron: string }) {
+	const { t } = useMessages(messages);
+	const frequency = frequencyOf(cron);
+	switch (frequency.kind) {
+		case "hourly":
+			return <>{t("scheduleEveryHour", frequency.minute)}</>;
+		case "daily":
+			return <>{t("scheduleEveryDay", clockText(frequency.hour, frequency.minute))}</>;
+		case "weekdays":
+			return <>{t("scheduleEveryWeekday", clockText(frequency.hour, frequency.minute))}</>;
+		case "weekly":
+			return (
+				<>
+					{t(
+						"scheduleEveryWeek",
+						weekdayName(t, frequency.weekday),
+						clockText(frequency.hour, frequency.minute),
+					)}
+				</>
+			);
+		case "monthly":
+			return <>{t("scheduleEveryMonth", frequency.day, clockText(frequency.hour, frequency.minute))}</>;
+		case "custom":
+			return <>{t("scheduleCustom", frequency.cron)}</>;
+	}
+}
+
+function SchedulesPage({ route }: { readonly route: ViewRoute<SchedulesRoute> }) {
+	const { t } = useMessages(messages);
+	const value = route.value;
+	const toList = () => route.replace({ kind: "list" });
+	if (value.kind === "list")
+		return (
+			<Page>
+				<header className={styles.head}>
+					<span aria-hidden="true" className={styles.headIcon}>
+						<CalendarMonthIcon />
+					</span>
+					<div className={styles.headText}>
+						<h1 className={styles.title}>{t("schedules")}</h1>
+						<p className={styles.note}>{t("scheduleNote")}</p>
+					</div>
+				</header>
+				<ScheduleList
+					onEdit={(row) => route.go({ kind: "edit", id: row.id })}
+					onNew={() => route.go({ kind: "new" })}
+					onRuns={(row) => route.go({ kind: "runs", id: row.id })}
+				/>
+			</Page>
+		);
+	return (
+		<Page>
+			<header className={styles.subHead}>
+				<Button
+					data-hooty-schedule-back=""
+					density="compact"
+					hierarchy="tertiary"
+					iconStart={<ArrowBackIcon />}
+					onClick={toList}
+					type="button"
+				>
+					{t("scheduleBack")}
+				</Button>
+			</header>
+			{value.kind === "new" ? (
+				<>
+					<h1 className={styles.title}>{t("scheduleNew")}</h1>
+					<ScheduleForm initial={blank()} onDone={toList} />
+				</>
+			) : (
+				<Existing id={value.id} kind={value.kind} onDone={toList} />
+			)}
+		</Page>
+	);
+}
+
+function Page({ children }: { readonly children: ReactNode }) {
+	return (
+		<div className={styles.screen} data-hooty-schedules-page="">
+			<div className={styles.page}>{children}</div>
+		</div>
+	);
+}
+
+/** 修改或运行记录：从列表里找到这个任务再显示；找不到（删掉了或地址写错了）就说没有。 */
+function Existing({
+	id,
+	kind,
+	onDone,
+}: {
+	readonly id: string;
+	readonly kind: "edit" | "runs";
+	readonly onDone: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(Schedules, {}, READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleOwnerOnly")}</RowNote>;
+	if (held === undefined) return <RowNote>{t("scheduleOwnerOnly")}</RowNote>;
+	const row = held.data.list.rows.find((entry) => entry.id === id);
+	if (row === undefined)
+		return (
+			<>
+				<h1 className={styles.title}>{t(kind === "edit" ? "scheduleEdit" : "scheduleRuns")}</h1>
+				<RowNote>{t("scheduleNotFound")}</RowNote>
+			</>
+		);
+	return (
+		<>
+			<h1 className={styles.title}>
+				{kind === "edit" ? t("scheduleEdit") : `${row.name} · ${t("scheduleRuns")}`}
+			</h1>
+			{kind === "edit" ? (
+				<ScheduleForm initial={draftOf(row)} key={row.id} onDone={onDone} />
+			) : (
+				<Runs row={row} />
+			)}
+		</>
+	);
+}
+
+function ScheduleList({
+	onEdit,
+	onNew,
+	onRuns,
+}: {
+	readonly onEdit: (row: ScheduleView) => void;
+	readonly onNew: () => void;
+	readonly onRuns: (row: ScheduleView) => void;
+}) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(Schedules, {}, READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held);
+	const [deleting, setDeleting] = useState<ScheduleView>();
+	const projects = useProjects();
+	const links = useLinks();
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "unavailable")
+		return (
+			<RowNote>
+				{hold.why ?? t("scheduleOwnerOnly")}
+			</RowNote>
+		);
+	if (held === undefined) return <RowNote>{t("scheduleOwnerOnly")}</RowNote>;
+	const { list, editable } = held.data;
+	const rows = list.rows;
+	return (
+		<div className={styles.list} data-hooty-schedules-list="">
+			<div className={styles.listHead}>
+				<Button
+					data-hooty-schedule-new=""
+					disabled={!editable}
+					hierarchy="primary"
+					iconStart={<AddIcon />}
+					onClick={onNew}
+				>
+					{t("scheduleNew")}
+				</Button>
+			</div>
+			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
+			{rows.length === 0 ? (
+				<RowNote>{t("scheduleEmpty")}</RowNote>
+			) : (
+				rows.map((row) => {
+					const session = row.mode === "same" ? row.session : row.lastSession;
+					return (
+						<article className={styles.card} data-hooty-schedule={row.id} key={row.id}>
+							<header className={styles.cardHead}>
+								<div className={styles.cardTitle}>
+									<h3 className={styles.name}>{row.name}</h3>
+									<p className={styles.prompt}>{row.prompt}</p>
+								</div>
+								<Switch.Root
+									aria-label={t("scheduleEnabled")}
+									checked={row.enabled}
+									data-hooty-schedule-toggle={row.id}
+									disabled={!editable || action.pending}
+									onCheckedChange={(on) =>
+										void action.run((ctx) => held.plain.setEnabled({ id: row.id, enabled: on }, ctx))
+									}
+								>
+									<Switch.Thumb />
+								</Switch.Root>
+							</header>
+							<dl className={styles.meta}>
+								<div className={styles.metaItem}>
+									<dt>{t("scheduleFrequency")}</dt>
+									<dd data-hooty-schedule-freq={row.id}>
+										<FrequencyText cron={row.cron} />
+										<span className={styles.metaSub}>{row.timezone}</span>
+									</dd>
+								</div>
+								<div className={styles.metaItem}>
+									<dt>{t("scheduleWhere")}</dt>
+									<dd>
+										{placeLabel(t, row.place, projects)}
+										<span className={styles.metaSub}>
+											{t(row.mode === "same" ? "scheduleModeSame" : "scheduleModeNew")}
+										</span>
+									</dd>
+								</div>
+								<div className={styles.metaItem}>
+									<dt>{t("scheduleWhen")}</dt>
+									<dd data-hooty-schedule-next={row.id}>
+										{!row.enabled
+											? t("scheduleOff")
+											: row.nextRunAt > 0
+												? localTimeLabel(row.nextRunAt, row.timezone)
+												: t("scheduleNever")}
+									</dd>
+								</div>
+							</dl>
+							<p className={styles.status} data-hooty-schedule-last={row.id} data-status={row.lastStatus}>
+								{row.lastStatus === ""
+									? t("scheduleLastNone")
+									: t(
+											"scheduleLastRun",
+											statusWord(t, row.lastStatus as RunStatus),
+											localTimeLabel(
+												row.lastStartedAt > 0 ? row.lastStartedAt : row.lastScheduledFor,
+												row.timezone,
+											),
+										)}
+								{session !== "" ? (
+									<a
+										className={styles.sessionLink}
+										data-hooty-schedule-session={row.id}
+										href={links.href({ kind: "workspace", workspace: session })}
+									>
+										{t("scheduleOpenSession")}
+									</a>
+								) : null}
+							</p>
+							{row.lastStatus === "failed" && row.lastError !== "" ? (
+								<p className={styles.errorText}>{row.lastError}</p>
+							) : null}
+							{row.lastStatus === "skipped" ? <p className={styles.hint}>{t("scheduleWhySkipped")}</p> : null}
+							{row.lastStatus === "missed" ? <p className={styles.hint}>{t("scheduleWhyMissed")}</p> : null}
+							<footer className={styles.cardActions}>
+								<Button
+									data-hooty-schedule-edit={row.id}
+									density="compact"
+									disabled={!editable}
+									hierarchy="tertiary"
+									iconStart={<EditIcon />}
+									onClick={() => onEdit(row)}
+								>
+									{t("scheduleEdit")}
+								</Button>
+								<Button
+									data-hooty-schedule-run={row.id}
+									density="compact"
+									disabled={!editable || action.pending}
+									hierarchy="tertiary"
+									iconStart={<BoltIcon />}
+									onClick={() => void action.run((ctx) => held.plain.runNow({ id: row.id }, ctx))}
+								>
+									{t("scheduleRunNow")}
+								</Button>
+								<Button
+									data-hooty-schedule-history={row.id}
+									density="compact"
+									hierarchy="tertiary"
+									iconStart={<HistoryIcon />}
+									onClick={() => onRuns(row)}
+								>
+									{t("scheduleRuns")}
+								</Button>
+								<Button
+									data-hooty-schedule-delete={row.id}
+									density="compact"
+									disabled={!editable}
+									hierarchy="tertiary"
+									iconStart={<DeleteIcon />}
+									onClick={() => setDeleting(row)}
+								>
+									{t("scheduleDelete")}
+								</Button>
+							</footer>
+						</article>
+					);
+				})
+			)}
+			{deleting === undefined ? null : (
+				<ConfirmSheet
+					act={t("scheduleDelete")}
+					data={{ "data-hooty-schedule-confirm": deleting.id }}
+					onClose={() => setDeleting(undefined)}
+					onConfirm={async (ctx) => {
+						await held.plain.remove({ id: deleting.id }, ctx);
+					}}
+					text={t("scheduleDeleteText")}
+					title={t("scheduleDeleteTitle", deleting.name)}
+				/>
+			)}
+		</div>
+	);
+}
+
+function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly onDone: () => void }) {
+	const { t } = useMessages(messages);
+	const [draft, setDraft] = useState(initial);
+	const hold = useHeld(Schedules, {}, READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held);
+	const projects = useProjects();
+	const gone = draft.place !== PI_WORKSPACE && !projects.some((project) => project.id === draft.place);
+	const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((now) => ({ ...now, [key]: value }));
+	const frequency: Frequency = draft.custom ? { kind: "custom", cron: draft.cron } : frequencyOf(draft.cron);
+	const setFrequency = (next: Frequency) =>
+		setDraft((now) => ({ ...now, cron: cronOf(next), custom: next.kind === "custom" }));
+	const setHour = (hour: number) => {
+		if (frequency.kind === "hourly" || frequency.kind === "custom") return;
+		setFrequency({ ...frequency, hour });
+	};
+	const setMinute = (minute: number) => {
+		if (frequency.kind === "custom") return;
+		setFrequency({ ...frequency, minute });
+	};
+	const save = async () => {
+		if (held === undefined || action.pending) return;
+		const fields = {
+			name: draft.name,
+			prompt: draft.prompt,
+			cron: draft.cron,
+			timezone: draft.timezone,
+			mode: draft.mode,
+			place: draft.place,
+			enabled: draft.enabled,
+		};
+		const result =
+			draft.id === undefined
+				? await action.run((ctx) => held.plain.create(fields, ctx))
+				: await action.run((ctx) => held.plain.update({ id: draft.id as string, ...fields }, ctx));
+		if (result.kind === "done") onDone();
+	};
+	return (
+		<form
+			className={styles.form}
+			data-hooty-schedule-form=""
+			onSubmit={(event) => {
+				event.preventDefault();
+				void save();
+			}}
+		>
+			<label className={styles.field}>
+				<span className={styles.label}>{t("scheduleName")}</span>
+				<Input
+					data-hooty-schedule-field="name"
+					maxLength={NAME_MAX}
+					onChange={(event) => set("name", event.target.value)}
+					placeholder={t("scheduleNamePlaceholder")}
+					value={draft.name}
+				/>
+			</label>
+			<label className={styles.field}>
+				<span className={styles.label}>{t("schedulePrompt")}</span>
+				<TextArea
+					data-hooty-schedule-field="prompt"
+					maxLength={PROMPT_MAX}
+					onValueChange={(value) => set("prompt", value)}
+					placeholder={t("schedulePromptPlaceholder")}
+					rows={5}
+					value={draft.prompt}
+				/>
+				<span className={styles.hint}>{t("schedulePromptHint")}</span>
+			</label>
+			<div className={styles.field} data-hooty-schedule-when="">
+				<span className={styles.label}>{t("scheduleWhen")}</span>
+				<div className={styles.whenRow}>
+					<select
+						aria-label={t("scheduleFrequency")}
+						className={styles.select}
+						data-hooty-schedule-field="frequency"
+						onChange={(event) => setFrequency(withKind(frequency, event.target.value as Frequency["kind"]))}
+						value={frequency.kind}
+					>
+						<option value="hourly">{t("scheduleFreqHourly")}</option>
+						<option value="daily">{t("scheduleFreqDaily")}</option>
+						<option value="weekdays">{t("scheduleFreqWeekdays")}</option>
+						<option value="weekly">{t("scheduleFreqWeekly")}</option>
+						<option value="monthly">{t("scheduleFreqMonthly")}</option>
+						<option value="custom">{t("scheduleFreqCustom")}</option>
+					</select>
+					{frequency.kind === "weekly" ? (
+						<select
+							aria-label={t("scheduleWeekday")}
+							className={styles.select}
+							data-hooty-schedule-field="weekday"
+							onChange={(event) => {
+								if (frequency.kind === "weekly") setFrequency({ ...frequency, weekday: Number(event.target.value) });
+							}}
+							value={frequency.weekday}
+						>
+							{WEEKDAY_ORDER.map((day) => (
+								<option key={day} value={day}>
+									{weekdayName(t, day)}
+								</option>
+							))}
+						</select>
+					) : null}
+					{frequency.kind === "monthly" ? (
+						<select
+							aria-label={t("scheduleDayOfMonth")}
+							className={styles.select}
+							data-hooty-schedule-field="day"
+							onChange={(event) => {
+								if (frequency.kind === "monthly") setFrequency({ ...frequency, day: Number(event.target.value) });
+							}}
+							value={frequency.day}
+						>
+							{DAYS_OF_MONTH.map((day) => (
+								<option key={day} value={day}>
+									{day}
+								</option>
+							))}
+						</select>
+					) : null}
+					{frequency.kind === "custom" ? (
+						<Input
+							aria-label={t("scheduleCron")}
+							data-hooty-schedule-field="cron"
+							maxLength={CRON_MAX}
+							onChange={(event) => set("cron", event.target.value)}
+							value={draft.cron}
+						/>
+					) : frequency.kind === "hourly" ? (
+						<label className={styles.inlineField}>
+							<span className={styles.hint}>{t("scheduleMinute")}</span>
+							<select
+								className={styles.select}
+								data-hooty-schedule-field="minute"
+								onChange={(event) => setMinute(Number(event.target.value))}
+								value={frequency.minute}
+							>
+								{MINUTES.map((minute) => (
+									<option key={minute} value={minute}>
+										{minute}
+									</option>
+								))}
+							</select>
+						</label>
+					) : (
+						<label className={styles.inlineField}>
+							<span className={styles.hint}>{t("scheduleTime")}</span>
+							<span className={styles.time}>
+								<select
+									aria-label={t("scheduleHour")}
+									className={styles.select}
+									data-hooty-schedule-field="hour"
+									onChange={(event) => setHour(Number(event.target.value))}
+									value={frequency.hour}
+								>
+									{HOURS.map((hour) => (
+										<option key={hour} value={hour}>
+											{String(hour).padStart(2, "0")}
+										</option>
+									))}
+								</select>
+								<span aria-hidden="true">:</span>
+								<select
+									aria-label={t("scheduleMinute")}
+									className={styles.select}
+									data-hooty-schedule-field="minute"
+									onChange={(event) => setMinute(Number(event.target.value))}
+									value={frequency.minute}
+								>
+									{MINUTES.map((minute) => (
+										<option key={minute} value={minute}>
+											{String(minute).padStart(2, "0")}
+										</option>
+									))}
+								</select>
+							</span>
+						</label>
+					)}
+				</div>
+				{frequency.kind === "custom" ? (
+					<span className={styles.hint}>{t("scheduleCronHint")}</span>
+				) : (
+					<span className={styles.hint} data-hooty-schedule-preview="">
+						<FrequencyText cron={draft.cron} />
+					</span>
+				)}
+			</div>
+			<div className={styles.row}>
+				<label className={styles.field}>
+					<span className={styles.label}>{t("scheduleTimezone")}</span>
+					<Input
+						data-hooty-schedule-field="timezone"
+						maxLength={TIMEZONE_MAX}
+						onChange={(event) => set("timezone", event.target.value)}
+						value={draft.timezone}
+					/>
+					<span className={styles.hint}>{t("scheduleTimezoneHint")}</span>
+				</label>
+				<label className={styles.field}>
+					<span className={styles.label}>{t("scheduleWhere")}</span>
+					<select
+						className={styles.select}
+						data-hooty-schedule-field="place"
+						onChange={(event) => set("place", event.target.value as WorkspaceId)}
+						value={draft.place}
+					>
+						<option value={PI_WORKSPACE}>{t("scheduleGlobal")}</option>
+						{gone ? <option value={draft.place}>{t("schedulePlaceGone")}</option> : null}
+						{projects.map((project) => (
+							<option key={project.id} value={project.id}>
+								{project.name}
+							</option>
+						))}
+					</select>
+					<span className={styles.hint}>{t("scheduleWhereHint")}</span>
+				</label>
+			</div>
+			<label className={styles.field}>
+				<span className={styles.label}>{t("scheduleMode")}</span>
+				<select
+					className={styles.select}
+					data-hooty-schedule-field="mode"
+					onChange={(event) => set("mode", event.target.value as ScheduleMode)}
+					value={draft.mode}
+				>
+					<option value="new">{t("scheduleModeNew")}</option>
+					<option value="same">{t("scheduleModeSame")}</option>
+				</select>
+				<span className={styles.hint}>{t("scheduleModeHint")}</span>
+			</label>
+			<label className={styles.toggle}>
+				<Switch.Root
+					checked={draft.enabled}
+					data-hooty-schedule-field="enabled"
+					onCheckedChange={(on) => set("enabled", on)}
+				>
+					<Switch.Thumb />
+				</Switch.Root>
+				<span className={styles.toggleText}>
+					<span className={styles.label}>{t("scheduleEnabled")}</span>
+					<span className={styles.hint}>{t("scheduleEnabledHint")}</span>
+				</span>
+			</label>
+			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
+			<div className={styles.formActions}>
+				<Button data-hooty-schedule-cancel="" hierarchy="secondary" onClick={onDone} type="button">
+					{t("scheduleCancel")}
+				</Button>
+				<Button
+					data-hooty-schedule-submit=""
+					disabled={held === undefined}
+					hierarchy="primary"
+					pending={action.pending}
+					type="submit"
+				>
+					{t(draft.id === undefined ? "scheduleCreate" : "scheduleSave")}
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+function Runs({ row }: { readonly row: ScheduleView }) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(Schedules, {}, READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held);
+	const [runs, setRuns] = useState<readonly RunRow[]>();
+	const links = useLinks();
+	const run = action.run;
+	const plain = held?.plain;
+	useEffect(() => {
+		if (plain === undefined) return;
+		let live = true;
+		void run((ctx) => plain.runs({ id: row.id }, ctx)).then((result) => {
+			if (live && result.kind === "done") setRuns(result.value);
+		});
+		return () => {
+			live = false;
+		};
+	}, [plain, row.id, run]);
+	return (
+		<div className={styles.runs} data-hooty-schedule-runs={row.id}>
+			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
+			{runs === undefined ? null : runs.length === 0 ? (
+				<RowNote>{t("scheduleRunsEmpty")}</RowNote>
+			) : (
+				<ul className={styles.runList}>
+					{runs.map((entry) => (
+						<li className={styles.run} data-hooty-schedule-run={entry.status} key={entry.scheduledFor}>
+							<div className={styles.runHead}>
+								<span className={styles.runStatus} data-status={entry.status}>
+									{statusWord(t, entry.status)}
+								</span>
+								<span className={styles.runTime}>
+									{localTimeLabel(entry.scheduledFor, row.timezone)}
+								</span>
+							</div>
+							{entry.status === "skipped" ? <p className={styles.hint}>{t("scheduleWhySkipped")}</p> : null}
+							{entry.status === "missed" ? <p className={styles.hint}>{t("scheduleWhyMissed")}</p> : null}
+							{entry.error !== "" ? <p className={styles.errorText}>{entry.error}</p> : null}
+							{entry.session !== "" ? (
+								<a
+									className={styles.sessionLink}
+									href={links.href({ kind: "workspace", workspace: entry.session })}
+								>
+									{t("scheduleOpenSession")}
+								</a>
+							) : null}
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
+	);
+}

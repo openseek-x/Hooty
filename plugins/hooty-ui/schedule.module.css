@@ -1,0 +1,413 @@
+/* 定时任务页和侧边栏入口。颜色、字和圆角都用已有的变量。 */
+
+/* ---------- 侧边栏入口：和“新会话”那一行同样的高度、圆角和悬停底色 ---------- */
+.entry {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 32px;
+	padding-inline: 10px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--semantic-color-text-primary);
+	font: 400 14px / 20px var(--semantic-font-family-ui);
+	text-decoration: none;
+}
+
+.entry svg {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.entry:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.entry:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.entry:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.entryName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (width < 48rem) {
+	.entry {
+		min-block-size: 40px;
+	}
+}
+
+/* ---------- 页面本身 ---------- */
+.screen {
+	padding-block: var(--semantic-dimension-space-padding-large, 24px);
+	padding-inline: var(--semantic-dimension-space-padding-medium, 16px);
+}
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	inline-size: 100%;
+	max-inline-size: 48rem;
+	margin-inline: auto;
+	min-inline-size: 0;
+}
+
+.head {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+
+.headIcon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 44px;
+	block-size: 44px;
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.headIcon svg {
+	inline-size: 24px;
+	block-size: 24px;
+}
+
+.headText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.title {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: 600 20px / 28px var(--semantic-font-family-ui);
+	overflow-wrap: anywhere;
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+}
+
+.subHead {
+	display: flex;
+	align-items: center;
+	margin-inline: -6px;
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-inline-size: 0;
+}
+
+.listHead {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 12px;
+}
+
+/* ---------- 一个任务一张卡片 ---------- */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 14px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--hooty-raised);
+}
+
+.cardHead {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.cardTitle {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.name {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--semantic-color-text-primary);
+	font: 600 15px / 22px var(--semantic-font-family-ui);
+	white-space: nowrap;
+}
+
+.prompt {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+.meta {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px 14px;
+	margin: 0;
+}
+
+.metaItem {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-inline-size: 0;
+}
+
+.metaItem dt {
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+.metaItem dd {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 6px;
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+	overflow-wrap: anywhere;
+}
+
+.metaItem code {
+	font-family: var(--semantic-font-family-code, ui-monospace, monospace);
+	font-size: 12px;
+}
+
+.metaSub {
+	color: var(--semantic-color-text-secondary);
+}
+
+.status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 8px;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+}
+
+.status[data-status="failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.status[data-status="fired"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.sessionLink {
+	color: var(--semantic-color-text-link);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+	text-decoration: none;
+}
+
+.sessionLink:hover {
+	text-decoration: underline;
+}
+
+.hint {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+.errorText {
+	margin: 0;
+	color: var(--semantic-color-text-negative);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+	overflow-wrap: anywhere;
+}
+
+.cardActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-inline: -6px;
+}
+
+@media (width < 48rem) {
+	.meta {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* ---------- 新建和修改的表单 ---------- */
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-inline-size: 0;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+@media (width < 48rem) {
+	.row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-inline-size: 0;
+}
+
+.label {
+	color: var(--semantic-color-text-primary);
+	font: 500 13px / 20px var(--semantic-font-family-ui);
+}
+
+.select {
+	block-size: 36px;
+	padding-inline: 10px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--hooty-raised);
+	color: var(--semantic-color-text-primary);
+	font: 400 14px / 20px var(--semantic-font-family-ui);
+}
+
+.select:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+/* 什么时候运行：频率、星期/几号、时间排成一行，窄了换行。 */
+.whenRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.inlineField {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.inlineField .hint {
+	flex: none;
+}
+
+.time {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--semantic-color-text-secondary);
+}
+
+.toggle {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	cursor: pointer;
+}
+
+.toggleText {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-inline-size: 0;
+}
+
+.formActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-block-start: 4px;
+}
+
+/* ---------- 运行记录 ---------- */
+.runs {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
+	min-inline-size: 0;
+}
+
+.runList {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.run {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--hooty-raised);
+}
+
+.runHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.runStatus {
+	font: 500 13px / 20px var(--semantic-font-family-ui);
+}
+
+.runStatus[data-status="fired"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.runStatus[data-status="failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.runStatus[data-status="skipped"],
+.runStatus[data-status="missed"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+.runTime {
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
