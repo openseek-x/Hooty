@@ -404,7 +404,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "Copy on an answer leaves the focus where it is",
-		file: `${T}/rows/answer-row.tsx`,
+		file: `${T}/rows/message-actions.tsx`,
 		find: "const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();",
 		replace: "const keepFocus = (_event: { preventDefault(): void }): void => undefined;",
 		tests: PAGE,
@@ -456,7 +456,7 @@ const MUTATIONS: readonly Mutation[] = [
 		replace:
 			"\t.answerActions > * + * {\n\t\tmargin-inline-start: -30px;\n\t}\n\n\t.answerActions > * {\n\t\tposition: relative;\n\t}",
 		tests: PAGE,
-		fails: "Copy and Quote overlap",
+		fails: "Answer actions overlap",
 	},
 	{
 		rule: "a skeleton until the first view arrives",

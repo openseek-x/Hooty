@@ -4,10 +4,13 @@
 // message of this session is agent output, drawn as Markdown as an answer's.
 
 import { IconButton, Message } from "@earendil-works/elanor-react";
+import type { EntryId } from "@earendil-works/pi-durable";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { Fragment, type ReactNode, use, useCallback, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { imagesOf, type ShownMention, saidOf, sentAtOf, textOf } from "../content.ts";
@@ -19,6 +22,7 @@ import { messageParts, plainText, type QuotedLine } from "../quote-text.ts";
 import { type Sender, SendersContext, senderOf } from "../senders.ts";
 import { TranscriptContext } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
+import { SentActions } from "./message-actions.tsx";
 import styles from "./rows.module.css";
 
 /**
@@ -33,6 +37,7 @@ export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readon
 	return (
 		<UserMessage
 			expand={expand}
+			sentEntry={sender.kind === "reader" && entry.kind === INPUT_ENTRY ? entry.id : undefined}
 			footer={entry.kind === ChatEntry.kind ? labels.chat : undefined}
 			sender={sender}
 			text={textOf(content)}
@@ -70,6 +75,7 @@ export function UserMessage(props: {
 	readonly mentions?: readonly ShownMention[] | undefined;
 	readonly images?: ReactNode;
 	readonly sentAt?: EpochMs | undefined;
+	readonly sentEntry?: EntryId | undefined;
 	readonly pending?: boolean;
 	readonly footer?: string | undefined;
 	/** A note in the bubble where a sent message's time goes (a queued run's "Queued (steer)"). */
@@ -136,7 +142,7 @@ export function UserMessage(props: {
 					<SaidText mentions={props.mentions ?? NO_MENTIONS} text={props.text} />
 				</Message.Text>
 			)}
-			{sent === undefined ? null : (
+			{sent === undefined || props.sentEntry !== undefined ? null : (
 				<Message.Info>
 					{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
 					{own ? <Message.Status /> : null}
@@ -164,7 +170,19 @@ export function UserMessage(props: {
 			data-transcript-user={own ? "own" : sender.kind}
 		>
 			<Message.Bubble className={styles.bubble}>{content}</Message.Bubble>
-			{props.footer === undefined && actions === undefined ? null : (
+			{props.sentEntry !== undefined ? (
+				<Message.Footer className={`${styles.actionsFooter} ${styles.sentFooter}`} data-transcript-sent-footer="">
+					{sent && props.sentAt !== undefined && (
+						<>
+							<Message.Status />
+							<time className={styles.answerTime} dateTime={sent.dateTime} title={sent.label}>
+								<TimeAgo at={props.sentAt} relative />
+							</time>
+						</>
+					)}
+					<SentActions entry={props.sentEntry} text={props.text} mentions={props.mentions ?? NO_MENTIONS} />
+				</Message.Footer>
+			) : props.footer === undefined && actions === undefined ? null : (
 				<Message.Footer className={actions === undefined ? undefined : styles.actionsFooter}>
 					{actions === undefined ? null : <Actions actions={actions} />}
 					{props.footer}

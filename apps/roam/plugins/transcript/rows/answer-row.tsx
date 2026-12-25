@@ -3,10 +3,11 @@
 // entry will be, so committing it keeps its elements (a code block scrolled sideways, an open `<details>`): only it
 // re-renders per frame. The row under a finished answer is the `AnswerFoot` token's (the built-in `answer-foot.tsx`).
 
-import { CopyButton, IconButton, TextReveal, Tooltip } from "@earendil-works/elanor-react";
+import { CopyButton, IconButton, TextReveal } from "@earendil-works/elanor-react";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { type EpochMs, epochOf } from "@earendil-works/pi-roam/v1";
-import { type AssistantMessage, ReplyIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type AssistantMessage, ReplyIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { answerOf } from "../content.ts";
 import { AnswerFoot } from "../contract.web.ts";
@@ -18,6 +19,7 @@ import type { ShownTracker } from "../shown.ts";
 import { useStreamingAnswer, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
 import { AnswerFootImpl } from "./answer-foot.tsx";
+import { ActionTip, ForkButton, keepFocus } from "./message-actions.tsx";
 import styles from "./rows.module.css";
 
 /**
@@ -39,6 +41,7 @@ export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
 	return (
 		<Answer
 			id={key}
+			entry={committed ? row.entry.id : undefined}
 			// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
 			tracker={committed ? shown : undefined}
 			text={text}
@@ -51,14 +54,6 @@ export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
 		/>
 	);
 }
-
-/**
- * A press on an action of an answer's foot leaves the focus where it is (the composer: on a phone the keyboard stays
- * up, which a copy would close), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves
- * the focus at the mouse event it makes after a tap, which a pointer's leaves alone. A key still presses the button
- * when it has the focus.
- */
-const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
 
 /**
  * An answer's time: its assistant message's timestamp, milliseconds since the epoch as pi-ai stamps it (the read mark's
@@ -75,6 +70,7 @@ function answerTime(timestamp: number): EpochMs {
  */
 function Answer(props: {
 	readonly id: string;
+	readonly entry: EntryId | undefined;
 	readonly tracker?: ShownTracker;
 	readonly text: string;
 	/**
@@ -122,7 +118,14 @@ function Answer(props: {
 				</WrittenIn>
 			)}
 			{props.final && !revealing ? (
-				<Foot id={props.id} arrived={reveal !== undefined} onQuote={props.onQuote} text={props.text} time={time} />
+				<Foot
+					entry={props.entry}
+					id={props.id}
+					arrived={reveal !== undefined}
+					onQuote={props.onQuote}
+					text={props.text}
+					time={time}
+				/>
 			) : null}
 		</article>
 	);
@@ -134,6 +137,7 @@ function Answer(props: {
  */
 function Foot(props: {
 	readonly id: string;
+	readonly entry: EntryId | undefined;
 	readonly text: string;
 	readonly time: MessageTime | undefined;
 	readonly arrived: boolean;
@@ -147,10 +151,12 @@ function Foot(props: {
 			answer={answer}
 			arrived={arrived}
 			BuiltIn={AnswerFootImpl}
+			forkButton={props.entry === undefined ? null : <ForkButton entry={props.entry} />}
 			copy={
 				<ActionTip label={t("copyAnswer")}>
 					<CopyButton
 						value={text}
+						data-transcript-action="copy"
 						aria-label={t("copyAnswer")}
 						copiedLabel={t("copied")}
 						onPointerDown={keepFocus}
@@ -183,24 +189,6 @@ function Foot(props: {
 				)
 			}
 		/>
-	);
-}
-
-/**
- * An action of an answer's foot, `children`, with `label` as its tooltip on a desktop (a pointer resting on it); none
- * on a phone, where there is no pointer to rest.
- */
-function ActionTip({ label, children }: { readonly label: string; readonly children: ReactElement }) {
-	const narrow = useNarrowViewport();
-	return (
-		<Tooltip.Root disabled={narrow}>
-			<Tooltip.Trigger render={children} />
-			<Tooltip.Portal>
-				<Tooltip.Positioner>
-					<Tooltip.Popup>{label}</Tooltip.Popup>
-				</Tooltip.Positioner>
-			</Tooltip.Portal>
-		</Tooltip.Root>
 	);
 }
 

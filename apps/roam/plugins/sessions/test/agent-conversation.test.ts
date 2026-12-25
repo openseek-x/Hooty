@@ -172,7 +172,7 @@ describe("admission by the agent thing's ticks", () => {
 		await s.n.role(session, agent, person, "participant");
 		assert.deepEqual(await grantedTo(ann), writing);
 		await s.n.role(session, agent, person, "editor");
-		assert.deepEqual(await grantedTo(ann), [...writing, "compact", "configure"].sort());
+		assert.deepEqual(await grantedTo(ann), [...writing, "branches", "compact", "configure", "fork"].sort());
 	});
 
 	it("a None row cuts a held feed live; an archived session admits nobody", async () => {
@@ -273,6 +273,63 @@ describe("conversations by key", () => {
 		await feeding(ann, async (feed, ctx) => {
 			const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
 			assert.equal(view.conversation.id, ROOT_CONVERSATION_ID);
+		});
+	});
+});
+
+describe("message branches", () => {
+	it("forks only visible messages, keeps the original, and continues with just the selected prefix", async () => {
+		const ann = await s.n.person("Ann");
+		const bob = await s.n.person("Bob");
+		for (const person of [ann, bob])
+			await s.n.role(session, agent, { kind: "person", person: person.person }, "editor");
+		const harness = await w.harness(context);
+		let prompt = "";
+		FAUX.setResponses([
+			fauxAssistantMessage("old-one"),
+			fauxAssistantMessage("old-two"),
+			(request) => {
+				prompt = JSON.stringify(request.messages);
+				return fauxAssistantMessage("new answer");
+			},
+		]);
+		const { first, second, child } = await feeding(ann, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			const view = await viewWith(feed, 4, ctx);
+			const [first, second] = view.entries.filter((entry) => entry.kind === INPUT_ENTRY);
+			const answer = view.entries.find((entry) => entry.kind === AssistantEntry.kind)!;
+			assert.ok(first && second);
+			const editor = withTicks(feed, "configure")!;
+			await assert.rejects(editor.fork({ entry: answer.id, before: true }, ctx), /not a branch point/);
+			const child = await editor.fork({ entry: second.id, before: true }, ctx);
+			assert.deepEqual(await editor.branches(ctx), [ROOT_CONVERSATION, child]);
+			return { first: first.id, second: second.id, child };
+		});
+		await feeding(bob, async (feed, ctx) => {
+			await assert.rejects(
+				withTicks(feed, "configure")!.fork({ entry: first, before: true }, ctx),
+				/not a branch point/,
+			);
+		});
+		await feeding(
+			ann,
+			async (feed, ctx) => {
+				const editor = withTicks(feed, "configure")!;
+				await assert.rejects(editor.fork({ entry: second, before: false }, ctx), /no such message/);
+				const nested = await editor.fork({ entry: first, before: false }, ctx);
+				assert.deepEqual(await editor.branches(ctx), [ROOT_CONVERSATION, child, nested]);
+				await feed.submit({ parts: ["amended turn"], whenBusy: "steer", requestId: "amended" }, ctx);
+				await harness.durable.waitForIdle(ctx);
+			},
+			child,
+		);
+		assert.ok(prompt.includes("old-one"));
+		assert.ok(prompt.includes("amended turn"));
+		assert.ok(!prompt.includes("old-two"));
+		await feeding(ann, async (feed, ctx) => {
+			const view = await viewWith(feed, 4, ctx);
+			assert.ok(JSON.stringify(view.entries).includes("old-two"));
+			assert.ok(!JSON.stringify(view.entries).includes("amended turn"));
 		});
 	});
 });

@@ -581,7 +581,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// The phone's answer foot: Copy and Quote drawn over each other once (the touch rules assumed larger buttons);
 			// then 48px squares with 20px icons, too big (Mario): Elanor's size, the finger's target unseen around each.
 			it(
-				"on a touch screen the answer's Copy and Quote stand side by side, each a finger's target, on top",
+				"on a touch screen the answer's Fork, Copy and Quote stand side by side, each a finger's target, on top",
 				{ skip: look.viewport.phone ? false : "a touch screen's rule" },
 				async () => {
 					await w.show(deploy);
@@ -606,14 +606,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 									hit: at(0), reach: [at(-22), at(22)] };
 							})`,
 					);
-					const [copy, quote] = foot;
+					const [fork, copy, quote] = foot;
 					assert.deepEqual(
 						foot.map((each) => each.label),
-						["Copy answer", "Quote"],
+						["Fork from here", "Copy answer", "Quote"],
 					);
 					assert.ok(
-						copy!.box[0]! + copy!.box[2]! <= quote!.box[0]!,
-						`Copy and Quote overlap: ${JSON.stringify(foot)}`,
+						fork!.box[0]! + fork!.box[2]! <= copy!.box[0]! && copy!.box[0]! + copy!.box[2]! <= quote!.box[0]!,
+						`Answer actions overlap: ${JSON.stringify(foot)}`,
 					);
 					for (const each of foot) {
 						assert.ok(each.box[2]! < 44, `Elanor's size, not a finger's square: ${JSON.stringify(each)}`);
@@ -654,7 +654,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						order: [...row.querySelectorAll("[data-transcript-images], p")].map((e) => e.tagName),
 						images: [...row.querySelectorAll("img")].map((img) => ({ alt: img.alt, loading: img.loading, width: img.getAttribute("width") })),
 						more: row.querySelector("[data-transcript-images]")?.textContent ?? "",
-						time: row.querySelector("time")?.textContent ?? "",
+						time: row.querySelector("time")?.title ?? "",
 						showMore: [...row.querySelectorAll("button")].some((b) => b.textContent.includes("Show more")),
 					}))`,
 				);
@@ -668,7 +668,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					"several pictures are squares the grid sizes",
 				);
 				assert.match(five!.more, /\+1/);
-				assert.match(one!.time, /^\d{2}:\d{2}$/, "sent today: its time of day");
+				assert.match(one!.time, /^\d{2}:\d{2}$/, "sent today: its time of day on hover");
 				assert.equal(longOne!.showMore, true, "a long message folds under Show more");
 			});
 

@@ -231,7 +231,17 @@
 		background: var(--semantic-color-background-activity);
 	}
 
-	/* 时间不占位置，移上去时浮在气泡左边；排队中的备注照常显示。 */
+	/* 已发送的消息和回答用同一组图标大小、颜色；排队中的编辑和取消仍用原样。 */
+	:is([data-transcript-sent-footer], [data-transcript-answer-foot]) {
+		--semantic-dimension-size-icon: 18px;
+		--semantic-number-opacity-message-pending: 0.88;
+	}
+
+	[data-transcript-action="fork"] svg {
+		transform: rotate(90deg);
+	}
+
+	/* 没有操作栏的消息，时间仍浮在气泡左边。 */
 	[data-transcript-user="own"] > :first-child > :last-child:has(> time) {
 		position: absolute;
 		inset-block-end: 10px;

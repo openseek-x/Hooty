@@ -9,6 +9,7 @@
 
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import {
+	AssistantEntry,
 	type Context,
 	epochNow,
 	type FacetHost,
@@ -22,12 +23,19 @@ import {
 import {
 	ConversationKey,
 	conversationId,
+	conversationKey,
+	INPUT_ENTRY,
 	type InputAuthor,
 	inputAuthor,
 	type PlacedMention,
 } from "@earendil-works/pi-roam/v1/harness";
 import { MENTIONS_MAX, type MentionPart } from "@earendil-works/pi-roam/v1/mentions";
-import { admitBySessionAccess, type Conversation, type ConversationView } from "@earendil-works/pi-roam/v1/worker";
+import {
+	admitBySessionAccess,
+	type Conversation,
+	type ConversationView,
+	LiveDoc,
+} from "@earendil-works/pi-roam/v1/worker";
 import { type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Expansion } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { chatDigest, chatMentions, markHeard, mentionsOwnAgent, writeChat } from "./chat.ts";
@@ -196,6 +204,49 @@ export function serveAgentConversation(host: FacetHost<PiRoamPrincipal>): void {
 				abort: async (ctx) => {
 					await stopConversation((await open(ctx)).harness, conversation, ctx);
 					return null;
+				},
+				// The reporter only follows the current main. Durable keeps every branch, even an empty one
+				// created by editing the first input. Never offer task-owned conversations as branches.
+				branches: async (ctx) => {
+					const { harness: found } = await open(ctx);
+					return found.durable.commit(async (tx) => {
+						const keys: ConversationKey[] = [];
+						let page = await tx.scanConversations({}, 100);
+						for (;;) {
+							for (const row of page.items) if (!row.owner) keys.push(conversationKey(row.id));
+							if (page.next === undefined) return keys;
+							page = await tx.scanConversations({}, 100, page.next);
+						}
+					}, ctx);
+				},
+				fork: async ({ entry, before }, ctx) => {
+					const caller = authorOf(ctx.principal);
+					const { harness: found } = await open(ctx);
+					return found.durable.commit(async (tx) => {
+						if ((await tx.conversation(id))?.owner) throw invalid("args", "sessions: not a branch");
+						if ((await tx.doc(LiveDoc, id)).run) throw invalid("args", "sessions: conversation busy");
+						// Scan the visible history, not the session-wide entry table: inherited entries are valid,
+						// entries on a sibling are not. IDs from other conversations can fall between these two.
+						const { items } = await tx.scanEntries({ conversationId: id, maxEntryId: entry }, 2);
+						const [target, previous] = items;
+						if (target?.id !== entry) throw invalid("args", "sessions: no such message here");
+						const author = inputAuthor(target);
+						const own =
+							target.kind === INPUT_ENTRY && author?.kind === "person" && author.person === caller.person;
+						const message = target.model?.[0];
+						const answer =
+							AssistantEntry.is(target) &&
+							message?.role === "assistant" &&
+							!message.content.some((part) => part.type === "toolCall");
+						if (!own && (before || !answer)) throw forbidden("sessions: not a branch point");
+						const at = before ? previous?.id : entry;
+						const options = { ownership: { kind: "ownerless" } } as const;
+						const branch =
+							at === undefined
+								? await tx.createConversation(options)
+								: await tx.forkConversation(id, at, options);
+						return conversationKey(branch.id);
+					}, ctx);
 				},
 				// Answered once the compaction ended; refused when it made no summary (nothing to cut, or a failure).
 				compact: async ({ instructions }, ctx) => {

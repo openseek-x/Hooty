@@ -149,6 +149,8 @@ type Restored = { readonly send: number; readonly message: Message };
  */
 function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): DraftStore {
 	const focusers = new Set<(why: FocusAsked) => void>();
+	// Editing on a fresh branch fills the draft before its composer mounts.
+	let focusEdit = false;
 	let shown: { readonly words: Message; readonly state: DraftState; readonly draft: Draft } | undefined;
 	const read = (): Draft => {
 		const stored = words.read();
@@ -228,6 +230,7 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 		takenBack: (message) => {
 			const { value, restored } = putBack(message, 0);
 			write(value, { restored });
+			focusEdit = focusers.size === 0;
 			for (const focus of focusers) focus("taken-back");
 		},
 		returnFocus: () => {
@@ -235,6 +238,10 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 		},
 		onFocus: (focus) => {
 			focusers.add(focus);
+			if (focusEdit) {
+				focusEdit = false;
+				focus("taken-back");
+			}
 			return () => {
 				focusers.delete(focus);
 			};

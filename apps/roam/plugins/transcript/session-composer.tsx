@@ -60,6 +60,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { BranchPicker } from "./branches.tsx";
 import { ChatPending, DecideChatMode, useChatMode, useOtherSender } from "./chat-mode.tsx";
 import { compactAsked } from "./compact-command.ts";
 import { ComposerFooterImpl } from "./composer-footer.tsx";
@@ -296,6 +297,15 @@ function Wired(
 			{configure === undefined ? null : (
 				<LocationCommand conversation={conversation} kind="conversation" session={session} />
 			)}
+			{main && configure && compactor ? (
+				<BranchPicker
+					key={conversation}
+					worker={compactor}
+					configure={configure}
+					conversation={conversation}
+					busy={busy}
+				/>
+			) : null}
 			<ChatPending value={pending}>
 				<Composer
 					draft={draft}

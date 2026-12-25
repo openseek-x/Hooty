@@ -31,6 +31,7 @@ import {
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
+import { BranchContext, useBranchActions } from "./branches.tsx";
 import { type Standalone, standaloneTools } from "./cards.ts";
 import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
@@ -395,6 +396,7 @@ function Conversation(
 	const tail = useTail(model.live, keys, last, standalone, detail);
 	useArrivals(model, session, committed, cards);
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
+	const branches = useBranchActions(session, conversation, props.feed, busy);
 	// Whether the streaming answer has words: a boolean, so a token renders nothing here.
 	const answering = useSyncExternalStore(useSliceSubscribe(model.live, "answer"), () => {
 		const answer = model.live.get("answer");
@@ -503,23 +505,25 @@ function Conversation(
 									onCopy={copyWithMentions}
 								>
 									{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
-									<PlainList
-										rows={rows}
-										renderRow={renderRow}
-										anchorOf={scrollAnchor}
-										anchorAliasOf={scrollAnchorAlias}
-										restoreAnchor={restoreAnchor}
-										reveal={reveal}
-										deferEarlier={deferEarlier}
-										earlier={committed[0]?.kind === "edge" && committed[0].more}
-										growing={busy}
-										onEarlier={onEarlier}
-										toEndLabel={t("toEnd")}
-										scrollerRef={(element) => {
-											scroller.current = element;
-											shown.root(element);
-										}}
-									/>
+									<BranchContext value={branches}>
+										<PlainList
+											rows={rows}
+											renderRow={renderRow}
+											anchorOf={scrollAnchor}
+											anchorAliasOf={scrollAnchorAlias}
+											restoreAnchor={restoreAnchor}
+											reveal={reveal}
+											deferEarlier={deferEarlier}
+											earlier={committed[0]?.kind === "edge" && committed[0].more}
+											growing={busy}
+											onEarlier={onEarlier}
+											toEndLabel={t("toEnd")}
+											scrollerRef={(element) => {
+												scroller.current = element;
+												shown.root(element);
+											}}
+										/>
+									</BranchContext>
 								</section>
 							</StepsSheet>
 						</ChipsProvider>

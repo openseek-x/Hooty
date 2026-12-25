@@ -469,3 +469,20 @@
 .drawnBody {
 	min-inline-size: 0;
 }
+
+.sentFooter.sentFooter {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+@media (pointer: coarse) {
+	.sentFooter .messageActions {
+		margin-block-end: 0;
+	}
+	.sentFooter.sentFooter {
+		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
+	}
+}

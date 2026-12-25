@@ -8,28 +8,39 @@ import { createElement, type HTMLAttributes, useSyncExternalStore } from "react"
 import { messages } from "./messages.ts";
 
 /** How long ago `at` was, in a span with `props` (see the file's head); nothing for `NO_TIME`. */
-export function TimeAgo({ at, ...props }: { readonly at: EpochMs } & HTMLAttributes<HTMLSpanElement>) {
+export function TimeAgo({
+	at,
+	relative,
+	...props
+}: { readonly at: EpochMs; readonly relative?: boolean } & HTMLAttributes<HTMLSpanElement>) {
 	const { t, locale } = useMessages(messages);
 	const now = useSyncExternalStore(minutes.subscribe, minutes.read, minutes.read);
 	if (at === NO_TIME) return null;
 	const minutesAgo = Math.floor((now - at) / MINUTE);
 	// Made without JSX: the page contract imports this file, and node reads it in plugins' tests.
-	return createElement("span", props, minutesAgo < 1 ? t("underAMinute") : ago(minutesAgo, locale));
+	return createElement("span", props, minutesAgo < 1 ? t("underAMinute") : ago(minutesAgo, locale, relative));
 }
 
-/** At least a minute as its largest whole unit, narrow ("2m", "1h", "3d") in `locale`. */
-function ago(minutes: number, locale: string | undefined): string {
-	const [count, unit] =
+/** At least a minute as its largest whole unit, narrow ("2m", "1h", "3d") or relative ("2 minutes ago") in `locale`. */
+function ago(minutes: number, locale: string | undefined, relative = false): string {
+	const [count, unit]: [number, Intl.RelativeTimeFormatUnit] =
 		minutes < 60
 			? [minutes, "minute"]
 			: minutes < 24 * 60
 				? [Math.floor(minutes / 60), "hour"]
 				: [Math.floor(minutes / (24 * 60)), "day"];
-	return formatOf(locale, unit).format(count);
+	if (!relative) return formatOf(locale, unit).format(count);
+	let format = relativeFormats.get(locale);
+	if (!format) {
+		format = new Intl.RelativeTimeFormat(locale);
+		relativeFormats.set(locale, format);
+	}
+	return format.format(-count, unit);
 }
 
 /** The formats made, by locale and unit: one per pair (a few languages, three units), not one per render. */
 const formats = new Map<string, Intl.NumberFormat>();
+const relativeFormats = new Map<string | undefined, Intl.RelativeTimeFormat>();
 
 /** `unit`'s narrow format in `locale`. */
 function formatOf(locale: string | undefined, unit: string): Intl.NumberFormat {

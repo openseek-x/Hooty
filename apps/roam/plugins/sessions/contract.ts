@@ -304,7 +304,7 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 		/** Makes `conversation` the session's main conversation. */
-		setMain: method(obj({ conversation: ConversationKey }), nul()),
+		setMain: method(obj({ conversation: ConversationKey, from: opt(ConversationKey) }), nul()),
 		/** Registers a subagent spawned on the worker with its first choices (agents only). */
 		addAgent: method(AddAgentInput, nul()),
 		/** Sets a subagent's tools allowlist (`null`: everything again; agents only: the main agent sets it). */
@@ -670,7 +670,7 @@ export const COMPACT_COMMAND = "compact";
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 1,
+	version: 2,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -683,6 +683,9 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		take: method(obj({ item: int({ min: 1 }) }), bool()),
 		abort: method(),
 		compact: method(Compact),
+		/** Top-level conversations only. A fork inherits through the entry, or stops before one's own input. */
+		branches: method(undefined, arr(ConversationKey)),
+		fork: method(obj({ entry: int<EntryId>({ min: 1 }), before: bool() }), ConversationKey),
 		// A running compaction's task id, as the view's `pi.live` lists it.
 		cancelCompaction: method(obj({ task: int({ min: 1 }) })),
 	},
@@ -690,7 +693,7 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		read: { gives: ["view", "entries", "image"] },
 		send: { gives: ["submit", "withdraw", "returned", "take"] },
 		stop: { gives: ["abort", "cancelCompaction"] },
-		configure: { gives: ["compact"] },
+		configure: { gives: ["compact", "branches", "fork"] },
 	},
 });
 
