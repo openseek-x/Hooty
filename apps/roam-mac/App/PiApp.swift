@@ -37,6 +37,7 @@ struct PiApp: App {
 				.environment(delegate.windows)
 				.environment(delegate.downloads)
 				.environment(\.refreshPis, RefreshPisAction(directory: delegate.directory))
+				.environment(\.checkForUpdates, CheckForUpdatesAction(updater: delegate.updater))
 		} defaultValue: {
 			PiWindow.Value(pi: .defaultPi)
 		}

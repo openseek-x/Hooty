@@ -19,6 +19,8 @@ final class PageHost {
 	/// The Pi's own data store.
 	let store: WKWebsiteDataStore
 	let bridge: HostBridge
+	/// Hooty's own bridge: the app's version and the updater, for the page's version button.
+	private let hooty: HootyBridge
 	private let navigation: PageNavigation
 	let dialogs = PageDialogs()
 	/// The app's downloads, which the page's go to; none: the page downloads nothing.
@@ -38,19 +40,25 @@ final class PageHost {
 	}
 
 	/// The page of the Pi whose data store is `storeID`, a link to another site going to `open`, its downloads to
-	/// `downloads`.
-	init(storeID: UUID, downloads: Downloads?, open: @escaping @MainActor (URL) -> Void) {
+	/// `downloads`, its version button asking `checkForUpdates`.
+	init(
+		storeID: UUID, downloads: Downloads?, version: String = HootyBridge.version(),
+		checkForUpdates: @escaping @MainActor () -> Void = {}, open: @escaping @MainActor (URL) -> Void
+	) {
 		var configuration = WebPage.Configuration()
 		store = WKWebsiteDataStore(forIdentifier: storeID)
 		configuration.websiteDataStore = store
 		self.downloads = downloads
 		bridge = HostBridge(configuration: &configuration)
+		hooty = HootyBridge(configuration: &configuration, version: version)
 		navigation = PageNavigation(open: open)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
 		// In every configuration and both variants (`com.hooty.app.dev`, `com.hooty.app`); tying it to
 		// the packaged app's build configuration is ERNDL-1087's.
 		page.isInspectable = true
 		bridge.outbox.page = page
+		hooty.origin = { [outbox = bridge.outbox] in outbox.origin }
+		hooty.onCheckForUpdates = checkForUpdates
 		navigation.takesDownloads = { [weak self] in self?.takesDownloads() ?? false }
 	}
 

@@ -85,6 +85,24 @@
 	white-space: nowrap;
 }
 
+/* 应用版本（只有 macOS 应用里有），点一下检查更新。 */
+.version {
+	flex: none;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: 500 11px / 16px var(--semantic-font-family-ui);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.version:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
 .inbox {
 	position: relative;
 	display: inline-flex;
@@ -103,6 +121,11 @@
 @media (hover: hover) {
 	.you:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.version:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+		color: var(--semantic-color-text-primary);
 	}
 }
 

@@ -60,17 +60,19 @@ final class PiWindowModel {
 
 	/// The model of a window showing the Pi `route` reaches, which `localPi` starts (none: nothing starts it), its page
 	/// loading `shown` once signed in (the route the window last showed of that Pi; none: the Pi's root), asking
-	/// `refreshPis` when the Pi stops answering; a link to another site goes to `open` (the person's browser), a
-	/// download to `downloads` (none: the page downloads nothing).
+	/// `refreshPis` when the Pi stops answering, its version button asking `checkForUpdates`; a link to another site
+	/// goes to `open` (the person's browser), a download to `downloads` (none: the page downloads nothing).
 	init(
 		route: Pi.Route, shown: String? = nil, localPi: LocalPi? = nil,
-		refreshPis: RefreshPisAction = RefreshPisAction(directory: nil), downloads: Downloads? = nil,
+		refreshPis: RefreshPisAction = RefreshPisAction(directory: nil),
+		checkForUpdates: CheckForUpdatesAction = CheckForUpdatesAction(updater: nil), downloads: Downloads? = nil,
 		open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 	) {
 		self.refreshPis = refreshPis
 		// Made once, for the connection and the store alike.
 		let (connection, storeID) = route.connection()
-		host = PageHost(storeID: storeID, downloads: downloads, open: open)
+		host = PageHost(
+			storeID: storeID, downloads: downloads, checkForUpdates: { checkForUpdates() }, open: open)
 		pageModel = PageModel(
 			WindowMachine(route: shown), connection: connection, storeID: storeID, outbox: host.bridge.outbox)
 		pointer = PagePointer { [outbox = host.bridge.outbox] at, ask in outbox.sendPointer(at: at, ask: ask) }

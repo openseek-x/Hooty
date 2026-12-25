@@ -20,6 +20,7 @@ import { MeModalRoute, PersonInitial } from "@earendil-works/pi-roam/v1/web/chro
 import type { RailFootModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react";
+import { hootyHost, type HootyHost } from "./host.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import { openSettingsHome } from "./settings.tsx";
@@ -45,9 +46,11 @@ export function RailFoot({ model }: { readonly model: RailFootModel }) {
 	const side = compact ? "inline-end" : "top";
 	const foot = useRef<HTMLDivElement>(null);
 	useKeepFocus(foot, compact);
+	const host = hootyHost();
 	return (
 		<div className={styles.foot} data-coding-rail-foot="" data-compact={compact ? "" : undefined} ref={foot}>
 			{compact ? null : <You compact={false} things={model.things} />}
+			{compact || host === undefined ? null : <Version host={host} side={side} />}
 			{inbox === undefined ? null : (
 				<Tip label={inbox.tip} side={side}>
 					<IconButton
@@ -142,6 +145,30 @@ function You({ compact, things }: { readonly compact: boolean; readonly things: 
 				</Menu.Positioner>
 			</Menu.Portal>
 		</Menu.Root>
+	);
+}
+
+/** 应用版本；点一下让应用检查更新。只有 macOS 应用里有，浏览器里不显示。 */
+function Version({
+	host,
+	side,
+}: {
+	readonly host: HootyHost;
+	readonly side: ComponentProps<typeof Tooltip.Positioner>["side"];
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<Tip label={t("checkUpdates")} side={side}>
+			<button
+				aria-label={t("checkUpdatesVersion", `v${host.version}`)}
+				className={styles.version}
+				data-hooty-version=""
+				onClick={() => host.checkForUpdates()}
+				type="button"
+			>
+				v{host.version}
+			</button>
+		</Tip>
 	);
 }
 

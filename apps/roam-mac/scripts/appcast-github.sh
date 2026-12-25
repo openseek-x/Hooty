@@ -176,7 +176,7 @@ took "generate_appcast done"
 made="$archives/$feed_name"
 [ -f "$made" ] || fail "generate_appcast wrote no $feed_name"
 if [ -n "$notes" ]; then
-	grep -q '<description>' "$made" || fail "the new feed has no release notes"
+	grep -q '<description' "$made" || fail "the new feed has no release notes"
 fi
 keyed sign_update --verify -- "$made" || fail "the new feed does not verify"
 read_feed "$made" "$work/made"

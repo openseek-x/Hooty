@@ -40,6 +40,7 @@ struct PiPage: View {
 	/// The app's directory of Pis (the app gives it), if any.
 	@Environment(PiDirectory.self) private var directory: PiDirectory?
 	@Environment(\.refreshPis) private var refreshPis
+	@Environment(\.checkForUpdates) private var checkForUpdates
 	/// The app's downloads (the app gives them), if any.
 	@Environment(Downloads.self) private var downloads: Downloads?
 
@@ -85,7 +86,8 @@ struct PiPage: View {
 				self.model
 				?? PiWindowModel(
 					route: directory?.pi(pi)?.routes.first ?? pi.presumedRoute(),
-					shown: linkedRoute ?? route, localPi: started, refreshPis: refreshPis, downloads: downloads)
+					shown: linkedRoute ?? route, localPi: started, refreshPis: refreshPis,
+					checkForUpdates: checkForUpdates, downloads: downloads)
 			self.model = model
 			windowPage.show(model, of: pi)
 			// The window's model, its page with it, lives as long as the run: a page switched away from goes once its
