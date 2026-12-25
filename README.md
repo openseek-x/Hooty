@@ -98,7 +98,7 @@ macOS 开发版可以直接编译，需要 Xcode：
 cd apps/roam-mac && xcodebuild -scheme Pi -derivedDataPath build/dd build
 ```
 
-Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个平台的正式安装包也还没做：上游的打包脚本要用它自己仓库里的 `packages/`、签名证书和更新地址，要先改成我们的。macOS 已有 GitHub Actions 自动构建和自动更新，见下。
+Windows 版只能在 Windows 上编译，还没有在本仓库里试过；Windows 安装包也还没做：上游的打包脚本要用它自己仓库里的 `packages/`、签名证书和更新地址，要先改成我们的。macOS 已有 GitHub Actions 自动构建和自动更新，见下。
 
 ### macOS 发布通道
 
@@ -106,7 +106,8 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个
 
 - 首次使用前，在终端运行一次 `apps/roam-mac/scripts/setup-mac-channel.sh`：在登录钥匙串里为 `hooty-mac` 生成 Sparkle 密钥，把私钥设成仓库密钥 `SPARKLE_PRIVATE_KEY`、公钥设成仓库变量 `MAC_SPARKLE_PUBLIC_KEY`。私钥不要提交，丢了这个密钥所有已装的 Hooty 都收不到更新。
 - 没有 Apple 开发者证书，应用是 ad-hoc 签名的：第一次安装打开时系统会拦截，去“系统设置 → 隐私与安全性”点“仍要打开”。之后的自动更新不再需要这一步。
-- 下载地址：<https://github.com/openseek-x/Hooty/releases/tag/mac>（Release 里最新的 `Hooty-<版本号>.dmg`，例如 `Hooty-1.11.0.dmg`），更新 feed 是同一 Release 里的 `appcast.xml`。
+- 下载地址：<https://github.com/openseek-x/Hooty/releases/tag/mac>（Release 里最新的 `Hooty-<版本号>.dmg`，例如 `Hooty-0.0.1.dmg`），更新 feed 是同一 Release 里的 `appcast.xml`。
+- 版本号：应用版本（`CFBundleShortVersionString`）取自 `apps/roam-mac/version.txt`，从 `0.0.1` 开始；每次构建的 `CFBundleVersion` 是提交时间到分钟（UTC），Sparkle 按它判断新旧。发布成功后会给构建的提交打 `v<版本号>` 标签（例如 `v0.0.1`，同一版本再构建时移动标签），并把自上次发布以来的提交写成更新说明，放进 GitHub Release 和 appcast（Sparkle 更新时显示）。
 - 手动发布：在 Actions 里运行“macOS 发布”，或在本地 `gh workflow run mac.yml --ref main`。同一个提交重复运行不会重复发布（版本号是提交时间到分钟）。
 - 本地复现构建：`node apps/roam-mac/scripts/pieces-hooty.ts --out "$TMPDIR/pieces"`（要用 Node 26.15.1），再在 `apps/roam-mac` 里依次运行 `./scripts/payload.sh "$TMPDIR/pieces"`、`PI_VARIANT=public PI_FEED_URL=… PI_SPARKLE_PUBLIC_KEY=… ./scripts/build-app.sh`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/sign-app.sh "build/Hooty.app"`、`PI_VARIANT=public ./scripts/smoke-app.sh "build/Hooty.app"`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/dmg.sh "build/Hooty.app"`。
 - 应用名和 bundle id 已改成 Hooty 的（发布版 `Hooty` / `com.hooty.app`，本地开发版 `Hooty Dev` / `com.hooty.app.dev`）；发布后再改 bundle id 已装用户就收不到更新。
@@ -121,4 +122,4 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过。两个
 - 电脑上正在跑的网站可以从别处打开：在设置的“Hooty 云 → 端口转发”里填端口，得到只有自己登录后能开的网址；要给别人看，再开一个有截止时间的分享，用密码或公开，随时能停。海外站已支持本机和添加的独立机器。选择机器后再填端口。分享时限为 1 分钟至 30 天。独立机器只能确认转发编号和端口，换用同一端口运行其他服务前要先停止分享。本机为 Windows 时，网站停过一次就要重新分享。
 - 各种语言的界面文案都不写 Radius 了：中文是“Hooty 云”，其他语言是“Hooty Cloud”。把 Hooty 叫作“Pi”的句子、插件页里上游的版本要求和文档名（Pi Roam）还没换，报错详情里的英文原文也还会写 Radius。
 - 目前只在手机尺寸的浏览器中完成了受限环境验收，尚未在真实手机上验证公网访问。
-- 桌面外壳的默认名称、签名和更新地址仍沿用上游配置。
+- 桌面外壳的默认名称、bundle id 和更新地址已改成 Hooty 自己的；没有 Apple 开发者证书，仍是 ad-hoc 签名。

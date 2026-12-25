@@ -32,6 +32,9 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          # 完整历史和 tag，用于生成更新说明和打版本 tag。
+          fetch-depth: 0
 
       - name: 选择 Xcode 并检查 macOS SDK
         run: |
@@ -94,6 +97,35 @@ jobs:
         working-directory: apps/roam-mac
         run: DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/dmg.sh "build/Hooty.app"
 
+      - name: 生成更新说明
+        run: |
+          set -euo pipefail
+          short="$(tr -d '[:space:]' < apps/roam-mac/version.txt)"
+          tag="v$short"
+          # 同一版本再构建时，与上次构建的提交比；新版本第一次构建时，与上一个版本 tag 比；没有 tag 时取最近 20 条提交。
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            range="$tag..HEAD"
+          elif prev="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null)"; then
+            range="$prev..HEAD"
+          else
+            range=""
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo "## 更新说明"
+            echo
+            if [ -n "$range" ]; then
+              git log --no-merges --pretty=format:'- %s' "$range" || true
+            else
+              git log --no-merges --pretty=format:'- %s' -n 20 HEAD || true
+            fi
+            echo
+          } >"$notes"
+          if ! grep -q '^- ' "$notes"; then
+            echo "- 没有新的提交说明" >>"$notes"
+          fi
+          cat "$notes"
+
       - name: 生成 appcast 并发布
         working-directory: apps/roam-mac
         env:
@@ -104,9 +136,9 @@ jobs:
           bin="$(./scripts/sparkle-tools.sh "$RUNNER_TEMP/sparkle")"
           folder="$RUNNER_TEMP/publish"
           ./scripts/appcast-github.sh "$bin" build/dist/Hooty.dmg "$PI_FEED_URL" \
-            "https://github.com/${MAC_REPO}/releases/download/${MAC_RELEASE_TAG}/" "$folder"
+            "https://github.com/${MAC_REPO}/releases/download/${MAC_RELEASE_TAG}/" "$folder" "$RUNNER_TEMP/notes.md"
           if [ -d "$folder" ]; then
-            ./scripts/publish-github.sh "$folder" "$MAC_RELEASE_TAG" "$MAC_REPO" "$PI_FEED_URL"
+            ./scripts/publish-github.sh "$folder" "$MAC_RELEASE_TAG" "$MAC_REPO" "$PI_FEED_URL" "$RUNNER_TEMP/notes.md"
           else
             echo "频道已经是最新构建，本次没有发布"
           fi

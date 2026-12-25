@@ -11,8 +11,8 @@
 #
 # The version: CFBundleVersion is the commit's committer time in UTC to the minute (`202612100214`, ERNDL-1218,
 # ERNDL-1384), which Sparkle orders builds by; scripts/channel.sh makes the same version from GitHub's committer time,
-# so a change here changes it there too. The short version, the one people read, is Pi Roam's (apps/roam/package.json's
-# `version`, `1.10.0`), which its releases raise.
+# so a change here changes it there too. The short version, the one people read, is Hooty's own (apps/roam-mac/version.txt,
+# three integers; it starts at 0.0.1).
 #
 #   ./scripts/build-app.sh   → build/<the variant's app> (build/Hooty Dev.app), unsigned; build/runtime must exist
 set -euo pipefail
@@ -27,10 +27,10 @@ esac
 	echo "build-app: build/runtime is missing (scripts/payload.sh makes it)" >&2
 	exit 1
 }
-short_version="$(plutil -extract version raw -o - ../roam/package.json)"
+short_version="$(tr -d '[:space:]' < version.txt)"
 # Apple's rule for CFBundleShortVersionString: three integers, no pre-release part.
 [[ "$short_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-	echo "build-app: apps/roam/package.json's version $short_version is not three integers" >&2
+	echo "build-app: apps/roam-mac/version.txt's version $short_version is not three integers" >&2
 	exit 1
 }
 version="$(TZ=UTC git log -1 --format=%cd --date='format-local:%Y%m%d%H%M')"

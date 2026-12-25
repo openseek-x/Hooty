@@ -2,7 +2,7 @@
 # Makes the macOS release channel's appcast for a new DMG, for a GitHub release as the channel (Hooty): the
 # channel holds `appcast.xml` and each build's `<file_name>-<short version>.dmg` (Hooty-<short version>.dmg for the
 # public variant, Hooty-Dev-<short version>.dmg for the dev variant; the short version is CFBundleShortVersionString,
-# e.g. Hooty-1.11.0.dmg) as assets of one rolling prerelease
+# e.g. Hooty-0.0.1.dmg) as assets of one rolling prerelease
 # (`mac`), and the feed lists one item, the newest build, with no deltas (the app downloads the whole DMG).
 #
 # It reads the channel's feed at <feed URL> (404: the first build) and checks its signature; refuses a build that is
@@ -12,21 +12,22 @@
 # and its minimum macOS; runs Sparkle's generate_appcast on the new DMG with <download prefix> as the enclosures' URL
 # prefix (the app's Info.plist names the same feed, so a build only ever follows the channel it was built for); and
 # checks what it made: the feed's signature, its one item being the new build version with the DMG's URL, length and an
-# EdDSA signature that verifies.
+# EdDSA signature that verifies. If <release notes file> (markdown) is given, it is copied beside the DMG as
+# `<file_name>-<short version>.md` and embedded into the item's description, so the app shows it as the update's notes.
 #
 # The key is read from SPARKLE_PRIVATE_KEY (base64 of a 32-byte seed, or of 96 bytes in Sparkle's older format, as
 # generate_keys -x exports it), which is taken out of the environment at once, so no program this runs inherits it.
 # It reaches Sparkle's tools on their standard input only, never a file or an argument. Nothing of the DMGs runs here:
 # Sparkle's tools and hdiutil read them. generate_appcast unpacks into a home of this run's own (CFFIXED_USER_HOME).
 #
-# Writes <folder> (which must not exist) only once all of it succeeded: <DMG>, <feed name> and upload (the files to
-# upload, in order: the DMG, then the feed) and summary.md.
+# Writes <folder> (which must not exist) only once all of it succeeded: <DMG>, <feed name>, version (the short
+# version), upload (the files to upload, in order: the DMG, then the feed) and summary.md.
 #
-#   SPARKLE_PRIVATE_KEY=<base64> ./scripts/appcast-github.sh <Sparkle's bin> <dmg> <feed URL> <download prefix> <folder>
+#   SPARKLE_PRIVATE_KEY=<base64> ./scripts/appcast-github.sh <Sparkle's bin> <dmg> <feed URL> <download prefix> <folder> [<release notes file>]
 set -euo pipefail
 unset CDPATH
-usage="usage: SPARKLE_PRIVATE_KEY=<base64> appcast-github.sh <Sparkle's bin> <dmg> <feed URL> <download prefix> <folder>"
-[ $# = 5 ] || {
+usage="usage: SPARKLE_PRIVATE_KEY=<base64> appcast-github.sh <Sparkle's bin> <dmg> <feed URL> <download prefix> <folder> [<release notes file>]"
+[ $# = 5 ] || [ $# = 6 ] || {
 	echo "$usage" >&2
 	exit 1
 }
@@ -50,6 +51,12 @@ prefix="$4"
 [[ "$feed" =~ ^https://[^/]+/.+/appcast\.xml$ ]] || fail "$feed is no https appcast URL"
 [[ "$prefix" =~ ^https://[^/]+/.+/$ ]] || fail "$prefix is no https folder URL ending in /"
 [ ! -e "$5" ] || fail "$5 exists"
+notes="${6:-}"
+if [ -n "$notes" ]; then
+	[ -f "$notes" ] || fail "$notes is missing"
+	notes="$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")"
+	[ -s "$notes" ] || fail "$notes is empty"
+fi
 parent="$(cd "$(dirname "$5")" && pwd)" || fail "$(dirname "$5") is no folder"
 target="$parent/$(basename "$5")"
 cd "$(dirname "$0")/.."
@@ -157,14 +164,20 @@ esac
 # 3. The feed: generate_appcast on the one new DMG, its enclosures at <download prefix><name>, signed with the key.
 # It writes the feed into the archives folder as appcast.xml.
 cp "$dmg" "$archives/$name"
+# 更新说明和 DMG 同名（扩展名 .md），generate_appcast 会把它作为这一条更新的说明。
+[ -z "$notes" ] || cp "$notes" "$archives/$file_name-$short.md"
 mkdir "$work/home"
-CFFIXED_USER_HOME="$work/home" keyed generate_appcast --download-url-prefix "$prefix" --maximum-versions 1 \
-	"$archives" || fail "generate_appcast failed"
+args=(--download-url-prefix "$prefix" --maximum-versions 1)
+[ -z "$notes" ] || args+=(--embed-release-notes)
+CFFIXED_USER_HOME="$work/home" keyed generate_appcast "${args[@]}" "$archives" || fail "generate_appcast failed"
 took "generate_appcast done"
 
 # 4. What it made: the feed's signature, its one item the new version, the DMG's URL, length and signature.
 made="$archives/$feed_name"
 [ -f "$made" ] || fail "generate_appcast wrote no $feed_name"
+if [ -n "$notes" ]; then
+	grep -q '<description>' "$made" || fail "the new feed has no release notes"
+fi
 keyed sign_update --verify -- "$made" || fail "the new feed does not verify"
 read_feed "$made" "$work/made"
 IFS=$'\t' read -r kind top url length signature found_macos _ <"$work/made"
@@ -177,6 +190,7 @@ check_signed "$archives/$name" "$length" "$signature"
 
 echo "$name" >"$out/upload"
 echo "$feed_name" >>"$out/upload"
+echo "$short" >"$out/version"
 {
 	echo "| $feed | bytes |"
 	echo "| -- | -- |"
