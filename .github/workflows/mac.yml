@@ -36,6 +36,21 @@ jobs:
           # 完整历史和 tag，用于生成更新说明和打版本 tag。
           fetch-depth: 0
 
+      - name: 确定版本号
+        working-directory: apps/roam-mac
+        run: |
+          set -euo pipefail
+          # 版本号由已发布的最新 v* tag 自动递增；还没有版本 tag 时用 version.txt 作为第一个版本。
+          latest="$(git tag --merged HEAD --list 'v*' --sort=-version:refname | head -1 || true)"
+          if [ -n "$latest" ]; then
+            version="$(./scripts/next-version.sh "${latest#v}")"
+          else
+            version="$(tr -d '[:space:]' < version.txt)"
+            ./scripts/next-version.sh "$version" >/dev/null
+          fi
+          printf '%s\n' "$version" > version.txt
+          echo "版本：$version"
+
       - name: 选择 Xcode 并检查 macOS SDK
         run: |
           set -euo pipefail
