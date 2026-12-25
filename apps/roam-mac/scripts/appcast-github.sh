@@ -1,9 +1,9 @@
 #!/bin/bash
-# Makes the macOS release channel's appcast for a new DMG, for a GitHub release as the channel (Hooty): the
-# channel holds `appcast.xml` and each build's `<file_name>-<short version>.dmg` (Hooty-<short version>.dmg for the
-# public variant, Hooty-Dev-<short version>.dmg for the dev variant; the short version is CFBundleShortVersionString,
-# e.g. Hooty-0.0.1.dmg) as assets of one rolling prerelease
-# (`mac`), and the feed lists one item, the newest build, with no deltas (the app downloads the whole DMG).
+# Makes the macOS release channel's appcast for a new DMG, for a GitHub release as the channel (Hooty): the fixed feed
+# release holds `appcast.xml`, and each build's DMG is an asset of its version's release `v<short version>`
+# (Hooty-<short version>.dmg for the public variant, Hooty-Dev-<short version>.dmg for the dev variant; the short
+# version is CFBundleShortVersionString, e.g. Hooty-0.0.2.dmg). The feed lists one item, the newest build, with no deltas
+# (the app downloads the whole DMG).
 #
 # It reads the channel's feed at <feed URL> (404: the first build) and checks its signature; refuses a build that is
 # not newer than the feed's newest (a re-run of the same commit: prints so and exits 0, leaving no <folder>); reads the

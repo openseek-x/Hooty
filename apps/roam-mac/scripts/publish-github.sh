@@ -1,19 +1,20 @@
 #!/bin/bash
-# Publishes what scripts/appcast-github.sh made to a GitHub release: the new DMG first, then the appcast (last), as
-# assets of the rolling prerelease <tag> of <repo>, with the gh CLI (GH_TOKEN, or a signed-in gh). Creates the release
-# as a prerelease when it is missing (so GitHub's `latest` is not this channel). Removes the release's other
-# *.dmg and *.delta assets, which the single-item feed no longer lists; keeps appcast.xml and anything
-# not of ours. Then checks that the feed at <feed URL> serves the bytes just uploaded and names the new build (the
+# Publishes what scripts/appcast-github.sh made to GitHub releases: the new DMG (with the release notes) as a normal
+# release of the version's tag `v<short version>` (from <folder>/version), and the appcast alone to the rolling
+# prerelease <feed tag> (`mac`), whose feed URL installed apps follow. The version release keeps its own DMG; the feed
+# release keeps only appcast.xml (old *.dmg and *.delta assets there are removed). Creates each release when missing: the
+# version release at the built commit (in a git checkout), the feed release as a prerelease so GitHub's `latest` is the
+# version release. Then checks that the feed at <feed URL> serves the bytes just uploaded and names the new build (the
 # asset CDN can answer the old bytes for a moment, so it tries for up to 100 s).
 #
-# With <notes file> (markdown) it becomes the release's notes. In a git checkout it also tags the built commit
+# With <notes file> (markdown) it becomes the version release's notes. In a git checkout it also tags the built commit
 # `v<short version>` (from <folder>/version), moving the tag if the same version was built again, and pushes it.
 #
-#   ./scripts/publish-github.sh <folder> <tag> <repo> <feed URL> [<notes file>]
+#   ./scripts/publish-github.sh <folder> <feed tag> <repo> <feed URL> [<notes file>]
 set -euo pipefail
 unset CDPATH
 [ $# = 4 ] || [ $# = 5 ] || {
-	echo "usage: publish-github.sh <folder> <tag> <repo> <feed URL> [<notes file>]" >&2
+	echo "usage: publish-github.sh <folder> <feed tag> <repo> <feed URL> [<notes file>]" >&2
 	exit 1
 }
 fail() {
@@ -21,11 +22,12 @@ fail() {
 	exit 1
 }
 folder="$(cd "$1" && pwd)"
-tag="$2"
+feed_tag="$2"
 repo="$3"
 feed="$4"
 [ -f "$folder/upload" ] || fail "$folder has no upload list"
 [ -f "$folder/version" ] || fail "$folder has no version"
+[ -f "$folder/appcast.xml" ] || fail "$folder has no appcast.xml"
 short="$(cat "$folder/version")"
 [[ "$short" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$folder/version is no x.y.z version: $short"
 version_tag="v$short"
@@ -35,21 +37,16 @@ if [ -n "$notes" ]; then
 	notes="$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")"
 	[ -s "$notes" ] || fail "$notes is empty"
 fi
-[[ "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "$tag is no release tag"
+[[ "$feed_tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "$feed_tag is no release tag"
+[[ "$version_tag" != "$feed_tag" ]] || fail "the version tag $version_tag is the feed tag"
 [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || fail "$repo is no GitHub repository"
 [[ "$feed" =~ ^https://[^/]+/.+/appcast\.xml$ ]] || fail "$feed is no https appcast URL"
 command -v gh >/dev/null || fail "gh is not installed"
 
-# The release exists (made now as a prerelease when missing).
-if ! gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
-	if [ -n "$notes" ]; then
-		gh release create "$tag" -R "$repo" --prerelease --title "Hooty macOS" --notes-file "$notes" >/dev/null ||
-			fail "cannot create the release $tag"
-	else
-		gh release create "$tag" -R "$repo" --prerelease --title "Hooty macOS" \
-			--notes "Hooty macOS 的自动更新文件，由 GitHub Actions 自动更新，请不要手动修改。" >/dev/null ||
-			fail "cannot create the release $tag"
-	fi
+# The built commit, when in a git checkout: the version release's tag is made there.
+head=""
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	head="$(git rev-parse HEAD)" || fail "cannot read HEAD"
 fi
 
 upload=()
@@ -60,24 +57,39 @@ while IFS= read -r name; do
 	upload+=("$name")
 done <"$folder/upload"
 [ "${#upload[@]}" -gt 0 ] || fail "upload is empty"
-# In the list's order: the DMG first, the feed last, so a feed never lists a file that is not there yet.
+# The appcast is uploaded last, after the DMG is there.
+case " ${upload[*]} " in
+	*" appcast.xml "*) ;;
+	*) fail "upload does not name appcast.xml" ;;
+esac
+
+# The version's release: a normal release, so GitHub's latest release is this version.
+if ! gh release view "$version_tag" -R "$repo" >/dev/null 2>&1; then
+	args=(release create "$version_tag" -R "$repo" --title "Hooty $short")
+	[ -z "$head" ] || args+=(--target "$head")
+	if [ -n "$notes" ]; then
+		args+=(--notes-file "$notes")
+	else
+		args+=(--notes "Hooty macOS $short")
+	fi
+	gh "${args[@]}" >/dev/null || fail "cannot create the release $version_tag"
+fi
+
+# The version release gets the DMG (the appcast lives in the feed release).
 for name in "${upload[@]}"; do
-	gh release upload "$tag" "$folder/$name" -R "$repo" --clobber >/dev/null || fail "cannot upload $name"
+	[ "$name" != "appcast.xml" ] || continue
+	gh release upload "$version_tag" "$folder/$name" -R "$repo" --clobber >/dev/null ||
+		fail "cannot upload $name to $version_tag"
 done
 
-# Remove what the feed no longer lists (older DMGs and deltas).
-keep=" $(printf '%s ' "${upload[@]}")"
-while IFS= read -r name; do
-	[ -n "$name" ] || continue
-	case "$name" in
-		*.dmg | *.delta) ;;
-		*) continue ;;
-	esac
-	case "$keep" in
-		*" $name "*) continue ;;
-	esac
-	gh release delete-asset "$tag" "$name" -R "$repo" -y >/dev/null || fail "cannot remove the old asset $name"
-done < <(gh release view "$tag" -R "$repo" --json assets -q '.assets[].name')
+# The feed release: the rolling prerelease whose appcast installed apps follow.
+if ! gh release view "$feed_tag" -R "$repo" >/dev/null 2>&1; then
+	gh release create "$feed_tag" -R "$repo" --prerelease --title "Hooty macOS 更新源" \
+		--notes "Hooty macOS 的自动更新源，由 GitHub Actions 自动更新，请不要手动修改。" >/dev/null ||
+		fail "cannot create the feed release $feed_tag"
+fi
+gh release upload "$feed_tag" "$folder/appcast.xml" -R "$repo" --clobber >/dev/null ||
+	fail "cannot upload appcast.xml to $feed_tag"
 
 # The feed GitHub serves is the one just made.
 newest="$(/usr/bin/python3 -I "$(dirname "$0")/appcast-feed.py" "$folder/appcast.xml" | awk -F '\t' 'NR == 1 { print $2 }')"
@@ -95,13 +107,25 @@ rm -f "$folder/served.xml"
 [ "$served" = 1 ] || fail "$feed does not serve the feed just uploaded"
 echo "publish-github: $feed serves build $newest"
 
-# The release's notes: the commits this build adds.
+# The feed release keeps only appcast.xml: old DMGs and deltas live in their version releases now.
+while IFS= read -r name; do
+	[ -n "$name" ] || continue
+	case "$name" in
+		*.dmg | *.delta) ;;
+		*) continue ;;
+	esac
+	gh release delete-asset "$feed_tag" "$name" -R "$repo" -y >/dev/null ||
+		fail "cannot remove the old asset $name from $feed_tag"
+done < <(gh release view "$feed_tag" -R "$repo" --json assets -q '.assets[].name')
+
+# The version release's notes: the commits this build adds.
 if [ -n "$notes" ]; then
-	gh release edit "$tag" -R "$repo" --notes-file "$notes" >/dev/null || fail "cannot update the notes of $tag"
+	gh release edit "$version_tag" -R "$repo" --notes-file "$notes" >/dev/null ||
+		fail "cannot update the notes of $version_tag"
 fi
 
 # The version tag points at the built commit (moved when the same version is built again).
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if [ -n "$head" ]; then
 	git tag -f "$version_tag" HEAD >/dev/null || fail "cannot make the tag $version_tag"
 	git push --force origin "refs/tags/$version_tag" >/dev/null 2>&1 || fail "cannot push the tag $version_tag"
 	echo "publish-github: tagged $version_tag"

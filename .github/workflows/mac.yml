@@ -1,6 +1,7 @@
 # Hooty 的 macOS 发布通道：手动触发（或 main 有新提交）时，构建带 Hooty 界面的 Hooty.app（public 版），按 ad-hoc
-# 签名打包成 DMG，生成 Sparkle 签名过的 appcast，发布到 GitHub Release（固定标签 mac）的 assets。已装的 Hooty 每 4 小时
-# 检查一次这个 appcast，自动下载并在退出或点“Restart to Update”时安装。
+# 签名打包成 DMG，生成 Sparkle 签名过的 appcast。每个版本的 DMG 和更新说明发布到 `v<版本号>` 的 GitHub Release，
+# appcast 发布到固定预发布 `mac` 的 appcast.xml，作为已安装 Hooty 的更新源（每 4 小时检查一次，自动下载并在退出
+# 或点“Restart to Update”时安装）。
 #
 # 首次使用前，由有仓库权限的人在自己的终端里运行一次 apps/roam-mac/scripts/setup-mac-channel.sh，生成 Sparkle 密钥并
 # 设置 SPARKLE_PRIVATE_KEY（secret）和 MAC_SPARKLE_PUBLIC_KEY（variable）。
@@ -27,7 +28,7 @@ jobs:
     env:
       PI_VARIANT: public
       PI_FEED_URL: https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml
-      MAC_RELEASE_TAG: mac
+      MAC_FEED_TAG: mac
       MAC_REPO: ${{ github.repository }}
     steps:
       - name: 检出代码
@@ -150,10 +151,11 @@ jobs:
           set -euo pipefail
           bin="$(./scripts/sparkle-tools.sh "$RUNNER_TEMP/sparkle")"
           folder="$RUNNER_TEMP/publish"
+          version="$(tr -d '[:space:]' < version.txt)"
           ./scripts/appcast-github.sh "$bin" build/dist/Hooty.dmg "$PI_FEED_URL" \
-            "https://github.com/${MAC_REPO}/releases/download/${MAC_RELEASE_TAG}/" "$folder" "$RUNNER_TEMP/notes.md"
+            "https://github.com/${MAC_REPO}/releases/download/v${version}/" "$folder" "$RUNNER_TEMP/notes.md"
           if [ -d "$folder" ]; then
-            ./scripts/publish-github.sh "$folder" "$MAC_RELEASE_TAG" "$MAC_REPO" "$PI_FEED_URL" "$RUNNER_TEMP/notes.md"
+            ./scripts/publish-github.sh "$folder" "$MAC_FEED_TAG" "$MAC_REPO" "$PI_FEED_URL" "$RUNNER_TEMP/notes.md"
           else
             echo "频道已经是最新构建，本次没有发布"
           fi
