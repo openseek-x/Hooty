@@ -71,6 +71,51 @@ async function fixture(rows: "short" | "tall" = "short", expectErrors?: string) 
 	};
 }
 
+it("previews a turn outside the drawn window, jumps to it and keeps the reader there during a reply", async () => {
+	const w = await transcriptPage({ name: "Turns" }, async () => ({}));
+	const writer = await w.probe();
+	const append = async (i: number) => {
+		await writer.say({ from: w.reader, text: `Question ${i}` }, context);
+		await writer.stream({ text: `**Answer** ${i}`, thinking: "private reasoning", deltas: 1 }, context);
+	};
+	await append(1);
+	await append(2);
+	w.show();
+	const view = await scroller();
+	await w.page.screen.findByText("Question 2");
+	await w.page.loaded();
+	assert.equal(document.querySelector("[data-turn-navigation]"), null, "short conversations have no marks");
+	for (let i = 3; i <= 18; i++) await append(i);
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-turn]").length, 18));
+	// Reopen at the tail so the first question is no longer drawn.
+	w.page.render(null);
+	await waitFor(() => assert.ok(!view.isConnected));
+	w.show();
+	const reopened = await scroller();
+	const first = await w.page.screen.findByRole("button", { name: "Question 1" });
+	assert.equal(reopened.querySelector(`[data-scroll-anchor="entry:${first.getAttribute("data-turn")}"]`), null);
+	await w.page.user.hover(first);
+	const card = await waitFor(() => {
+		const preview = document.querySelector("[data-turn-preview]");
+		assert.ok(preview);
+		return preview;
+	});
+	assert.equal(card.querySelector("strong")?.textContent, "Question 1");
+	assert.equal(card.querySelector("span")?.textContent, "Answer 1");
+	await w.page.user.click(first);
+	await waitFor(() => assert.equal(first.getAttribute("aria-current"), "location"));
+	assert.ok(reopened.querySelector("[data-reveal-entry]")?.textContent?.includes("Question 1"));
+	assert.ok(!card.isConnected);
+	await writer.say({ from: w.reader, text: "Next question" }, context);
+	await writer.stream({ text: "A new reply", deltas: 4, every: 20 }, context);
+	await waitFor(() => assert.ok(reopened.textContent?.includes("A new reply")));
+	assert.ok(reopened.scrollTop <= 1);
+	await w.page.user.click(w.page.screen.getByRole("button", { name: "Scroll to the end" }));
+	await waitFor(() =>
+		assert.equal(document.querySelector("[data-turn][aria-current]")?.getAttribute("aria-label"), "Next question"),
+	);
+});
+
 it("reveals an stored request at its committed ID without paging from the tail", async () => {
 	const w = await fixture();
 	w.showMessage(w.ask);

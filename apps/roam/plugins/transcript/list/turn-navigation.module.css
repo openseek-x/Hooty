@@ -1,0 +1,124 @@
+/* The transcript at this width has a 32px inset. Keep the marks and their hit area inside it. */
+.navigation {
+	display: none;
+}
+
+@media (any-pointer: fine) {
+	@container (inline-size > 42rem) {
+		.navigation {
+			position: absolute;
+			inset-block: 0;
+			inset-inline-start: 4px;
+			z-index: 3;
+			display: flex;
+			align-items: center;
+			pointer-events: none;
+		}
+	}
+
+	@container (inline-size > 52rem) {
+		.navigation {
+			inset-inline-start: 12px;
+		}
+	}
+}
+
+.rail {
+	position: relative;
+	max-block-size: min(60%, 300px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	pointer-events: auto;
+}
+
+.mark,
+.earlier {
+	display: flex;
+	align-items: center;
+	background: none;
+	border: none;
+	margin: 0;
+	padding: 0;
+	padding-inline-start: 4px;
+	inline-size: 28px;
+	block-size: 10px;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+}
+
+.earlier {
+	font: 600 12px / 1 var(--semantic-font-family-ui);
+	block-size: 18px;
+}
+
+.mark::before {
+	content: "";
+	block-size: 2px;
+	inline-size: 6px;
+	border-radius: 1px;
+	background: currentColor;
+	opacity: 0.28;
+	transition:
+		inline-size var(--semantic-transition-fade),
+		opacity var(--semantic-transition-fade);
+}
+
+.mark[aria-current]::before {
+	inline-size: 14px;
+	opacity: 0.85;
+}
+
+.mark:has(+ .mark + .mark:hover)::before,
+.mark:hover + .mark + .mark::before {
+	inline-size: 13px;
+}
+
+.mark:has(+ .mark:hover)::before,
+.mark:hover + .mark::before {
+	inline-size: 18px;
+	opacity: 0.55;
+}
+
+.mark:is(:hover, :focus-visible)::before {
+	inline-size: 24px;
+	opacity: 1;
+}
+
+.mark:focus-visible,
+.earlier:focus-visible {
+	outline: 1px solid var(--semantic-color-focus-ring);
+	outline-offset: -1px;
+}
+
+.preview {
+	position: absolute;
+	inset-inline-start: calc(100% + 10px);
+	transform: translateY(-50%);
+	inline-size: min(320px, 65cqi);
+	padding: 10px 12px;
+	border-radius: 12px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: 0 6px 20px rgb(0 0 0 / 10%);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.preview strong {
+	display: block;
+	font-weight: 600;
+	color: var(--semantic-color-text-primary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.preview span {
+	display: -webkit-box;
+	margin-block-start: 4px;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+}

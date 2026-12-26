@@ -84,12 +84,14 @@ const STEER_FRAMES = 60;
 type Visit = { readonly entry: number; readonly resume: boolean; isPlaced(): boolean; placed(): void };
 
 /** What the list draws and reports. */
-type Reveal = { readonly visit: Visit; readonly key: string | undefined };
+export type Reveal = { readonly visit: Visit; readonly key: string | undefined };
 
 export type PlainListProps<R extends { readonly key: string }> = {
 	readonly rows: readonly R[];
 	/** Draws a row (memoized by the row: an unchanged row is the same object). */
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
+	/** Optional navigation beside the list. Rows outside the drawn window have no element yet. */
+	readonly renderNavigation?: (rowAt: (at: number) => HTMLElement | undefined) => ReactNode;
 	/** The row's identity for scroll restoration, separate from a live row's render key. */
 	readonly anchorOf: (row: R) => string;
 	/** A previous anchor that still names the row, such as a streaming answer's key after commit. */
@@ -400,6 +402,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	/** The drawn row at index `at` (its wrapper). */
 	const rowAt = useCallback((at: number) => {
 		const { edge, start } = state.current;
+		if (at !== 0 && at < start) return undefined;
 		return content.current?.children[at === 0 ? 0 : (edge ? 1 : 0) + at - start] as HTMLElement | undefined;
 	}, []);
 
@@ -849,6 +852,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				</div>
 			</div>
 			<div className={styles.fade} aria-hidden="true" />
+			{props.renderNavigation?.(rowAt)}
 			<div className={styles.actions}>
 				{/* Always there, so it fades and scales in and out; out of the tab order while hidden. */}
 				<span className={styles.toEnd} data-transcript-to-end="" data-shown={shown ? "" : undefined}>

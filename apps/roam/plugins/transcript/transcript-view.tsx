@@ -43,7 +43,8 @@ import { type HandedShown, useHandedSends } from "./handed-sends.tsx";
 import { WaitingLines } from "./in-place.ts";
 import { useKnownMentions } from "./known-mentions.ts";
 import listStyles from "./list/plain-list.module.css";
-import { PlainList } from "./list/plain-list.tsx";
+import { PlainList, type Reveal } from "./list/plain-list.tsx";
+import { TurnNavigation } from "./list/turn-navigation.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { copyWithMentions } from "./mention-copy.ts";
@@ -378,6 +379,9 @@ function Conversation(
 		() => (request === undefined ? undefined : { visit: request, key: revealRow }),
 		[revealRow, request],
 	);
+	// An in-list jump lasts only for this visit. A new address gets its own reveal as before.
+	const [jump, setJump] = useState<{ request: MessageRequest | undefined; target: Reveal }>();
+	if (jump && jump.request !== request) setJump(undefined);
 	// One per shown conversation (`Conversation` is keyed by it): the texts there as it opens show at once.
 	const [reveals] = useState(() => new Reveals(openedTexts(committed, model.live.get("answer"))));
 	const [waiting] = useState(() => new WaitingLines());
@@ -512,7 +516,15 @@ function Conversation(
 											anchorOf={scrollAnchor}
 											anchorAliasOf={scrollAnchorAlias}
 											restoreAnchor={restoreAnchor}
-											reveal={reveal}
+											reveal={jump?.target ?? reveal}
+											renderNavigation={(rowAt) => (
+												<TurnNavigation
+													rows={committed}
+													scroller={scroller}
+													rowAt={rowAt}
+													onJump={(target) => setJump({ request, target })}
+												/>
+											)}
 											deferEarlier={deferEarlier}
 											earlier={committed[0]?.kind === "edge" && committed[0].more}
 											growing={busy}

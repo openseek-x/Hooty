@@ -29,6 +29,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 | 文件（`apps/roam/` 下） | 改了什么 | 为什么不用插件 |
 |---|---|---|
+| `plugins/transcript/list/`、`plugins/transcript/transcript-view.tsx` | [长对话左侧的轮次导航](apps/roam/docs/development-records/2026-12-26-长对话轮次导航.md)支持悬停预览、点击跳转和当前位置高亮 | 列表只渲染部分消息，插件拿不到已加载的完整轮次和列表的定位方法 |
 | `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 消息下方支持编辑、回到这里和复制。编辑发送后在当前对话替换该条及后续内容，保留原草稿，不回滚文件 | 消息行没有操作扩展点，`plugins/harness/` 和会话进程在同一事务中更新模型上下文与可见记录 |
 | `plugins/sessions/` | 用户消息和 AI 回复下方的「从这里分叉」新建独立会话，继承原会话的共享或私有状态，只保留截至所选消息（含）的历史和模型上下文。侧边栏可分别进入。共用工作目录，不复制文件、不重跑工具 | 原生分支只在同一会话内，新增服务端协调两个会话进程传递历史，按原权限创建副本 |
 | `plugins/home/server.ts` | 全新安装默认打开新会话 | 上游只允许在没设置过时占位，插件抢不过自带首页 |
