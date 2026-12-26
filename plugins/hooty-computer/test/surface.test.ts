@@ -661,3 +661,34 @@ it("no substitution of object, operation, window, control receipt or delivery re
 		);
 	}
 });
+
+it("an unreadable security label halts before mutation and permits only a fresh lookup on a new turn", async (t) => {
+	const log: string[] = [];
+	const {
+		a: app,
+		use,
+		grant,
+		desk,
+	} = host(t, async (cmd) => {
+		log.push(cmd.op);
+		if (cmd.op === "windows") return listing;
+		return { status: "labelUnavailable" };
+	});
+	await grant(app);
+	await use({ op: "open", app });
+	assert.deepEqual(await use({ op: "locate", app, operation: "fill" }), {
+		status: "labelUnavailable",
+	});
+	assert.equal((await use({ op: "candidates" })).status, "stopped");
+	assert.equal(
+		(await use({ op: "fill", app, snapshot, ref, text: "no" })).status,
+		"stopped",
+	);
+	assert.deepEqual(log, ["windows", "windows", "observe"]);
+	assert.ok(desk.begin(scope, "next"));
+	const after = await use({ op: "resume" }, "next");
+	assert.equal(after.status, "listed");
+	assert.equal(after.snapshot, undefined);
+	assert.equal(after.windowRef, undefined);
+	assert.deepEqual(log, ["windows", "windows", "observe"]);
+});

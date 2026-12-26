@@ -252,7 +252,14 @@ import AppKit
             ? [kAXTitleAttribute, kAXPlaceholderValueAttribute, kAXDescriptionAttribute]
             : [kAXTitleAttribute, kAXDescriptionAttribute]
         for key in keys where item.attributes.contains(key) {
-            guard let raw = try read(item.element, key, optional: true) else { continue }
+            // AppKit sometimes advertises AXDescription on an unlabelled
+            // editor and then returns .failure rather than .noValue. A failed
+            // read cannot establish that the field has no sensitive label.
+            let raw: CFTypeRef?
+            do { raw = try read(item.element, key, optional: true) } catch Refusal.unavailable {
+                throw Refusal.labelUnavailable
+            }
+            guard let raw else { continue }
             guard let text = raw as? String else { throw Refusal.unsupported }
             try labels.add(text, key: key, visible: !field || key != kAXDescriptionAttribute)
         }

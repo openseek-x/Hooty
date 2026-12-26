@@ -29,7 +29,8 @@ public enum Scope {
 
 public enum Refusal: Error, Equatable, Sendable {
     case outOfScope, missingSystemPermission, needsApplicationGrant, busy, stopped
-    case stale, unsupported, sensitiveField, invalidText, noChange, confirmationExpired, unavailable
+    case stale, unsupported, sensitiveField, labelUnavailable, invalidText, noChange, confirmationExpired,
+        unavailable
     case foreground, actionDeclined, actionExpired, actionNotVisible, permissionRevoked
 }
 

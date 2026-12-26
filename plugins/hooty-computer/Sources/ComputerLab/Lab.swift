@@ -120,6 +120,7 @@ import ComputerCore
                 try await VisionSmoke.run()
                 print(
                     "ScreenCaptureKit: overlapping local swatches isolated, secure field blocked; no image files.")
+            case ["labelled-editor-service"]: SurfaceSmoke.editorService()
             case ["surface-service"], ["surface-smoke"]:
                 // AXPress can pump a nested event loop. Run AppKit's real
                 // lifecycle rather than relying on a bare async main queue.

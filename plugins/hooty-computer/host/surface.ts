@@ -254,6 +254,7 @@ const refusals = new Set([
 	"unavailable",
 	"outOfScope",
 	"sensitiveField",
+	"labelUnavailable",
 	"invalidText",
 	"missingSystemPermission",
 	"busy",

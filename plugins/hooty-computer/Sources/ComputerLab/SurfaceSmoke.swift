@@ -287,7 +287,7 @@ extension SurfaceSmoke {
     }
     func menuNeedsUpdate(_ menu: NSMenu) { touchedRecent = true }
     @objc private func tracking() { tracked = true }
-    @objc private func create(_ sender: NSMenuItem) {
+    @objc fileprivate func create(_ sender: NSMenuItem) {
         presses += 1
         for _ in 0..<(extra ? 2 : 1) {
             let window = NSWindow(
@@ -307,6 +307,18 @@ extension SurfaceSmoke {
 }
 
 extension SurfaceSmoke {
+    // A standalone, labelled document. The original Boop sample is tested
+    // separately without adding a label or patching any of its AX responses.
+    @MainActor static func editorService() {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let fixture = SampleDocumentMenu()
+        fixture.create(fixture.entry)
+        Task { @MainActor in
+            do { try await SurfaceWire.serveLocal() } catch { exit(1) }
+            NSApp.terminate(nil)
+        }
+        withExtendedLifetime(fixture) { NSApp.run() }
+    }
     private func documentMenu() async throws {
         let fixture = SampleDocumentMenu()
         let previous = NSApp.mainMenu

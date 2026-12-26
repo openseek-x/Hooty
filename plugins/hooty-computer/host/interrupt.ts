@@ -31,6 +31,8 @@ const issues: Record<string, string> = {
 	declined: "你拒绝了这次访问，未打开应用。不会改用其他应用重试。",
 	expired: "授权请求已过期，未继续操作。",
 	locked: "Mac 当前无法进行交互。请解锁并回到本机后告诉我继续。",
+	labelUnavailable:
+		"应用没有返回可核验的控件标签，无法排除敏感字段。这一步未执行。请在 Mac 上检查或自行处理该界面，完成后告诉我继续。",
 	sensitiveField:
 		"当前界面含受保护的输入框。请在 Mac 上自行处理，离开该界面后告诉我继续。不要发送密码或验证码。",
 	unsupported: "当前界面没有可安全执行的操作。请处理当前界面后告诉我继续。",
@@ -66,6 +68,7 @@ export const blocks = (status: string) =>
 		"expired",
 		"locked",
 		"sensitiveField",
+		"labelUnavailable",
 		"unsupported",
 		"unavailable",
 		"outOfScope",
@@ -81,6 +84,7 @@ export const mayResume = (status: string) =>
 		"missing_system_permission",
 		"locked",
 		"sensitiveField",
+		"labelUnavailable",
 		"unsupported",
 		"unavailable",
 		"ambiguous",

@@ -1,28 +1,28 @@
-import { it } from "node:test";
 import assert from "node:assert/strict";
+import { it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import {
-	testServer,
-	testHarness,
 	TEST_MODEL_PROVIDER,
+	testHarness,
+	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import {
-	ROOT_CONVERSATION_ID,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
+	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
-import { choose, tool } from "./agent-choice.ts";
-import { plugin } from "./setup.ts";
-import { monitor } from "./monitor.ts";
-import { provision } from "./surface-port.ts";
-import { registerPilot } from "./native-setup.ts";
 import { scopeOf } from "../host/desk.ts";
 import { runtime } from "../host/runtime.ts";
+import { choose, tool } from "./agent-choice.ts";
+import { monitor } from "./monitor.ts";
+import { registerPilot } from "./native-setup.ts";
+import { plugin } from "./setup.ts";
+import { provision, upstreamEditor } from "./surface-port.ts";
 
 const external = process.env.HOOTY_COMPUTER_NATIVE_TEST === "native-ax-test";
 // The identical script runs on both targets. No application or window names,
@@ -47,6 +47,83 @@ for(const [ordinal,{app}] of inventory.targets.entries()){
     results.push('verified:'+role);
 }
 return results.sort().join(' ');`;
+
+// This remains a separate real editor check, not a synthetic success. Some
+// AppKit versions return .failure for the upstream editor's AXDescription.
+// Demand a *specific* pre-write stop in that case. If the label is readable,
+// the exact original fill and readback test must pass instead.
+if (!external)
+	it("upstream Boop: verify the edit or prove a label failure blocked all writes", async (t) => {
+		const server = await testServer(
+			{ plugins: [TEST_MODEL_PROVIDER, plugin] },
+			context,
+		);
+		try {
+			const desk = await until(
+				await server.host.registry(runtime, context),
+				(v) => !!v,
+				within("surface registry", context),
+			);
+			assert.ok(desk);
+			const steps: string[] = [];
+			desk.registerNative(
+				"上游编辑器",
+				() => {
+					const port = upstreamEditor();
+					return {
+						close: port.close,
+						async send(command) {
+							steps.push(command.op);
+							return port.send(command);
+						},
+					};
+				},
+				undefined,
+				async () => ({ status: "granted" }),
+			);
+			const h = await testHarness(server, { plugins: [plugin] }, context);
+			try {
+				const code =
+					tool +
+					choose("上游编辑器", "仅在隔离上游编辑器中验证空白多行字段。") +
+					`const label=undefined;const outcome=await (async()=>{${perform}})();
+ if(outcome!=='binding:labelUnavailable')return outcome;
+ const later=await ask({op:'candidates'});return outcome+':'+later.status;`;
+				h.respond([
+					fauxAssistantMessage([fauxToolCall("codemode", { code })], {
+						stopReason: "toolUse",
+					}),
+					fauxAssistantMessage("done"),
+				]);
+				assert.equal(
+					(await h.ask("独立检查上游离线编辑器，无法确认字段就停止。", context))
+						.status,
+					"done",
+				);
+				const response = h.results().at(-1);
+				assert.ok(response);
+				assert.equal(response.isError, false, response.text.slice(0, 180));
+				const outcome = response.text.trimEnd().split("\n").at(-1);
+				if (outcome === "binding:labelUnavailable:stopped") {
+					assert.deepEqual(steps, ["windows", "windows", "observe"]);
+					t.diagnostic(
+						"Boop: cannot read an advertised label. Inspection stopped; no write or fallback. This is NOT a successful editor write.",
+					);
+				} else {
+					assert.equal(outcome, "verified:textArea");
+					assert.equal(steps.filter((x) => x === "fill").length, 1);
+					t.diagnostic(
+						"Boop: accessible labels; verified exactly one blank fill.",
+					);
+				}
+				assert.deepEqual([h.errors, server.errors], [[], []]);
+			} finally {
+				await h.close(context);
+			}
+		} finally {
+			await server.close(context);
+		}
+	});
 
 it("one real Pi Worker, same native calls for unrelated layouts and roles; no preselected target", async (t) => {
 	const server = await testServer(
