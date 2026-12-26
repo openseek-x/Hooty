@@ -323,6 +323,12 @@ private struct Reply: Encodable {
         let bridge = Bridge()
         signal(SIGPIPE, SIG_IGN)
         let args = Array(CommandLine.arguments.dropFirst())
+        // A desktop helper must never fall back to a pilot, raw CLI or
+        // synthetic profile on malformed input or failed authentication.
+        if PilotChannel.desktop {
+            do { try await DesktopBroker.start(args) } catch { exit(77) }
+            return
+        }
         do {
             if args.isEmpty, Bundle.main.bundleIdentifier == PilotChannel.bundleID {
                 if !PilotChannel.native { try showPilotPermission() }

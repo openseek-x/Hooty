@@ -8,6 +8,7 @@ umask 077
 cli=(node --conditions=source --disable-warning=ExperimentalWarning "$ROOT/apps/roam/src/bin.ts")
 export HOOTY_COMPUTER_TREE=0 HOOTY_COMPUTER_INTERACTION=0 HOOTY_COMPUTER_VISION=0
 case "${1:-check}" in
+ desktop-test) exec ./Lab/test-desktop.sh ;;
  native-build) exec python3 Lab/build-native.py ;;
  consent-build) exec python3 Lab/build-native.py --consent ;;
  consent-visible)
@@ -82,5 +83,5 @@ case "${1:-check}" in
     shift
     if [ "$#" -eq 0 ]; then set -- test/*.test.ts; fi
     node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=2 --test-force-exit --test-timeout=60000 --import @earendil-works/pi-roam/v1/testing/register "$@" ;;
- *) echo 'usage: ./plugin.sh consent-visible|consent-build|consent-test|consent-trial|access-test|access-trial|check|test|verify|pilot-build|pilot-test|pilot-ax-test|tree-build|tree-test|tree-ax-test|interaction-build|interaction-test|interaction-ax-test|vision-build|vision-test|vision-ax-test|surface-test|native-build|native-test|native-ax-test|apps-local-test|apps-build|apps-test|apps-ax-test' >&2; exit 2 ;;
+ *) echo 'usage: ./plugin.sh desktop-test|consent-visible|consent-build|consent-test|consent-trial|access-test|access-trial|check|test|verify|pilot-build|pilot-test|pilot-ax-test|tree-build|tree-test|tree-ax-test|interaction-build|interaction-test|interaction-ax-test|vision-build|vision-test|vision-ax-test|surface-test|native-build|native-test|native-ax-test|apps-local-test|apps-build|apps-test|apps-ax-test' >&2; exit 2 ;;
 esac

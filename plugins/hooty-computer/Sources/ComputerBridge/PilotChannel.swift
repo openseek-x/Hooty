@@ -4,16 +4,20 @@ import Darwin
 import Security
 
 /// Launch Services gives the app its own TCC identity. Only an identical, signed
-/// relay can exchange messages with it. Never expose a TCP or persistent listener.
-/// The caller is NOT trusted for arbitrary apps. Only dedicated offline targets can be launched.
+/// relay can exchange messages with it. In desktop mode, also require a live
+/// launch witness; the older pilot handshake alone cannot open this channel.
 enum PilotChannel {
+    static let desktop = ["com.hooty.app.computer", "com.hooty.app.dev.computer"].contains(
+        Bundle.main.bundleIdentifier ?? "")
     static let apps = Bundle.main.bundleIdentifier == "local.hooty.AppPilot"
     static let access = Bundle.main.bundleIdentifier == "local.hooty.ConsentPilot"
     static let native = access || Bundle.main.bundleIdentifier == "local.hooty.NativePilot"
     static let bundleID =
-        access
-        ? "local.hooty.ConsentPilot"
-        : native ? "local.hooty.NativePilot" : apps ? "local.hooty.AppPilot" : "local.hooty.ComputerPilot"
+        desktop
+        ? (Bundle.main.bundleIdentifier ?? "")
+        : access
+            ? "local.hooty.ConsentPilot"
+            : native ? "local.hooty.NativePilot" : apps ? "local.hooty.AppPilot" : "local.hooty.ComputerPilot"
 
     static func checkBundle() throws {
         var code: SecStaticCode?
@@ -36,7 +40,7 @@ enum PilotChannel {
         return cdhash
     }
 
-    private static func verify(_ fd: Int32, pid: pid_t) throws {
+    static func verify(_ fd: Int32, pid: pid_t) throws {
         var uid: uid_t = 0
         var gid: gid_t = 0
         var other: pid_t = 0
@@ -58,8 +62,8 @@ enum PilotChannel {
         else { throw Refusal.outOfScope }
     }
 
-    private static func directory(_ id: UUID) -> String { "/private/tmp/hooty-cu-" + id.uuidString }
-    private static func socketAt(_ id: UUID, listenHere: Bool) throws -> Int32 {
+    static func directory(_ id: UUID) -> String { "/private/tmp/hooty-cu-" + id.uuidString }
+    static func socketAt(_ id: UUID, listenHere: Bool) throws -> Int32 {
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         addr.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
@@ -87,12 +91,14 @@ enum PilotChannel {
         let fd = try socketAt(id, listenHere: false)
         defer { close(fd) }
         try verify(fd, pid: relay)
+        if desktop { try DesktopWitness.proof(fd, byte: 0x96) }
         guard dup2(fd, STDIN_FILENO) == STDIN_FILENO, dup2(fd, STDOUT_FILENO) == STDOUT_FILENO else {
             throw Refusal.unavailable
         }
     }
 
-    @MainActor static func relay() async throws {
+    @MainActor static func relay(witness: Int32? = nil) async throws {
+        guard desktop == (witness != nil) else { throw Refusal.outOfScope }
         try checkBundle()
         let id = UUID()
         let dir = directory(id)
@@ -110,7 +116,7 @@ enum PilotChannel {
         config.addsToRecentItems = false
         config.promptsUserIfNeeded = false
         config.allowsRunningApplicationSubstitution = false
-        config.arguments = ["--pilot", id.uuidString, String(getpid())]
+        config.arguments = [desktop ? "--desktop" : "--pilot", id.uuidString, String(getpid())]
         let app = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
         guard app.bundleIdentifier == bundleID,
             app.bundleURL?.standardizedFileURL.path == Bundle.main.bundleURL.standardizedFileURL.path,
@@ -122,16 +128,21 @@ enum PilotChannel {
         guard peer >= 0 else { throw Refusal.unavailable }
         defer { close(peer) }
         try verify(peer, pid: app.processIdentifier)
+        if desktop {
+            var proof: UInt8 = 0x96
+            guard write(peer, &proof, 1) == 1 else { throw Refusal.unavailable }
+        }
         unlink(dir + "/app")
         rmdir(dir)
 
         // The listening address no longer exists. EOF on either side tears down the pair.
         var events = [STDIN_FILENO, peer].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+        if let witness { events.append(pollfd(fd: witness, events: Int16(POLLIN), revents: 0)) }
         var bytes = [UInt8](repeating: 0, count: 8192)
         while true {
-            let n = poll(&events, 2, -1)
+            let n = poll(&events, desktop ? 3 : 2, -1)
             if n < 0 && errno == EINTR { continue }
-            guard n > 0 else { return }
+            guard n > 0, !desktop || events[2].revents == 0 else { return }
             for index in [0, 1] where events[index].revents != 0 {
                 let length = read(events[index].fd, &bytes, bytes.count)
                 if length < 0 && errno == EINTR { continue }

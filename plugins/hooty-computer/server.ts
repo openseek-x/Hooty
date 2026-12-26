@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { ComputerTools, verbs, WorkerDesk } from "./contract.ts";
+import { bindDesktop, takeDesktop } from "./host/desktop.ts";
 import { Desk, scopeOf } from "./host/desk.ts";
 import { runtime } from "./host/runtime.ts";
 import { computer } from "./plugin.ts";
@@ -46,6 +47,8 @@ function admitted(
 	);
 }
 export default defineFacet((host) => {
+	// Claim only during facet registration. Chord activates the service later.
+	let launch = takeDesktop();
 	serveToolSwitches(host, ComputerTools, verbs, switches);
 	host.serve(runtime, { compose: (rows) => rows[0]?.value ?? null });
 	contribute(host, computer.id("service"), (self) => {
@@ -53,8 +56,25 @@ export default defineFacet((host) => {
 		self.contribute(runtime, desk);
 		// Removing a guest later must not silently resurrect the previous app grant.
 		const people = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
+		// RolePersons isn't live during activation. Read the current identity
+		// on demand, never use an old cached value for directory authorization.
+		let principal: string | undefined;
+		bindDesktop(
+			launch,
+			desk,
+			self.registry(ServerRuntime).value.dataDir,
+			() => {
+				const ids = people.value;
+				principal = ids.length === 1 ? String(ids[0]) : undefined;
+				return principal;
+			},
+		);
+		launch = undefined;
 		self.on(people, ({ value }) => {
-			if (value.length !== 1) desk.revoke();
+			const next = value.length === 1 ? String(value[0]) : undefined;
+			if (!next || (principal !== undefined && next !== principal))
+				desk.revoke();
+			principal = next;
 		});
 		self.open(
 			async () => desk,

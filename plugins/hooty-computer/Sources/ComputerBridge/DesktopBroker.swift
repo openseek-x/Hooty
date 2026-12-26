@@ -1,0 +1,96 @@
+import AppKit
+import ComputerCore
+
+/// This entry point has no test profile, approval verb, arbitrary target,
+/// Web endpoint or model-supplied native handle. A signed host may enumerate
+/// metadata, or authorize and connect *one* freshly resolved installation.
+@MainActor enum DesktopBroker {
+    private struct Catalog: Encodable {
+        struct Member: Encodable { let identity, name: String }
+        let status = "catalog"
+        let entries: [Member]
+    }
+    static func start(_ args: [String]) async throws {
+        let trust = try DesktopTrust.inspect()
+        try PilotChannel.checkBundle()
+        if args.isEmpty {
+            guard getppid() == 1, NativePermission.unlocked() else { throw Refusal.outOfScope }
+            GrantManager(store: GrantStore()).show()
+            return
+        }
+        if args == ["--witness"] {
+            try DesktopWitness.run(trust)
+            return
+        }
+        guard args.count == 3, let id = UUID(uuidString: args[1]), id.uuidString == args[1],
+            let peer = pid_t(args[2]), peer > 1
+        else { throw Refusal.outOfScope }
+        if args[0] == "--desktop-relay" {
+            let fd = try DesktopWitness.relay(id: id, witness: peer)
+            defer { close(fd) }
+            try await PilotChannel.relay(witness: fd)
+            return
+        }
+        guard args[0] == "--desktop" else { throw Refusal.outOfScope }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        try PilotChannel.attach(id: id, relay: peer)
+        Task { @MainActor in
+            do { try await serve(trust) } catch {
+                // EOF is terminal. Never send raw errors or retry.
+            }
+            NSApp.terminate(nil)
+        }
+        NSApp.run()
+    }
+    private static func reply(_ object: some Encodable) throws {
+        var frame = try JSONEncoder().encode(object)
+        guard frame.count <= 8192 else { throw Refusal.unsupported }
+        frame.append(10)
+        try FileHandle.standardOutput.write(contentsOf: frame)
+    }
+    private static func status(_ value: String) throws { try reply(["status": value]) }
+    private static func read() async -> [String: String]? {
+        await Task.detached { SurfaceBroker.receive(timeout: 5000) }.value
+    }
+    private static func serve(_ trust: DesktopTrust) async throws {
+        guard let first = await read(), let intent = first["intent"].flatMap(MacInterface.Intent.init(rawValue:)),
+            first["op"] == "discover", Set(first.keys).isSubset(of: ["op", "intent", "owner", "query"]),
+            let owner = first["owner"], owner.utf8.count == 64,
+            owner.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { return try status("outOfScope") }
+        guard NativePermission.unlocked() else { return try status("locked") }
+        let items: [MacInterface]
+        do { items = try MacInterface.discover(for: intent, query: first["query"]) } catch MacCatalog.Failure
+            .ambiguous
+        { return try status("ambiguous") } catch { return try status("outOfScope") }
+        guard PilotApp.connected(), NativePermission.unlocked() else { return }
+        try reply(Catalog(entries: items.map { .init(identity: $0.identity, name: $0.name) }))
+        // A metadata-only caller closes the channel here. Require a single
+        // exact-name lookup on the execution channel. Never attach by digest alone.
+        guard let auth = await read() else { return }
+        guard items.count == 1, let pin = items.first, first["query"] == pin.name,
+            auth.count == 3, auth["op"] == "authorize", auth["slot"] == pin.identity, let reason = auth["reason"]
+        else { return try status("outOfScope") }
+        let authority = try DesktopPermission(pin: pin, host: trust.digest, owner: owner)
+        let decision = await authority.authorize(reason)
+        try status(decision)
+        guard decision == "granted" else { return }
+        guard let next = await read(), next == ["op": "connect", "slot": pin.identity] else {
+            return try status("outOfScope")
+        }
+        let app = UserApplication(pin: pin, permitted: authority.require)
+        let driver: AXSurface
+        do {
+            try await app.connect()
+            driver = try AXSurface(
+                verify: app.requireInstance,
+                review: { change in
+                    try await authority.confirm(ChangeReview(name: pin.name, change: change))
+                })
+        } catch let reason as Refusal { return try status(String(describing: reason)) } catch {
+            return try status("unknown")
+        }
+        try status("connected")
+        try await SurfaceWire.serve(driver)
+    }
+}

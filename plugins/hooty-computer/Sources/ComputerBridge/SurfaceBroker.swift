@@ -76,7 +76,7 @@ private struct SealedTarget: ApplicationPin {
     }
     // One outstanding frame only. Never buffer unbounded input before
     // rejecting an invalid handshake. No trailing data or model-supplied PID.
-    nonisolated private static func receive(timeout: Int32) -> [String: String]? {
+    nonisolated static func receive(timeout: Int32) -> [String: String]? {
         let until = ContinuousClock.now + .milliseconds(Int(timeout))
         var data = Data()
         while data.count <= 1200 {

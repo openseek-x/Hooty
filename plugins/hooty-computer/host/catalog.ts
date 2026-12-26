@@ -24,6 +24,7 @@ export type Matches =
 			status:
 				| "not_found"
 				| "ambiguous"
+				| "locked"
 				| "outOfScope"
 				| "host_unavailable"
 				| "stopped"
@@ -209,7 +210,11 @@ export function directory(source: Transport, owner: () => string): Directory {
 				if (signal.aborted || owner() !== principal)
 					return { status: "stopped" };
 				const status = statusOnly(raw);
-				if (status === "ambiguous" || status === "outOfScope")
+				if (
+					status === "ambiguous" ||
+					status === "outOfScope" ||
+					status === "locked"
+				)
 					return { status };
 				const found = members(raw);
 				if (
