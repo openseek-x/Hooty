@@ -31,7 +31,6 @@ import {
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
-import { BranchContext, useBranchActions } from "./branches.tsx";
 import { type Standalone, standaloneTools } from "./cards.ts";
 import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
@@ -54,6 +53,7 @@ import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
+import { RevisionContext, useRevisionActions } from "./revision.ts";
 import { StartEdge } from "./rows/edge-row.tsx";
 import { HandedRow } from "./rows/handed-row.tsx";
 import { RowView } from "./rows/row-view.tsx";
@@ -396,7 +396,7 @@ function Conversation(
 	const tail = useTail(model.live, keys, last, standalone, detail);
 	useArrivals(model, session, committed, cards);
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
-	const branches = useBranchActions(session, conversation, props.feed, busy);
+	const revisions = useRevisionActions(session, conversation, props.feed, busy, model.tail());
 	// Whether the streaming answer has words: a boolean, so a token renders nothing here.
 	const answering = useSyncExternalStore(useSliceSubscribe(model.live, "answer"), () => {
 		const answer = model.live.get("answer");
@@ -505,7 +505,7 @@ function Conversation(
 									onCopy={copyWithMentions}
 								>
 									{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
-									<BranchContext value={branches}>
+									<RevisionContext value={revisions}>
 										<PlainList
 											rows={rows}
 											renderRow={renderRow}
@@ -523,7 +523,7 @@ function Conversation(
 												shown.root(element);
 											}}
 										/>
-									</BranchContext>
+									</RevisionContext>
 								</section>
 							</StepsSheet>
 						</ChipsProvider>

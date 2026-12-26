@@ -566,8 +566,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: a send's author is the call's own caller, not the person the shared feed was made for",
 		file: `${S}/agent-conversation.ts`,
-		find: "const author = authorOf(ctx.principal);",
-		replace: "const author = authorOf(_principal);",
+		find: "submit: async ({ parts, whenBusy, to, requestId }, ctx) => {\n\t\t\t\t\tconst author = authorOf(ctx.principal);",
+		replace:
+			"submit: async ({ parts, whenBusy, to, requestId }, ctx) => {\n\t\t\t\t\tconst author = authorOf(_principal);",
 		tests: [`${S}/test/agent-conversation.test.ts`],
 		fails: "the desktop sign-in's name",
 	},

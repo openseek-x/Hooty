@@ -83,7 +83,9 @@ export function shownEntry(entry: EntryRecord): JsonValue {
 	if (!images && model === entry.model && entry.edits === undefined) return entry as unknown as JsonValue;
 	const { edits: _edits, ...kept } = entry;
 	const shown = !images
-		? { ...kept, model }
+		? model === undefined
+			? kept
+			: { ...kept, model }
 		: {
 				...kept,
 				model: model!.map((message, index) =>

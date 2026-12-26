@@ -305,7 +305,7 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 		/** Makes `conversation` the session's main conversation. */
-		setMain: method(obj({ conversation: ConversationKey, from: opt(ConversationKey) }), nul()),
+		setMain: method(obj({ conversation: ConversationKey }), nul()),
 		/** Registers a subagent spawned on the worker with its first choices (agents only). */
 		addAgent: method(AddAgentInput, nul()),
 		/** Sets a subagent's tools allowlist (`null`: everything again; agents only: the main agent sets it). */
@@ -407,6 +407,20 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 		nameFromFirstMessage: opt(bool()),
 	}),
 	summary: SessionSummary,
+});
+
+/** Copy the main conversation through the selected message (inclusive) to a new sibling session. The page never handles the raw history. */
+export const SessionFork = sessionsPlugin.remote("fork-session", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		copy: method(
+			obj({ conversation: ConversationKey, entry: int<EntryId>({ min: 1 }), name: str({ min: 1, max: 200 }) }),
+			obj({ session: SessionId }),
+		),
+	},
 });
 
 /** What a session mention names: a session, by id. */
@@ -657,6 +671,18 @@ export type Compact = Static<typeof Compact>;
  */
 export const COMPACT_COMMAND = "compact";
 
+/** A revision invalidates the suffix the editor actually saw, never messages sent since. */
+export const Revision = obj({
+	entry: int<EntryId>({ min: 1 }),
+	through: int<EntryId>({ min: 1 }),
+	requestId: str({ min: 1, max: 200 }),
+	/** Omitted for a rewind. */
+	parts: opt(arr(SendPart, { min: 1, max: 1_000 })),
+});
+export type Revision = Static<typeof Revision>;
+export const REVISION_ENTRY = sessionsPlugin.id("revision");
+export type RevisedRange = { from: EntryId; through: EntryId };
+
 /**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
@@ -673,7 +699,7 @@ export const COMPACT_COMMAND = "compact";
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 2,
+	version: 3,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -686,9 +712,7 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		take: method(obj({ item: int({ min: 1 }) }), bool()),
 		abort: method(),
 		compact: method(Compact),
-		/** Top-level conversations only. A fork inherits through the entry, or stops before one's own input. */
-		branches: method(undefined, arr(ConversationKey)),
-		fork: method(obj({ entry: int<EntryId>({ min: 1 }), before: bool() }), ConversationKey),
+		revise: method(Revision),
 		// A running compaction's task id, as the view's `pi.live` lists it.
 		cancelCompaction: method(obj({ task: int({ min: 1 }) })),
 	},
@@ -696,7 +720,7 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		read: { gives: ["view", "entries", "image"] },
 		send: { gives: ["submit", "withdraw", "returned", "take"] },
 		stop: { gives: ["abort", "cancelCompaction"] },
-		configure: { gives: ["compact", "branches", "fork"] },
+		configure: { gives: ["compact", "revise"] },
 	},
 });
 

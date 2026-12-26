@@ -1,6 +1,7 @@
 // The sessions plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
+import type { EntryId } from "@earendil-works/pi-durable";
 import {
 	arr,
 	bool,
@@ -189,3 +190,22 @@ export const RecentFolders = sessionsPlugin.remote("recent-folders", {
 	admission: obj({}),
 	state: { folders: listOf(FolderPath) },
 });
+
+// One server-only stream per copy, released (including any uncommitted pages) with the server's hold.
+export const HISTORY_PART_SIZE = 128 * 1024;
+const Part = obj({ index: int({ min: 0 }), text: str({ max: HISTORY_PART_SIZE }), endOfPage: bool() });
+export const HistoryTransfer = sessionsPlugin.remote(
+	"history-transfer",
+	{
+		version: 1,
+		params: { session: SessionId, transfer: str(), conversation: ConversationKey },
+		hostAddress: ({ session }) => Session({ session }),
+		admission: obj({}),
+		methods: {
+			read: method(obj({ index: int({ min: 0 }), through: int<EntryId>({ min: 1 }) }), union([Part, nul()])),
+			stage: method(Part),
+			finish: method(obj({ count: int({ min: 0 }) })),
+		},
+	},
+	{ linger: false },
+);

@@ -150,7 +150,7 @@ async function viewWith(feed: Reader, count: number, ctx: Ctx<PiRoamPrincipal>) 
 }
 
 describe("admission by the agent thing's ticks", () => {
-	it("a Viewer gets the view, pages and images; a Participant also Send and Stop (abort, cancelCompaction); an Editor also Configure's compact", async () => {
+	it("a Viewer gets the view, pages and images; a Participant also Send and Stop (abort, cancelCompaction); an Editor also Configure's compact and revise", async () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const reading = ["entries", "image", "read", "view"];
@@ -173,7 +173,7 @@ describe("admission by the agent thing's ticks", () => {
 		await s.n.role(session, agent, person, "participant");
 		assert.deepEqual(await grantedTo(ann), writing);
 		await s.n.role(session, agent, person, "editor");
-		assert.deepEqual(await grantedTo(ann), [...writing, "branches", "compact", "configure", "fork"].sort());
+		assert.deepEqual(await grantedTo(ann), [...writing, "compact", "configure", "revise"].sort());
 	});
 
 	it("a None row cuts a held feed live; an archived session admits nobody", async () => {
@@ -327,8 +327,38 @@ describe("conversations by key", () => {
 	});
 });
 
-describe("message branches", () => {
-	it("forks only visible messages, keeps the original, and continues with just the selected prefix", async () => {
+describe("message revisions", () => {
+	it("restores the prefix when the replaced suffix contains a reset", async () => {
+		const ann = await s.n.person("Ann");
+		await s.n.role(session, agent, { kind: "person", person: ann.person }, "editor");
+		const harness = await w.harness(context);
+		let prompt = "";
+		FAUX.setResponses([
+			fauxAssistantMessage("preserved answer"),
+			fauxAssistantMessage("discarded answer"),
+			(request) => {
+				prompt = JSON.stringify(request.messages);
+				return fauxAssistantMessage("fresh answer");
+			},
+		]);
+		await feeding(ann, async (feed, ctx) => {
+			await twoTurns(feed, harness, ctx);
+			const current = await harness.durable.conversation(ROOT_CONVERSATION_ID, ctx);
+			await current!.reset("discarded handoff", ctx);
+			const view = await viewWith(feed, 6, ctx);
+			const second = view.entries.filter((entry) => entry.kind === INPUT_ENTRY)[1]!;
+			await withTicks(feed, "configure")!.revise(
+				{ entry: second.id, through: view.entries.at(-1)!.id, requestId: "change", parts: ["updated text"] },
+				ctx,
+			);
+			await harness.durable.waitForIdle(ctx);
+			assert.match(prompt, /preserved answer/);
+			assert.match(prompt, /updated text/);
+			assert.doesNotMatch(prompt, /discarded answer|discarded handoff/);
+		});
+	});
+
+	it("edits and rewinds in place, admitting only the selected prefix to the next run", async () => {
 		const ann = await s.n.person("Ann");
 		const bob = await s.n.person("Bob");
 		for (const person of [ann, bob])
@@ -343,43 +373,42 @@ describe("message branches", () => {
 				return fauxAssistantMessage("new answer");
 			},
 		]);
-		const { first, second, child } = await feeding(ann, async (feed, ctx) => {
+		const { first, second, through } = await feeding(ann, async (feed, ctx) => {
 			await twoTurns(feed, harness, ctx);
-			const view = await viewWith(feed, 4, ctx);
+			const view = await viewWith(feed, 5, ctx);
 			const [first, second] = view.entries.filter((entry) => entry.kind === INPUT_ENTRY);
-			const answer = view.entries.find((entry) => entry.kind === AssistantEntry.kind)!;
 			assert.ok(first && second);
-			const editor = withTicks(feed, "configure")!;
-			await assert.rejects(editor.fork({ entry: answer.id, before: true }, ctx), /not a branch point/);
-			const child = await editor.fork({ entry: second.id, before: true }, ctx);
-			assert.deepEqual(await editor.branches(ctx), [ROOT_CONVERSATION, child]);
-			return { first: first.id, second: second.id, child };
+			return { first: first.id, second: second.id, through: view.entries.at(-1)!.id };
 		});
+		const edit = { entry: second, through, parts: ["amended turn"], requestId: "edit" };
 		await feeding(bob, async (feed, ctx) => {
-			await assert.rejects(
-				withTicks(feed, "configure")!.fork({ entry: first, before: true }, ctx),
-				/not a branch point/,
-			);
+			await assert.rejects(withTicks(feed, "configure")!.revise(edit, ctx), /only the sender/);
 		});
-		await feeding(
-			ann,
-			async (feed, ctx) => {
-				const editor = withTicks(feed, "configure")!;
-				await assert.rejects(editor.fork({ entry: second, before: false }, ctx), /no such message/);
-				const nested = await editor.fork({ entry: first, before: false }, ctx);
-				assert.deepEqual(await editor.branches(ctx), [ROOT_CONVERSATION, child, nested]);
-				await feed.submit({ parts: ["amended turn"], whenBusy: "steer", requestId: "amended" }, ctx);
-				await harness.durable.waitForIdle(ctx);
-			},
-			child,
-		);
-		assert.ok(prompt.includes("old-one"));
-		assert.ok(prompt.includes("amended turn"));
-		assert.ok(!prompt.includes("old-two"));
 		await feeding(ann, async (feed, ctx) => {
-			const view = await viewWith(feed, 4, ctx);
-			assert.ok(JSON.stringify(view.entries).includes("old-two"));
-			assert.ok(!JSON.stringify(view.entries).includes("amended turn"));
+			const editor = withTicks(feed, "configure")!;
+			await assert.rejects(editor.revise({ ...edit, through: second }, ctx), /conversation changed/);
+			await editor.revise(edit, ctx);
+			await harness.durable.waitForIdle(ctx);
+			await editor.revise(edit, ctx);
+			assert.ok(prompt.includes("old-one"));
+			assert.ok(prompt.includes("amended turn"));
+			assert.ok(!prompt.includes("old-two"));
+			const view = await viewWith(feed, 8, ctx);
+			const tail = view.entries.at(-1)!.id;
+			await assert.rejects(
+				editor.revise({ entry: second, through: tail, requestId: "stale" }, ctx),
+				/conversation changed/,
+			);
+			await editor.revise({ entry: first, through: tail, requestId: "rewind" }, ctx);
+			const current = await harness.durable.conversation(ROOT_CONVERSATION_ID, ctx);
+			const after = await current!.context(ctx);
+			assert.ok(!JSON.stringify(after.messages).includes("amended turn"));
+			assert.ok(!JSON.stringify(after.messages).includes("old-one"));
+			const all = await harness.durable.commit((tx) => tx.scanConversations({}, 10), ctx);
+			assert.deepEqual(
+				all.items.map((row) => row.id),
+				[ROOT_CONVERSATION_ID],
+			);
 		});
 	});
 });

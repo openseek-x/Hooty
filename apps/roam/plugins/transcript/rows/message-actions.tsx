@@ -1,4 +1,4 @@
-// 消息下方的操作：回答和自己发的消息都有分支、复制，自己发的还有回退和编辑。
+// 消息下方的操作：回答和自己发的消息都能从这里分叉和复制，自己发的还有回退和编辑。
 
 import { CopyButton, IconButton, Message, Tooltip } from "@earendil-works/elanor-react";
 import type { EntryId } from "@earendil-works/pi-durable";
@@ -11,10 +11,10 @@ import {
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactElement, use } from "react";
-import { BranchContext } from "../branches.tsx";
 import { saidValue } from "../chips.tsx";
 import type { ShownMention } from "../content.ts";
 import { messages } from "../messages.ts";
+import { RevisionContext } from "../revision.ts";
 import styles from "./rows.module.css";
 
 /**
@@ -43,17 +43,19 @@ export function ActionTip({ label, children }: { readonly label: string; readonl
 	);
 }
 
+/** Fork is distinct from clipboard Copy and in-place Edit: the new session includes this entry. */
 export function ForkButton({ entry }: { readonly entry: EntryId }) {
-	const branches = use(BranchContext);
+	const actions = use(RevisionContext);
 	const { t } = useMessages(messages);
-	if (!branches) return null;
+	if (!actions?.fork) return null;
+	const fork = actions.fork;
 	return (
 		<ActionTip label={t("forkHere")}>
 			<IconButton
 				aria-label={t("forkHere")}
 				data-transcript-action="fork"
-				disabled={branches.disabled}
-				onClick={() => void branches.make(entry, "fork")}
+				disabled={actions.disabled}
+				onClick={() => void fork(entry)}
 			>
 				<CallSplitIcon />
 			</IconButton>
@@ -71,24 +73,25 @@ export function SentActions({
 	readonly text: string;
 	readonly mentions: readonly ShownMention[];
 }) {
-	const branches = use(BranchContext);
+	const actions = use(RevisionContext);
 	const { t } = useMessages(messages);
 	return (
 		<Message.Actions className={styles.messageActions} data-transcript-actions="">
 			<ForkButton entry={entry} />
-			{branches && (
+			{actions && (
 				<>
 					<ConfirmPopover
+						key={actions.through}
 						title={t("rewindTitle")}
 						text={t("rewindText")}
 						act={t("rewindHere")}
-						onConfirm={() => branches.make(entry, "rewind")}
+						onConfirm={() => actions.rewind(entry)}
 						trigger={
 							<IconButton
 								aria-label={t("rewindHere")}
 								title={t("rewindHere")}
 								data-transcript-action="rewind"
-								disabled={branches.disabled}
+								disabled={actions.disabled}
 							>
 								<HistoryIcon />
 							</IconButton>
@@ -98,8 +101,8 @@ export function SentActions({
 						<IconButton
 							aria-label={t("editMessage")}
 							data-transcript-action="edit"
-							disabled={branches.disabled}
-							onClick={() => void branches.make(entry, saidValue(text, mentions))}
+							disabled={actions.disabled}
+							onClick={() => actions.edit(entry, saidValue(text, mentions))}
 						>
 							<EditIcon />
 						</IconButton>

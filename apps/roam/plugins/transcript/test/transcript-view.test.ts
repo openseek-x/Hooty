@@ -622,7 +622,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// The phone's answer foot: Copy and Quote drawn over each other once (the touch rules assumed larger buttons);
 			// then 48px squares with 20px icons, too big (Mario): Elanor's size, the finger's target unseen around each.
 			it(
-				"on a touch screen the answer's Fork, Copy and Quote stand side by side, each a finger's target, on top",
+				"on a touch screen the answer's Copy and Quote stand side by side, each a finger's target, on top",
 				{ skip: look.viewport.phone ? false : "a touch screen's rule" },
 				async () => {
 					await w.show(deploy);
@@ -647,13 +647,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 									hit: at(0), reach: [at(-22), at(22)] };
 							})`,
 					);
-					const [fork, copy, quote] = foot;
+					const [copy, quote] = foot;
 					assert.deepEqual(
 						foot.map((each) => each.label),
-						["Fork from here", "Copy answer", "Quote"],
+						["Copy answer", "Quote"],
 					);
 					assert.ok(
-						fork!.box[0]! + fork!.box[2]! <= copy!.box[0]! && copy!.box[0]! + copy!.box[2]! <= quote!.box[0]!,
+						copy!.box[0]! + copy!.box[2]! <= quote!.box[0]!,
 						`Answer actions overlap: ${JSON.stringify(foot)}`,
 					);
 					for (const each of foot) {

@@ -35,6 +35,9 @@ export const messages = sessionsPlugin.messages({
 		nothingToCompact: "Nothing to compact yet.",
 		// Name the command: Durable's error already says what failed ("Summarization failed: …").
 		compactionFailed: (error: string) => `Compact context: ${error}`,
+		forkBusy: "Wait for the current work to finish before copying this session.",
+		revisionBusy: "Wait for the current work to finish before editing.",
+		revisionChanged: "The conversation has changed. Please select the message again.",
 		compactionRunning: "A compaction is already running.",
 		modelNotOffered: "This model isn't offered to this session.",
 		modelNotOfferedHere: "This couldn't be made: its model isn't offered here any more. Choose another.",

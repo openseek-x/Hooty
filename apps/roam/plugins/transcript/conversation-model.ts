@@ -7,7 +7,13 @@
 
 import type { EntryId } from "@earendil-works/pi-durable";
 import { type Context, isChordError, reportError, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	type EntriesPage,
+	type EntriesQuery,
+	type ImageRef,
+	REVISION_ENTRY,
+	type RevisedRange,
+} from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Action,
 	ConversationTranscript,
@@ -64,6 +70,8 @@ export class ConversationModel {
 	readonly feed: FeedRef;
 	readonly #transcript: ConversationTranscript;
 	#items: readonly TranscriptItem[] = [];
+	#visible: readonly TranscriptItem[] = this.#items;
+	#ranges: readonly RevisedRange[] | undefined;
 	#ledger: UsageLedger | undefined;
 	/** The latest view merged: a page that completes publishes the items as of it, never its own older answer. */
 	#view: ConversationView | undefined;
@@ -91,7 +99,12 @@ export class ConversationModel {
 
 	/** The transcript's items: the same array until a commit or a page changes them. */
 	items(): readonly TranscriptItem[] {
-		return this.#items;
+		return this.#visible;
+	}
+
+	/** The last *raw* entry, including a rewind marker on an otherwise empty transcript. */
+	tail(): EntryId | undefined {
+		return this.#view?.entries.at(-1)?.id;
 	}
 
 	/** The conversation's spend ledger (`pi.usage`): the same object until a commit records a response; none yet. */
@@ -178,7 +191,8 @@ export class ConversationModel {
 	async reveal(entry: EntryId, ctx: Context): Promise<boolean> {
 		ctx.abortSignal?.throwIfAborted();
 		if (this.#state !== "ready") return false;
-		if (holdsEntry(this.#items, entry)) return true;
+		if (this.#ranges?.some(({ from, through }) => entry >= from && entry <= through)) return false;
+		if (holdsEntry(this.#visible, entry)) return true;
 		const [older, newer] = await Promise.all([
 			this.feed.entries({ maxEntry: entry, order: "descending", limit: REVEAL_CONTEXT + 2 }, ctx),
 			this.feed.entries({ minEntry: entry, order: "ascending", limit: REVEAL_CONTEXT + 1 }, ctx),
@@ -201,7 +215,7 @@ export class ConversationModel {
 		});
 		const merged = this.#transcript.merge(view);
 		this.#take(merged.items, this.#earlier === "start" ? "more" : this.#earlier, true);
-		return true;
+		return holdsEntry(this.#visible, entry);
 	}
 
 	/**
@@ -350,7 +364,13 @@ export class ConversationModel {
 			items === this.#items && !bounded
 				? this.#sparse
 				: (bounded || this.#sparse) && items.some((item) => item.kind === "gap");
-		if (items === this.#items && next === this.#earlier && sparse === this.#sparse) return false;
+		const ranges = (this.#view as { revisions?: { ranges: readonly RevisedRange[] } } | undefined)?.revisions?.ranges;
+		if (items === this.#items && ranges === this.#ranges && next === this.#earlier && sparse === this.#sparse)
+			return false;
+		// Keep Durable's append-only cursor and gap identities. Project only what consumers see, for
+		// the active window and for every older page, including pages loaded from an exact link.
+		this.#ranges = ranges;
+		this.#visible = visibleItems(items, ranges);
 		this.#items = items;
 		this.#earlier = next;
 		this.#sparse = sparse;
@@ -432,4 +452,20 @@ function loaderOf(feed: FeedRef): EntryLoader {
 		// A page's next is only asked whether it is there: the transcript's next load starts from what it holds.
 		return { items: order === "descending" ? items.toReversed() : items, ...(page.more ? { next: {} } : {}) };
 	};
+}
+
+function visibleItems(items: readonly TranscriptItem[], ranges: readonly RevisedRange[] | undefined) {
+	// The marker can reach a live viewer just before the document of all revised ranges.
+	const last = items.findLast((item) => item.kind === "entry" && item.entry.kind === REVISION_ENTRY);
+	const recent = last?.kind === "entry" ? (last.entry.data as RevisedRange) : undefined;
+	if (!ranges?.length && !recent) return items;
+	let index = 0;
+	return items.filter((item) => {
+		if (item.kind !== "entry") return true;
+		const { id, kind } = item.entry;
+		if (kind === REVISION_ENTRY || (recent && id >= recent.from && id <= recent.through)) return false;
+		while (ranges?.[index] && ranges[index]!.through < id) index++;
+		const range = ranges?.[index];
+		return !range || id < range.from;
+	});
 }
