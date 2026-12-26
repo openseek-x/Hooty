@@ -17,7 +17,7 @@ case "${1:-}" in
     (parser=$("$ROOT/scripts/test-node.sh") && cd apps/roam && "$parser" --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit --import @earendil-works/pi-roam/v1/testing/register --test-timeout=30000 test/entry-points.test.ts test/api-surface.test.ts test/assert-operands.test.ts) & names=$!
     # 没有 Chromium 时浏览器测试会跳过并说明。
     run=(node --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit)
-    "${run[@]}" --import @earendil-works/pi-roam/v1/testing/page --test-timeout=25000 plugins/hooty-ui/test/*.test.tsx & parts=$!
+    "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-timeout=60000 plugins/hooty-ui/test/*.test.tsx & parts=$!
     # 上游默认跳过浏览器测试，要显式打开。
     PI_ROAM_BROWSER_TESTS=${CHROMIUM_BIN:+1} "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-timeout=60000 plugins/hooty-ui/test/*.test.ts & pages=$!
     failed=0

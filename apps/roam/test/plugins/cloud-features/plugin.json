@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-cloud-features",
+	"version": "0.0.0",
+	"title": "Full cloud test gateway",
+	"description": "Enable model and backup controls only on test pages with a local stand-in."
+}

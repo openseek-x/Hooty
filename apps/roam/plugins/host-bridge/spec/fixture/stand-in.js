@@ -2,7 +2,7 @@
 // biome-ignore-all lint: generated, from code linted where it is written (pi-schema, Chord, this plugin)
 "use strict";
 (() => {
-	// ../../packages/schema/src/builders.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/builders.js
 	function str(options = {}) {
 		return { type: "string", ...options };
 	}
@@ -50,7 +50,7 @@
 		};
 	}
 
-	// ../../packages/schema/src/checks.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/checks.js
 	var ALWAYS = () => true;
 	var NEVER = () => false;
 	var IS_STRING = (v) => typeof v === "string";
@@ -489,7 +489,7 @@
 		return true;
 	}
 
-	// ../../packages/schema/src/resolver.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/resolver.js
 	var DEFAULT_BASE = "https://json-schema.invalid/root.json";
 	var Resolver = class {
 		draft;
@@ -659,7 +659,7 @@
 		return hash < 0 ? uri : uri.slice(0, hash);
 	}
 
-	// ../../packages/schema/src/shared.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/shared.js
 	function sharedRegex(source) {
 		const hit = regexes.get(source)?.deref();
 		if (hit !== void 0) return hit;
@@ -678,7 +678,7 @@
 		if (regexes.get(source)?.deref() === void 0) regexes.delete(source);
 	});
 
-	// ../../packages/schema/src/coerce.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/coerce.js
 	var Coercer = class {
 		c;
 		schema;
@@ -1175,7 +1175,7 @@
 		return typeof value === "object" && value !== null && !Array.isArray(value);
 	}
 
-	// ../../packages/schema/src/annotations.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/annotations.js
 	function newAnnotations() {
 		return { props: null, allProps: false, items: 0, allItems: false, indexes: null };
 	}
@@ -1322,7 +1322,7 @@
 		};
 	}
 
-	// ../../packages/schema/src/compiler.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/compiler.js
 	var RESTART = /* @__PURE__ */ Symbol("restart");
 	var Compiler = class {
 		r;
@@ -1814,7 +1814,7 @@
 		return isSchemaObject(value) ? Object.entries(value) : [];
 	}
 
-	// ../../packages/schema/src/explain.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/explain.js
 	var Explainer = class {
 		c;
 		schema;
@@ -2150,7 +2150,7 @@
 		return typeof v;
 	}
 
-	// ../../packages/schema/src/validator.ts
+	// ../../node_modules/@earendil-works/pi-schema/dist/validator.js
 	function compile(schema, options = NO_OPTIONS) {
 		const check = compileCheck(schema, options);
 		return options.coerce === true
@@ -2221,7 +2221,7 @@
 		}
 	}
 
-	// ../../packages/chord/src/contracts/schema.ts
+	// ../../node_modules/@earendil-works/chord/dist/contracts/schema.js
 	function str2(options = {}) {
 		const pattern = options.pattern === void 0 ? {} : { pattern: options.pattern };
 		return str({

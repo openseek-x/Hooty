@@ -1,3 +1,5 @@
+// 在当前对话里编辑、回退，或从选中的消息分叉到新会话：消息行和输入框共用的状态与操作。
+
 import type { EntryId } from "@earendil-works/pi-durable";
 import { mayMake, type PersonId, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -31,7 +33,41 @@ type Actions = {
 const INFO = ["info"] as const;
 const NONE = [] as const;
 const MAIN = ["main"] as const;
-export const RevisionContext = createContext<Actions | undefined>(undefined);
+// A committed row only needs to render again when its available commands change. The live
+// conversation head is read on a press, and a busy change only toggles native buttons.
+type Commands = {
+	readonly canFork: boolean;
+	readonly button: (node: HTMLButtonElement | null) => (() => void) | undefined;
+	readonly ready: () => Actions | undefined;
+};
+export const RevisionContext = createContext<Commands | undefined>(undefined);
+
+function useCommands(actions: Actions | undefined) {
+	const current = useRef(actions);
+	const buttons = useMemo(() => new Set<HTMLButtonElement>(), []);
+	const allowed = actions !== undefined;
+	const canFork = actions?.fork !== undefined;
+	useLayoutEffect(() => {
+		const changed = current.current?.disabled !== actions?.disabled;
+		current.current = actions;
+		if (changed) for (const button of buttons) button.disabled = actions?.disabled ?? true;
+	}, [actions, buttons]);
+	return useMemo<Commands | undefined>(() => {
+		if (!allowed) return undefined;
+		return {
+			canFork,
+			button: (node) => {
+				if (!node) return;
+				buttons.add(node);
+				node.disabled = current.current?.disabled ?? true;
+				return () => {
+					buttons.delete(node);
+				};
+			},
+			ready: () => (current.current?.disabled ? undefined : current.current),
+		};
+	}, [allowed, canFork, buttons]);
+}
 
 // The row and composer may live in separate React trees. Share only the target; editing uses
 // its own temporary draft so a late upload from a cancelled edit can't land in a subsequent edit.
@@ -100,7 +136,7 @@ export function useRevisionActions(
 	const { slot, editing } = useEditing(person, draft);
 	const { run, pending } = useAction(worker);
 	const { fork, pending: copying } = useFork(session, conversation, worker && configure ? person : undefined);
-	return useMemo<Actions | undefined>(() => {
+	const actions = useMemo<Actions | undefined>(() => {
 		if (!worker || !configure || !person || through === undefined) return undefined;
 		return {
 			through,
@@ -118,4 +154,5 @@ export function useRevisionActions(
 			},
 		};
 	}, [worker, configure, person, through, busy, pending, copying, fork, editing, host, slot, run, draft]);
+	return useCommands(actions);
 }

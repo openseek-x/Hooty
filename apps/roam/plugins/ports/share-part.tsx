@@ -5,7 +5,6 @@
 
 import { Button, CopyButton, Stack } from "@earendil-works/elanor-react";
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	ActionRow,
 	ErrorLine,
@@ -29,12 +28,11 @@ import {
 	type ShareUntil,
 } from "./contract.ts";
 import { Address } from "./forward-address.tsx";
-import type { Managed } from "./forwards-settings.tsx";
+import type { Managed } from "./machine-forwards-part.tsx";
 import { messages } from "./messages.ts";
 
 type Props = {
 	readonly row: Forward;
-	readonly machine: MachineId;
 	readonly link: ForwardLink;
 	readonly manage: Managed | undefined;
 };
@@ -67,6 +65,7 @@ export function SharePart(props: Props) {
 	const { share } = row;
 	const live = share?.state === "live" ? share : undefined;
 	// 正改着的那个分享结束了，或者连接断了，就回到详情，不留着一张交不上去的表。
+	if (!manage && fresh) setFresh(undefined);
 	const usable = manage !== undefined && link.state !== "offline" && link.state !== "connecting";
 	const stale = (step.kind === "time" || step.kind === "password") && step.share.id !== live?.id;
 	if (step.kind !== "details" && (!usable || stale)) setStep(DETAILS);
@@ -95,7 +94,7 @@ export function SharePart(props: Props) {
 				<Live
 					{...props}
 					manage={usable || link.state === "offline" ? manage : undefined}
-					password={fresh?.share === live.id ? fresh.password : undefined}
+					password={manage && fresh?.share === live.id ? fresh.password : undefined}
 					setStep={setStep}
 					share={live}
 				/>
@@ -133,7 +132,6 @@ export const ENDED = {
 /** 正在分享的：链接、密码（刚设的）、截止时间，和能做的事。 */
 function Live({
 	row,
-	machine,
 	link,
 	manage,
 	share,
@@ -216,7 +214,7 @@ function Live({
 							data={{ "data-ports-share-stop": forward }}
 							disabled={action.pending}
 							label={t("stopShare")}
-							onChoose={() => action.run((ctx) => manage.stopShare({ machine, forward, share: share.id }, ctx))}
+							onChoose={() => action.run((ctx) => manage.stopShare({ forward, share: share.id }, ctx))}
 						/>
 					</>
 				)}
@@ -393,7 +391,6 @@ function Buttons({
 /** 开一个分享（`replaces`：换掉正开着的那个），确认了才开。 */
 function ShareForm({
 	row,
-	machine,
 	link,
 	manage,
 	start,
@@ -418,7 +415,6 @@ function ShareForm({
 			const made = await action.run((ctx) =>
 				manage.share(
 					{
-						machine,
 						forward,
 						port,
 						mode,
@@ -484,7 +480,7 @@ function ShareForm({
 }
 
 /** 改截止时间，从现在算起。 */
-function TimeForm({ row, machine, manage, share, onBack }: FormProps & { readonly share: Share }) {
+function TimeForm({ row, manage, share, onBack }: FormProps & { readonly share: Share }) {
 	const { t } = useMessages(messages);
 	const action = useAction(manage);
 	const [when, setWhen] = useState(AN_HOUR);
@@ -494,10 +490,7 @@ function TimeForm({ row, machine, manage, share, onBack }: FormProps & { readonl
 		const until = untilOf(when);
 		if (until === undefined) return;
 		const saved = await action.run((ctx) =>
-			manage.changeShare(
-				{ machine, forward: row.forward, share: share.id, version: share.version, until: until.until },
-				ctx,
-			),
+			manage.changeShare({ forward: row.forward, share: share.id, version: share.version, until: until.until }, ctx),
 		);
 		if (saved.kind === "done") onBack();
 	};
@@ -516,7 +509,6 @@ function TimeForm({ row, machine, manage, share, onBack }: FormProps & { readonl
 /** 换密码。 */
 function PasswordForm({
 	row,
-	machine,
 	manage,
 	share,
 	onBack,
@@ -530,7 +522,7 @@ function PasswordForm({
 		setTried(true);
 		if (!goodPassword(password) || action.pending) return;
 		const saved = await action.run((ctx) =>
-			manage.changeShare({ machine, forward: row.forward, share: share.id, version: share.version, password }, ctx),
+			manage.changeShare({ forward: row.forward, share: share.id, version: share.version, password }, ctx),
 		);
 		if (saved.kind === "done") onDone(saved.value, password);
 	};

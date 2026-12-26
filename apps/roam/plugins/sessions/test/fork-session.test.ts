@@ -1,3 +1,5 @@
+// 从选中的消息分叉到独立会话：新会话只继承截至该条的历史和上下文，沿用原会话的共享或私有状态。
+
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {

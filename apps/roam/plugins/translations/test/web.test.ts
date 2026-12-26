@@ -1,7 +1,7 @@
 // The shipped translations plugin is discovered without a fixture, and its texts appear in the real page at a phone's width:
 // on a German device the person's own modal route is German (the page's `lang` too: its sign-ins, its theme's row, its
 // language's row), German is picked from the language's row (its sheet of choices) and kept over a new document on an
-// English device, and home's first run is German. The modal route's German texts at a desktop's width: `web.stand-ins.test.tsx`
+// English device, and home's first run is German. The modal route's German texts at a desktop's width: `web.component.test.tsx`
 // (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -43,7 +43,7 @@ describe("the German catalogs", { skip: BROWSER_SKIP }, () => {
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: 'Object.defineProperty(Navigator.prototype, "languages", { get: () => ["en-US"] })',
 			});
-			await page.open("/");
+			await page.open("/?app=pi.home.app");
 			// Past the intro when it plays (a key skips it): the first run's tiles.
 			await browser.wait(`${present("[data-home-intro]")} || ${present("[data-home-view='skip']")}`);
 			if (await browser.evaluate<boolean>(present("[data-home-intro]")))

@@ -132,7 +132,7 @@ export const SessionComposer = transcriptWeb.component<SessionComposerProps>("se
  * What the session composer's footer row shows, each part its own element: `pickers` (the model and thinking pickers,
  * or the choice as text for a reader who may not change it), `location` (where the conversation works: the sessions
  * plugin's `SessionLocation` as a computer icon, a press moving it for a holder of Configure), `figures` (the context's
- * use and the conversation's cost), and `BuiltIn`, the built-in row, for a replacement to fall back on.
+ * use and the session's cost), and `BuiltIn`, the built-in row, for a replacement to fall back on.
  */
 export type ComposerFooterViewProps = {
 	readonly pickers: ReactNode;
@@ -434,6 +434,20 @@ export type SenderLineProps = { readonly sender: MessageSender };
  * author; a token, so every transcript draws senders alike.
  */
 export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line");
+
+/** What `MessageFoot` is placed with: a stored message to the agent, or one said to the people here, by its entry. */
+export type MessageFootProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly entry: EntryId;
+};
+
+/**
+ * The place under a stored message's bubble, empty as built in: a plugin fills it (what the message cost, say). What it
+ * draws brings its own spacing and is a row of the message's grid (`grid-column: 1 / -1` for its whole width). None
+ * under a message queued or on its way.
+ */
+export const MessageFoot = transcriptWeb.component<MessageFootProps>("message-foot");
 
 /** What `PathChip` is placed with: a path a tool was given or an answer wrote, and its words (left out: the path). */
 export type PathChipProps = { readonly path: string; readonly label?: string };

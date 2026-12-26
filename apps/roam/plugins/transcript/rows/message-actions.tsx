@@ -1,3 +1,5 @@
+// 消息下方的操作：回答和自己发的消息都能从这里分叉和复制，自己发的还有回退和编辑。
+
 import { CopyButton, IconButton, Message, Tooltip } from "@earendil-works/elanor-react";
 import type { EntryId } from "@earendil-works/pi-durable";
 import {
@@ -8,7 +10,7 @@ import {
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactElement, use } from "react";
+import { type ReactElement, use, useRef } from "react";
 import { saidValue } from "../chips.tsx";
 import type { ShownMention } from "../content.ts";
 import { messages } from "../messages.ts";
@@ -45,15 +47,14 @@ export function ActionTip({ label, children }: { readonly label: string; readonl
 export function ForkButton({ entry }: { readonly entry: EntryId }) {
 	const actions = use(RevisionContext);
 	const { t } = useMessages(messages);
-	if (!actions?.fork) return null;
-	const fork = actions.fork;
+	if (!actions?.canFork) return null;
 	return (
 		<ActionTip label={t("forkHere")}>
 			<IconButton
 				aria-label={t("forkHere")}
 				data-transcript-action="fork"
-				disabled={actions.disabled}
-				onClick={() => void fork(entry)}
+				ref={actions.button}
+				onClick={() => void actions.ready()?.fork?.(entry)}
 			>
 				<CallSplitIcon />
 			</IconButton>
@@ -73,23 +74,30 @@ export function SentActions({
 }) {
 	const actions = use(RevisionContext);
 	const { t } = useMessages(messages);
+	const askedAt = useRef<EntryId | undefined>(undefined);
 	return (
 		<Message.Actions className={styles.messageActions} data-transcript-actions="">
 			<ForkButton entry={entry} />
 			{actions && (
 				<>
 					<ConfirmPopover
-						key={actions.through}
 						title={t("rewindTitle")}
 						text={t("rewindText")}
 						act={t("rewindHere")}
-						onConfirm={() => actions.rewind(entry)}
+						onConfirm={async () => {
+							// Never rewind past a message received while the question was open.
+							const live = actions.ready();
+							if (live && live.through === askedAt.current) await live.rewind(entry);
+						}}
 						trigger={
 							<IconButton
 								aria-label={t("rewindHere")}
 								title={t("rewindHere")}
 								data-transcript-action="rewind"
-								disabled={actions.disabled}
+								onClickCapture={() => {
+									askedAt.current = actions.ready()?.through;
+								}}
+								ref={actions.button}
 							>
 								<HistoryIcon />
 							</IconButton>
@@ -99,8 +107,8 @@ export function SentActions({
 						<IconButton
 							aria-label={t("editMessage")}
 							data-transcript-action="edit"
-							disabled={actions.disabled}
-							onClick={() => actions.edit(entry, saidValue(text, mentions))}
+							ref={actions.button}
+							onClick={() => actions.ready()?.edit(entry, saidValue(text, mentions))}
 						>
 							<EditIcon />
 						</IconButton>

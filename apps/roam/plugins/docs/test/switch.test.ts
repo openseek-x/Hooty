@@ -3,13 +3,14 @@
 // docs plugin switched off (`ServerRuntime.plugins.change`, as the Plugins page's switch), the next request's system
 // entry removes it; switched on again, one entry adds it back. Its line naming Pi Roam's code follows the agents' Work on
 // This device: This device hidden in the session, the next request's entry gives the section without it; shown again,
-// with it. Read from the session's main conversation as its owner.
+// with it. Check the worker's record separately from the redacted transcript.
 //
 // One server, one session: the cases run in order on the same conversation, each switch's effect read on the next
 // request.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -39,6 +40,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { PI_ROAM_CODE } from "@earendil-works/pi-roam/v1/worker";
+import { DocsIdentity } from "../../../test/plugins/docs-identity/contract.ts";
 import { codeText, IDENTITY_TEXT } from "../identity-section.ts";
 
 let t: TestServer;
@@ -47,7 +49,8 @@ let session: SessionId;
 let workspace: WorkspaceId;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	const probe = fileURLToPath(new URL("../../../test/plugins/docs-identity/", import.meta.url));
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, probe] }, context);
 	owner = await machineOwner(t, context);
 	const pi = (await thingsStore(t.host, context)).pi;
 	const script = ["One.", "Two.", "Three.", "Four.", "Five."];
@@ -81,15 +84,23 @@ async function mainFeed(ctx: Ctx<PiRoamPrincipal>) {
 	return ctx.get(AgentConversation, { session, conversation: main });
 }
 
-/** Sends `text` to the main conversation, then waits until the model answered `answer`: the conversation's entries. */
-async function ask(text: string, answer: string): Promise<readonly EntryRecord[]> {
+/** Sends `text` to the main conversation, then waits until the model answered `answer`: the worker's identity changes. */
+async function ask(text: string, answer: string): Promise<(string | null)[]> {
 	return asOwner(async (ctx) => {
 		const feed = await mainFeed(ctx);
 		await withTicks(feed, "send")!.submit({ parts: [text], whenBusy: "followUp", requestId: uuidv7() }, ctx);
 		// The feed's view is Durable's shape, sent as `unknown()`: typed here as Durable's.
 		const entries = (view: unknown) => ((view as ConversationView | null)?.entries ?? []) as readonly EntryRecord[];
 		const answered = (view: unknown) => entries(view).some((entry) => textOf(entry) === answer);
-		return entries(await until(withTicks(feed, "read")!.view, answered, within(`the answer ${answer}`, ctx)));
+		const view = await until(withTicks(feed, "read")!.view, answered, within(`the answer ${answer}`, ctx));
+		for (const entry of entries(view)) {
+			if (entry.kind !== "pi.system") continue;
+			const message = entry.model?.[0];
+			assert.equal(message?.role, "system");
+			assert.equal(message.content, "");
+			assert.equal(message.sections, undefined);
+		}
+		return t.host.root(async (server) => (await server.get(DocsIdentity, { session })).changes(server), context);
 	});
 }
 
@@ -98,15 +109,6 @@ function textOf(entry: EntryRecord): string | undefined {
 	const message = entry.model?.[0];
 	if (message?.role !== "assistant") return undefined;
 	return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
-}
-
-/** What each system entry says of the `identity` section, in order: its text, or `null` where it removes it. */
-function identityChanges(entries: readonly EntryRecord[]): (string | null)[] {
-	return entries.flatMap(({ kind, model }) => {
-		if (kind !== "pi.system") return [];
-		const sections = (model?.[0] as { sections?: Record<string, string | null> } | undefined)?.sections ?? {};
-		return "identity" in sections ? [sections.identity ?? null] : [];
-	});
 }
 
 /** Switches the docs plugin on or off, as the Plugins page's switch does: the switch delivered. */
@@ -137,23 +139,19 @@ const NO_CODE = `<identity>\n${IDENTITY_TEXT}\n</identity>`;
 
 describe("the docs plugin's switch", () => {
 	it("removes the identity section from the next request when off, and adds it back once when on", async () => {
-		assert.deepEqual(identityChanges(await ask("one", "One.")), [IDENTITY], "the first request carries it");
+		assert.deepEqual(await ask("one", "One."), [IDENTITY], "the first request carries it");
 		await switchDocs(false);
-		assert.deepEqual(identityChanges(await ask("two", "Two.")), [IDENTITY, null], "off: the next entry removes it");
+		assert.deepEqual(await ask("two", "Two."), [IDENTITY, null], "off: the next entry removes it");
 		await switchDocs(true);
-		assert.deepEqual(
-			identityChanges(await ask("three", "Three.")),
-			[IDENTITY, null, IDENTITY],
-			"on: one entry adds it back",
-		);
+		assert.deepEqual(await ask("three", "Three."), [IDENTITY, null, IDENTITY], "on: one entry adds it back");
 	});
 });
 
 describe("This device's Work", () => {
 	it("takes Pi Roam's code out of the section while the agents hold no Work there, and puts it back", async () => {
 		await showDevice(false);
-		assert.deepEqual(identityChanges(await ask("four", "Four.")).slice(3), [NO_CODE], "hidden: without the code");
+		assert.deepEqual((await ask("four", "Four.")).slice(3), [NO_CODE], "hidden: without the code");
 		await showDevice(true);
-		assert.deepEqual(identityChanges(await ask("five", "Five.")).slice(3), [NO_CODE, IDENTITY], "shown: with it");
+		assert.deepEqual((await ask("five", "Five.")).slice(3), [NO_CODE, IDENTITY], "shown: with it");
 	});
 });
