@@ -42,6 +42,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `src/things/names.ts` | 自带条目（技能、备份等）跟着界面语言显示，Hooty 云在英文里也不显示存的旧名 | 存的是英文名，界面上没有替换点 |
 | `plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 把中文改得更口语、更好懂 | 插件只能整份替换文案，不能只改几条 |
 | `src/api/v1/shared/hooty-cloud.ts`（新）、`src/api/v1/shared/providers.ts`、`plugins/radius/gateway.ts` | 默认连 Hooty 云；官方的登录和 API 密钥不会发给我们 | 默认地址写死在代码里 |
+| `plugins/providers/model-provider-account.ts` | 自定义 Claude 模型按协议和 ID 从内置表补齐自适应思考设置，显式配置优先，避免对话和压缩请求被拒绝 | 自定义模型的运行时定义由提供商插件内部生成 |
 | `plugins/radius/`、`plugins/providers/contract.ts`、`plugins/home/`、`plugins/backup/`、`plugins/onboarding/steps/share.tsx` | Hooty 云还没有的功能（模型、云备份）不显示，后台也不去问 | 都是上游组件内部的判断 |
 | `plugins/radius/mcp-sync.ts` | 联网搜索的工具名用 `hooty`，不用 `radius` | 名字写死在代码里，AI 和看步骤的人都会看到 |
 | `plugins/radius/contract.server.ts` | 多给插件一个函数：从云端地址算出账号站地址 | “去管理”要用，上游没有公开 |
