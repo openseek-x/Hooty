@@ -166,6 +166,10 @@ export class Desk {
 		this.end(scope, run);
 	}
 	private runs = new Map<string, string>();
+	// Keep the boundary until this Desk has consumed the reply, not merely
+	// until the transport resolves. A parallel request_user must not turn a
+	// potentially dispatched action into a resumable read-only pause.
+	private issuing = new Map<string, string>();
 	private writer?: Writer;
 	private mode?: Mode;
 	private pilot?: Bridge;
@@ -305,6 +309,7 @@ export class Desk {
 	end(scope: string, run: string) {
 		if (this.runs.get(scope) !== run) return;
 		this.runs.delete(scope);
+		this.issuing.delete(scope);
 		this.lastTarget.delete(scope);
 		this.apps.end(scope, run);
 		this.surfaces.end(scope, run);
@@ -326,6 +331,7 @@ export class Desk {
 			}
 		}
 		this.runs.clear();
+		this.issuing.clear();
 		this.lastTarget.clear();
 		this.checkpoints.clear();
 		this.release();
@@ -339,6 +345,7 @@ export class Desk {
 		this.dropPilot();
 		this.release();
 		this.runs.clear();
+		this.issuing.clear();
 		this.lastTarget.clear();
 		this.checkpoints.clear();
 		this.directory?.dispose();
@@ -477,11 +484,17 @@ export class Desk {
 		if (call.op === "native" || this.directory || this.surfaces.active) {
 			if (this.runs.get(scope) !== run) return { status: "stopped" };
 			if (call.op === "request_user") {
+				if (this.issuing.get(scope) === run) {
+					this.interrupt(scope, run, "unknown");
+					this.record(scope, "unknown");
+					return { status: "unknown" };
+				}
 				this.interrupt(scope, run, "needs_user", this.lastTarget.get(scope));
 				this.record(scope, "request_user");
 				return { status: "needs_user" };
 			}
 			if (call.op === "status") return this.nativeStatus(scope, run);
+			if (this.issuing.get(scope) === run) return { status: "busy" };
 			if (call.op !== "native") return { status: "unsupported" };
 			if (this.directory) {
 				const q = call.request;
@@ -542,9 +555,19 @@ export class Desk {
 				granted = result.targets;
 				q = { op: "open", app: granted[0].app };
 			}
-			const result = await this.surfaces.invoke(scope, run, q, () =>
-				this.notify(),
-			);
+			const issuing = q.op === "open" || "snapshot" in q;
+			if (issuing) {
+				if (this.surfaces.pending || this.issuing.has(scope))
+					return { status: "busy" };
+				this.issuing.set(scope, run);
+			}
+			let result: Answer;
+			try {
+				result = await this.surfaces.invoke(scope, run, q, () => this.notify());
+			} finally {
+				if (issuing && this.issuing.get(scope) === run)
+					this.issuing.delete(scope);
+			}
 			const app = "app" in q ? q.app : undefined;
 			if (result.status === "outOfScope" && app) this.revokeNative(app);
 			const halt =

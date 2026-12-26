@@ -749,3 +749,57 @@ it("a missing, substituted or leaked creation receipt is unknown, never a reason
 		assert.equal(dispatched, 1);
 	}
 });
+it("a parallel manual pause cannot leave a resume bookmark while an action is in flight", async (t) => {
+	for (const operation of ["fill", "newDocument", "commitEffect"] as const) {
+		const gate = Promise.withResolvers<unknown>();
+		let calls = 0;
+		const {
+			a: app,
+			desk,
+			grant,
+			use,
+		} = host(t, async (cmd) => {
+			if (cmd.op === "windows") return listing;
+			if (cmd.op === "menu")
+				return {
+					status: "menu",
+					snapshot,
+					commands: [{ ref, label: "New", operation: "newDocument" }],
+				};
+			if (cmd.op === "effect")
+				return { status: "effect", snapshot, ref, operation: "send" };
+			if (cmd.op === "observe") return observed;
+			calls++;
+			return gate.promise;
+		});
+		await grant(app);
+		await use({ op: "open", app });
+		if (operation === "fill") await use({ op: "observe", app, window });
+		else if (operation === "newDocument") await use({ op: "menu", app });
+		else await use({ op: "effect", app, window, operation: "send" });
+		const job = use(
+			operation === "fill"
+				? { op: "fill", app, snapshot, ref, text: "offline" }
+				: operation === "newDocument"
+					? { op: "newDocument", app, snapshot, ref }
+					: { op: "commitEffect", operation: "send", app, snapshot, ref },
+		);
+		assert.equal(calls, 1);
+		assert.equal((await use({ op: "candidates" })).status, "busy");
+		assert.deepEqual(
+			await desk.invoke(scope, "r1", {
+				op: "request_user",
+				reason: "请核对状态。",
+			}),
+			{ status: "unknown" },
+		);
+		gate.resolve({ status: "verified" });
+		assert.deepEqual(await job, { status: "unknown" });
+		assert.equal((await use({ op: "windows", app })).status, "stopped");
+		assert.ok(desk.begin(scope, "fresh"));
+		assert.deepEqual(await use({ op: "resume" }, "fresh"), {
+			status: "no_checkpoint",
+		});
+		assert.equal(calls, 1);
+	}
+});
