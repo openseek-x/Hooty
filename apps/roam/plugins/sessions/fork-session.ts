@@ -57,13 +57,19 @@ export function serveSessionFork(host: FacetHost<PiRoamPrincipal>): void {
 						const from = await root.get(HistoryTransfer, { session, transfer, conversation: row.main });
 						// A busy source is refused before we make anything.
 						let part = await from.read({ index: 0, through: entry }, root);
+						// Opening a cold worker can take a while. Don't use stale sharing settings or a previous parent.
+						const current = source.info.value;
+						if (!current.present || current.parent !== workspace || current.private !== info.private)
+							throw invalid("args", "sessions: source sharing or parent changed", {
+								message: messages.message("revisionChanged"),
+							});
 						const made = await make(
 							{
 								kind: SessionWorkspace.name,
 								name,
 								input: {
-									// No implicit re-sharing of transcripts: the maker can explicitly share the copy.
-									shared: false,
+									// Inherit the source's privacy, not the parent's new-session default.
+									shared: !current.private,
 									model: choice?.model === undefined ? row.model : choice.model,
 									location: location === null ? null : { kind: "folder", location },
 									opensWith: info.opensWith?.kind === "view" ? info.opensWith.view : null,

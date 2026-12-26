@@ -63,7 +63,7 @@ describe("session copy admission and creation", () => {
 		);
 	}
 
-	it("makes a private sibling as the caller; neither a worker nor an outsider can copy", async () => {
+	it("keeps a shared session shared, as the caller; neither a worker nor an outsider can copy", async () => {
 		const ann = await s.n.person("Ann");
 		await refused(copy({ kind: "worker", session: original }));
 		await refused(copy(ann, await s.session("Secret", { shared: false })));
@@ -74,7 +74,7 @@ describe("session copy admission and creation", () => {
 			async (ctx) => {
 				const place = await ctx.get(Workspace, { workspace: session });
 				const info = place.info.value;
-				assert.ok(info.present && info.private);
+				assert.ok(info.present && !info.private);
 				assert.equal(info.parent, s.n.pi);
 				assert.equal(info.name, "Copy");
 				assert.ok(place.setName);
@@ -82,6 +82,17 @@ describe("session copy admission and creation", () => {
 			context,
 			{ principal: ann },
 		);
+		const other = await s.n.person("Other");
+		assert.ok((await s.n.granted(other, session, await s.agentOf(session))).includes("read"));
+	});
+
+	it("keeps a private session private even when new sessions are shared by default", async () => {
+		const ann = await s.n.person("Ann");
+		await s.n.role(original, original, { kind: "person", person: ann.person }, "editor");
+		await s.n.things.setPrivate({ workspace: original, private: true }, context);
+		const { session } = await copy(ann);
+		const info = (await s.n.host.get(Workspace, { workspace: session }, context)).info.value;
+		assert.ok(info.present && info.private);
 		await refused(copy(await s.n.person("Other"), session));
 	});
 

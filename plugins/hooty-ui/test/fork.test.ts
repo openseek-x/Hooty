@@ -67,6 +67,8 @@ for (const size of [DESKTOP, PHONE]) {
 				await b.wait(`(${active} && ${active} !== '${original}' && ${ready})`);
 				const copy = await b.evaluate<string>(active);
 				assert.notEqual(copy, original);
+				await b.wait(has("[data-coding-here]"));
+				assert.ok(!(await b.evaluate(has("[data-coding-here-glyph=lock]"))));
 				await b.reload();
 				await b.wait(
 					`${ready} && ${text("first response")} && ${text("original question")}`,
