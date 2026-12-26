@@ -50,7 +50,8 @@ enum ServerUpdateAlert {
 		let alert = NSAlert()
 		alert.messageText = String(localized: "Restart Pi to finish updating?", bundle: .module)
 		alert.informativeText = String(
-			localized: "Pi still runs the previous version. Commands your agents are running may be interrupted.",
+			localized:
+				"Open windows will reload. Save unfinished edits first. Commands and uploads may be interrupted.",
 			bundle: .module)
 		alert.addButton(withTitle: String(localized: "Restart Now", bundle: .module))
 		alert.addButton(withTitle: String(localized: "Later", bundle: .module)).keyEquivalent = "\u{1b}"

@@ -437,7 +437,7 @@
       "comment": "The question, an alert, after an update of the app that left a Pi server running the version before",
       "extractionState": "manual"
     },
-    "Pi still runs the previous version. Commands your agents are running may be interrupted.": {
+    "Open windows will reload. Save unfinished edits first. Commands and uploads may be interrupted.": {
       "comment": "The alert that asks whether to restart Pi to finish updating: what a restart does",
       "extractionState": "manual"
     },

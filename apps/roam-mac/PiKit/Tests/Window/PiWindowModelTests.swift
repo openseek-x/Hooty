@@ -329,13 +329,59 @@ extension OnScreen {
 				try await until("pi-roam start runs") { localPi.state == .starting }
 				// Told after the window's model, in the same turn.
 				var atTheEnd: WindowState?
-				let follower = localPi.follow { if case .started = $0 { atTheEnd = model.state } }
+				let follower = localPi.follow { state in
+					guard case .started = state else { return }
+					atTheEnd = model.state
+					// An earlier timed retry must not reach the sign-in before the start finishes.
+					pi.answerStarting(false)
+				}
 				defer { localPi.unfollow(follower) }
-				pi.answerStarting(false)
 				try FileManager.default.removeItem(at: runtime.hold)
 				try await until("the start ended") { localPi.state == .started }
 				#expect(atTheEnd == .connecting, "the window asks at once, not after its second's wait")
 				try await until("the Pi's page loaded") { !model.page.isLoading && model.page.url?.path() == "/" }
+			}
+		}
+
+		@Test(arguments: [true, false])
+		func updatingTheLocalServerReloadsItsOldDocumentInPlaceOnce(_ shown: Bool) async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			let runtime = try StandInRuntime()
+			defer { runtime.done() }
+			let older = try OlderServer(runtime, committedAt: "2026-11-30T15:04:05Z")
+			defer { older.socket.close() }
+			let localPi = runtime.localPi(older.socket.directory)
+			localPi.startAsked()
+			try await until("the old server found") { localPi.state == .outdated }
+			try await running(pi, localPi: localPi) { model, _ in
+				try await loaded(model, pi)
+				_ = try await model.page.callJavaScript(
+					"""
+					history.pushState(null, '', '/w/session?tab=2#message');
+					localStorage.setItem('draft', 'unfinished');
+					""")
+				if shown { try await ready(model) }
+				let before = try #require(asked(model))
+				let signIn = try #require(try await signInAtStart(of: model))
+				runtime.touch(runtime.hold)
+				localPi.restartAsked()
+				try await until("the restart is under way") { runtime.runs.contains { $0.contains(" restart ") } }
+				#expect(asked(model) == before && !model.page.isLoading)
+				try FileManager.default.removeItem(at: runtime.hold)
+				try await until("the new server started") { localPi.state == .started }
+				try await until("the new document committed") {
+					(asked(model) ?? 0) > before && !model.page.isLoading
+				}
+				try await ready(model)
+				#expect(model.state.isShown)
+				#expect(model.page.url?.absoluteString.hasSuffix("/w/session?tab=2#message") == true)
+				#expect(try await signInAtStart(of: model) == signIn)
+				#expect(
+					try await model.page.callJavaScript("return localStorage.getItem('draft')") as? String
+						== "unfinished")
+				#expect(pi.pages.filter { $0 == "/w/session?tab=2" }.count == 1)
+				#expect(signInDocuments(pi) == 1 && roots(pi) == 1)
 			}
 		}
 

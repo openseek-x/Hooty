@@ -98,14 +98,17 @@ final class PiWindowModel {
 	/// What the window shows.
 	var state: WindowState { pageModel.state }
 
-	/// A start that ended ends the window's wait for the Pi at once, in the same turn: its cover never shows the
-	/// start's end over a Pi that is there by now, and the page comes up to a second sooner.
+	/// An open page keeps the old server's contracts even after reconnecting.
 	///
-	/// The wait it ends counts no more: each wait is numbered, and only the latest one's second counts (else the second
-	/// of this one would end the next wait too, and two would ask in turn from then on).
+	/// Reload that document in place, including one still waiting for ready. A window without a page just
+	/// ends its wait for the Pi as on any other start.
 	private func localPiChanged(_ local: LocalPiState) {
 		guard case .started = local else { return }
-		pageModel.askAgain()
+		if localPi?.machine.restartedForUpdate == true && state.page?.document == true {
+			reload()
+		} else {
+			pageModel.askAgain()
+		}
 	}
 
 	// MARK: - The window

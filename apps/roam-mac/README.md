@@ -508,6 +508,10 @@ read-only disk image, where Sparkle cannot replace the app, yet a failed check c
   and only if an older build still runs then; one that fails and leaves the old server running leaves the Pi outdated,
   its reason in the app's log. Never offered for a Pi Roam the app did not start (the command-line install, a checkout),
   nor to an older build. Waiting for running commands, the backup and the rollback are ERNDL-1385's.
+- **Open windows:** After a successful update restart, each window with a document from that Pi reloads it in place.
+  This picks up the new page code even if the old page reconnected first. The session address, sign-in and saved draft
+  text survive. Finish uploads and save unfinished edits before restarting. A regular start or a failed restart leaves
+  open pages alone.
 - **The reminder:** an update that has waited a week (Sparkle's impatient interval, counted from the moment it became
   ready) brings an alert, "An update is ready. Restart Pi Roam to update?", with **Restart to Update** (Return) and
   **Later** (Escape), only while Pi Roam is the active app, never over another app's windows and with no Dock bounce;

@@ -41,7 +41,7 @@ import Testing
 		// A `/`, `\`, NUL or bytes that do not decode in the query or the fragment: the page's, not the router's.
 		("com.hooty.app.dev://open/\(id)/w?a=%2F%5C%00%FF#%2F%FF", id, "/w?a=%2F%5C%00%FF#%2F%FF"),
 		("com.hooty.app.dev://open/\(id)/w/%C3%A9", id, "/w/%C3%A9"),
-		("COM.Earendil.PI-Roam.DEV://OPEN/\(id)/w", id, "/w"),
+		("COM.Hooty.APP.DEV://OPEN/\(id)/w", id, "/w"),
 		("com.hooty.app.dev://open/studio_2.local-Mac/w", "studio_2.local-Mac", "/w"),
 		(
 			"com.hooty.app.dev://open/\(String(repeating: "a", count: 128))", String(repeating: "a", count: 128),

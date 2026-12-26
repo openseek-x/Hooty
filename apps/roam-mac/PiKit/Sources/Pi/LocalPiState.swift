@@ -146,6 +146,9 @@ struct LocalPiMachine: Equatable {
 	/// Whether the start under way replaces a running Pi: `pi-roam restart` then, not `pi-roam start`.
 	private var restarts = false
 
+	/// Only a completed update can leave windows connected to a new server with the previous build's page.
+	var restartedForUpdate: Bool { state == .started && restarts }
+
 	init(payload: URL?) {
 		self.payload = payload
 	}

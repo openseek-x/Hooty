@@ -1,7 +1,31 @@
-// 哪些命令要问、哪些不问。
+// 哪些命令要问、哪些不问，以及旧版命令审批的兼容性。
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { COMMAND_MAX, CommandApproval } from "../guard.ts";
 import { commandRisk, reviewLine } from "../guard-rules.ts";
+
+it("命令审批兼容两种旧版记录，保留风险和原答复", () => {
+	assert.equal(CommandApproval.version, 2);
+	assert.equal(
+		CommandApproval.fingerprint,
+		"1a52198dd28bb3be:bd7c2f12763ea21d",
+		"审批结构变化时须升级版本并兼容旧记录",
+	);
+	for (const input of [
+		{ command: "rm a.txt", risk: "delete" },
+		{ command: "cat > a.ts <<'EOF'\nrm(dir)\nEOF\nnode a.ts", risk: "review" },
+	]) {
+		assert.deepEqual(CommandApproval.inputAt(input, 1), input);
+	}
+	for (const allow of [true, false]) assert.deepEqual(CommandApproval.answerAt({ allow }, 1), { allow });
+});
+
+it("旧审批仍校验命令长度、风险类型和答复，拒绝未来版本", () => {
+	assert.throws(() => CommandApproval.inputAt({ command: "x".repeat(COMMAND_MAX + 1), risk: "any" }, 1));
+	assert.throws(() => CommandApproval.inputAt({ command: "rm a.txt", risk: "unknown" }, 1));
+	assert.throws(() => CommandApproval.answerAt({ allow: "true" }, 1));
+	assert.throws(() => CommandApproval.answerAt({ allow: true }, CommandApproval.version + 1));
+});
 
 const ASKS = {
 	delete: [

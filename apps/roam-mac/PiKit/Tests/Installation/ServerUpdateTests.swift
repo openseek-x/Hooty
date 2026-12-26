@@ -115,6 +115,7 @@ import Testing
 	@Test func theAlertOffersRestartNowThenLater() {
 		let alert = ServerUpdateAlert.alert()
 		#expect(alert.messageText == "Restart Pi to finish updating?")
+		#expect(alert.informativeText.contains("Open windows will reload"))
 		#expect(alert.buttons.map(\.title) == ["Restart Now", "Later"])
 		#expect(alert.buttons[1].keyEquivalent == "\u{1b}")
 	}

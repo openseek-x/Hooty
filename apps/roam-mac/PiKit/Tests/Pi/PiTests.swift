@@ -3,10 +3,9 @@
 // server id's first group where no source names it, has no command and is reached through Radius by the default
 // Pi; Hooty's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
 // the command that starts it is `pi-roam` or `pi-roam --pi <name>`, none for a name Hooty does not take. The Pis
-// folder: the Pis' data directories lie where the shared fixture of every Pi tool's paths
-// (`packages/env/docs/platform-paths.json`) puts them on macOS, also when it sets the `XDG_*` variables, which macOS
-// reads none of; the default Pi is the one named `default` under the home folder the app sees. Nothing here reads or
-// makes the Mac's own folders.
+// folder: the Pis' data directories match the macOS cases shipped with @earendil-works/pi-env, including those
+// setting the `XDG_*` variables, which macOS ignores. The default Pi is the one named `default` under the home
+// folder the app sees. Nothing here reads or makes the Mac's own folders.
 
 import Foundation
 import Testing
@@ -98,7 +97,7 @@ struct PathsCase: Decodable, Sendable, CustomTestStringConvertible {
 /// The fixture's macOS cases; none is an error, not a test that checks nothing.
 private func macOSCases() throws -> [PathsCase] {
 	struct Fixture: Decodable { let cases: [PathsCase] }
-	let file = Checkout.root.appending(path: "packages/env/docs/platform-paths.json")
+	let file = Checkout.root.appending(path: "node_modules/@earendil-works/pi-env/docs/platform-paths.json")
 	let cases = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file)).cases.filter {
 		$0.platform == "darwin"
 	}

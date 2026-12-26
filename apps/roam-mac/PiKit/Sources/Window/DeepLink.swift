@@ -77,7 +77,7 @@ struct DeepLink: Equatable, Sendable {
 			segments.append(decoded)
 		}
 		guard !segments.contains(where: { $0 == "." || $0 == ".." }) else { throw .refused("a dot segment") }
-		guard segments.first != "_pi-roam", segments.first != "_p4" else { throw .refused("Pi Roam's own route") }
+		guard segments.first != "_pi-roam", segments.first != "_p4" else { throw .refused("Hooty's own route") }
 	}
 
 	/// Whether `id` is a Pi's id the app asks about: letters, digits, `.`, `_` and `-` (ASCII), 1 to 128 of them.

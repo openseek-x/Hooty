@@ -122,8 +122,10 @@ import Testing
 		effects = machine.take(.warmed)
 		#expect(machine.state == .starting)
 		#expect(effects == [.restart(Self.copy, environment: Self.environment)])
+		#expect(!machine.restartedForUpdate)
 		_ = machine.take(.startEnded)
 		#expect(machine.state == .started)
+		#expect(machine.restartedForUpdate)
 	}
 
 	@Test func aPiSeenRunningIsComparedInEverySettledStateButOneThePersonStopped() {
@@ -173,6 +175,7 @@ import Testing
 		#expect(effects == [.start(Self.copy, environment: Self.environment)])
 		effects = machine.take(.startEnded)
 		#expect(machine.state == .started)
+		#expect(!machine.restartedForUpdate)
 		#expect(effects == [])
 	}
 
