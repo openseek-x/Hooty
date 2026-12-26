@@ -1,7 +1,7 @@
-import { isDeepStrictEqual } from "node:util";
-import { AccessRequests, type Authorize } from "./access.ts";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Answer, NativeRequest } from "../contract.ts";
+import { AccessRequests, type Authorize } from "./access.ts";
 
 type View = NonNullable<Answer["surface"]>;
 type Windows = NonNullable<Answer["nativeWindows"]>;
@@ -28,7 +28,15 @@ function menuEntry(item: unknown): item is DocumentCommand {
 		newDocumentLabels.has(item.label)
 	);
 }
+type Effect = NonNullable<Answer["effect"]>;
 type Command =
+	| { op: "effect"; window: string; operation: Effect["operation"] }
+	| {
+			op: "commitEffect";
+			operation: Effect["operation"];
+			snapshot: string;
+			ref: string;
+	  }
 	| { op: "menu" }
 	| { op: "newDocument"; snapshot: string; ref: string }
 	| { op: "windows" }
@@ -273,6 +281,7 @@ export class Surfaces {
 			snapshot: string;
 			offers: View["nodes"];
 			command?: DocumentCommand;
+			effect?: Effect;
 			until: number;
 		}
 	>();
@@ -352,7 +361,8 @@ export class Surfaces {
 					([, t]) => !t.granted && t.previous === app,
 				)?.[0];
 		if (!id) return { status: "no_checkpoint" };
-		const target = this.targets.get(id)!;
+		const target = this.targets.get(id);
+		if (!target) return { status: "no_checkpoint" };
 		app = id;
 		try {
 			target.verify();
@@ -379,7 +389,11 @@ export class Surfaces {
 					: { status: "permission_unavailable" };
 			},
 			({ app }, port) => {
-				const t = this.targets.get(app)!;
+				const t = this.targets.get(app);
+				if (!t) {
+					port?.close();
+					throw Error("target lost");
+				}
 				if (port) {
 					t.sessionBound = true;
 					t.reserved = { scope, run, port };
@@ -506,7 +520,20 @@ export class Surfaces {
 				performance.now() >= receipt.until
 			)
 				return { status: "stale" };
-			if (q.op === "newDocument") {
+			if (q.op === "commitEffect") {
+				if (
+					!receipt.effect ||
+					receipt.effect.ref !== q.ref ||
+					receipt.effect.operation !== q.operation
+				)
+					return { status: "stale" };
+				cmd = {
+					op: q.op,
+					operation: q.operation,
+					ref: q.ref,
+					snapshot: q.snapshot,
+				};
+			} else if (q.op === "newDocument") {
 				if (!receipt.command || receipt.command.ref !== q.ref)
 					return { status: "stale" };
 				cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref };
@@ -549,6 +576,13 @@ export class Surfaces {
 					};
 				}
 			}
+		} else if (q.op === "effect") {
+			if (
+				!["send", "publish", "delete"].includes(q.operation) ||
+				!t.live?.windows.has(q.window)
+			)
+				return { status: "stale" };
+			cmd = { op: q.op, operation: q.operation, window: q.window };
 		} else if (q.op === "menu") {
 			cmd = { op: "menu" };
 			t.live?.windows.clear();
@@ -576,8 +610,9 @@ export class Surfaces {
 				return { status: "unknown" };
 			}
 		}
-		const live = t.live,
-			job = (this.task = { scope, run, target: t, port: live.port });
+		const live = t.live;
+		const job = { scope, run, target: t, port: live.port };
+		this.task = job;
 		const current = () => this.task === job && live === t.live && t.granted;
 		let dispatched = q.op === "open";
 		try {
@@ -628,6 +663,34 @@ export class Surfaces {
 				)
 					return { status: "unknown" };
 				return { status: answer.status };
+			}
+			if (
+				cmd.op === "effect" &&
+				only(answer, ["status", "snapshot", "ref", "operation"]) &&
+				answer.status === "effect" &&
+				answer.operation === cmd.operation &&
+				token(answer.snapshot) &&
+				token(answer.ref) &&
+				new Set([answer.ref, answer.snapshot, cmd.window]).size === 3
+			) {
+				const effect = { ref: answer.ref, operation: cmd.operation };
+				const snapshot = answer.snapshot;
+				this.receipts.set(scope, {
+					app,
+					run,
+					snapshot,
+					offers: [],
+					effect: { ...effect },
+					until: performance.now() + 30000,
+				});
+				return { status: "effect", snapshot, effect };
+			}
+			if (cmd.op === "commitEffect") {
+				// This is not a delivery report. Even the strongest result ends
+				// the run; there is no auto-repeat after an external effect.
+				if (only(answer, ["status"]) && answer.status === "interfaceConfirmed")
+					return { status: "interfaceConfirmed" };
+				throw Error("missing interface receipt");
 			}
 			if (
 				cmd.op === "menu" &&

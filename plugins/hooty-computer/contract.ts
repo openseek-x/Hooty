@@ -26,7 +26,9 @@ export const appNames = ["boop-lab", "boop", "textedit"] as const;
 export const AppName = oneOf(...appNames);
 export type AppName = Static<typeof AppName>;
 export { verbs } from "./verbs.ts";
+
 import { verbs } from "./verbs.ts";
+
 const kind = computer.thing("tools", toolSwitches(verbs, "Computer Use"));
 export const ComputerTools: ThingKind<
 	Contract,
@@ -101,6 +103,7 @@ const Role = oneOf(
 	"row",
 	"scrollBar",
 );
+const Effect = oneOf("send", "publish", "delete");
 export const NativeRequest = union([
 	// Selecting a candidate is only meaningful as part of an actual open.
 	// No grant, approval method, executable identity or UI route on this wire.
@@ -119,6 +122,14 @@ export const NativeRequest = union([
 	obj({ op: lit("open"), app: Token }),
 	obj({ op: lit("windows"), app: Token }),
 	obj({ op: lit("menu"), app: Token }),
+	obj({ op: lit("effect"), app: Token, window: Token, operation: Effect }),
+	obj({
+		op: lit("commitEffect"),
+		app: Token,
+		operation: Effect,
+		snapshot: Token,
+		ref: Token,
+	}),
 	obj({ op: lit("newDocument"), app: Token, snapshot: Token, ref: Token }),
 	obj({ op: lit("observe"), app: Token, window: Token }),
 	obj({
@@ -231,6 +242,8 @@ export const Answer = obj({
 		),
 	),
 	match: opt(SurfaceNode),
+	// The target and actual message or content exist only on the native side.
+	effect: opt(obj({ operation: Effect, ref: Token })),
 	commands: opt(
 		arr(
 			obj({

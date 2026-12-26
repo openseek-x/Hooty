@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
-import { Desk, scopeOf } from "../host/desk.ts";
-import { surfaceView, type SurfacePort } from "../host/surface.ts";
 import type { NativeRequest } from "../contract.ts";
+import { Desk, scopeOf } from "../host/desk.ts";
+import { type SurfacePort, surfaceView } from "../host/surface.ts";
 
 const window = randomUUID(),
 	ref = randomUUID(),
@@ -44,8 +44,8 @@ function host(t: TestContext, send: SurfacePort["send"]) {
 			},
 		};
 	};
-	const titleA = "Target " + randomUUID(),
-		titleB = "Target " + randomUUID();
+	const titleA = `Target ${randomUUID()}`,
+		titleB = `Target ${randomUUID()}`;
 	const permit = async () => ({ status: "granted" as const });
 	const a = desk.registerNative(titleA, open, undefined, permit),
 		b = desk.registerNative(titleB, open, undefined, permit);
@@ -195,7 +195,7 @@ it("trusted enrollment can add a new app without recompiling or inheriting grant
 	await grant(a);
 	const another = scopeOf("different session", "main");
 	desk.begin(another, "job");
-	const extraName = "new " + randomUUID();
+	const extraName = `new ${randomUUID()}`;
 	const extra = desk.registerNative(
 		extraName,
 		() => ({
@@ -540,5 +540,124 @@ it("no automatic retries after missing, denied, or uncertain File > New", async 
 			status === "empty" ? "stale" : "stopped",
 		);
 		assert.equal(sent, status === "empty" ? 0 : 1);
+	}
+});
+
+it("sensitive offers never transport private fields, a native success is only local evidence and ends the run", async (t) => {
+	for (const operation of ["send", "publish", "delete"] as const) {
+		const calls: unknown[] = [];
+		const {
+			a: app,
+			grant,
+			use,
+		} = host(t, async (cmd) => {
+			calls.push(cmd);
+			if (cmd.op === "windows") return listing;
+			if (cmd.op === "effect")
+				return { status: "effect", snapshot, ref, operation };
+			return { status: "interfaceConfirmed" };
+		});
+		await grant(app);
+		await use({ op: "open", app });
+		const offer = await use({ op: "effect", window, operation, app });
+		assert.deepEqual(offer, {
+			status: "effect",
+			snapshot,
+			effect: { operation, ref },
+		});
+		const press = () =>
+			use({ op: "commitEffect", operation, snapshot, ref, app });
+		assert.deepEqual(await press(), { status: "interfaceConfirmed" });
+		assert.deepEqual(await press(), { status: "stopped" });
+		assert.deepEqual(calls, [
+			{ op: "windows" },
+			{ op: "effect", operation, window },
+			{ op: "commitEffect", ref, snapshot, operation },
+		]);
+	}
+});
+it("no substitution of object, operation, window, control receipt or delivery receipt", async (t) => {
+	for (const variant of [
+		"object",
+		"operation",
+		"control",
+		"window",
+		"snapshot",
+		"changed",
+		"no proof",
+		"denied",
+		"cancelled",
+		"ambiguous",
+	] as const) {
+		let presses = 0;
+		const {
+			a: app,
+			grant,
+			use,
+		} = host(t, async (cmd) => {
+			if (cmd.op === "windows") return listing;
+			if (cmd.op === "effect")
+				return {
+					status: "effect",
+					snapshot,
+					ref,
+					operation: variant === "changed" ? "delete" : "send",
+					...(variant === "object"
+						? { content: "must not cross the wire" }
+						: {}),
+				};
+			presses++;
+			if (variant === "cancelled") throw Error("EOF after dispatch");
+			return {
+				status:
+					variant === "denied"
+						? "actionDeclined"
+						: variant === "ambiguous"
+							? "unknown"
+							: "verified",
+			};
+		});
+		await grant(app);
+		await use({ op: "open", app });
+		const offer = await use({
+			op: "effect",
+			window: variant === "window" ? randomUUID() : window,
+			operation: "send",
+			app,
+		});
+		assert.equal(JSON.stringify(offer).includes("must not cross"), false);
+		const result =
+			variant === "control"
+				? await use({ op: "newDocument", app, snapshot, ref })
+				: await use({
+						op: "commitEffect",
+						app,
+						snapshot: variant === "snapshot" ? randomUUID() : snapshot,
+						ref,
+						operation: variant === "operation" ? "delete" : "send",
+					});
+		if (["no proof", "cancelled", "ambiguous", "denied"].includes(variant)) {
+			assert.equal(presses, 1);
+			assert.equal(
+				result.status,
+				variant === "denied" ? "actionDeclined" : "unknown",
+			);
+		} else {
+			assert.equal(presses, 0);
+			assert.ok(["stopped", "stale"].includes(result.status));
+		}
+		assert.ok(
+			["stopped", "stale"].includes(
+				(
+					await use({
+						op: "commitEffect",
+						app,
+						snapshot,
+						ref,
+						operation: "send",
+					})
+				).status,
+			),
+		);
 	}
 });

@@ -1,15 +1,15 @@
-import type { Directory, Bookmark, Lookup } from "./catalog.ts";
-import type { Authorize } from "./access.ts";
-import { blocks, mayResume } from "./interrupt.ts";
-import { Surfaces, type SurfacePort } from "./surface.ts";
-import { Applications } from "./apps.ts";
-import { cleanFrame } from "./frame.ts";
+import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { controls, type WindowInfo, type Tree } from "./native.ts";
-import { randomUUID } from "node:crypto";
 import type { Answer, Call, OwnerAction, PanelState } from "../contract.ts";
-import { Bridge, installed, profile, type Mode } from "./bridge.ts";
+import type { Authorize } from "./access.ts";
+import { Applications } from "./apps.ts";
+import { Bridge, installed, type Mode, profile } from "./bridge.ts";
+import type { Bookmark, Directory, Lookup } from "./catalog.ts";
+import { cleanFrame } from "./frame.ts";
+import { blocks, mayResume } from "./interrupt.ts";
+import { controls, type Tree, type WindowInfo } from "./native.ts";
+import { type SurfacePort, Surfaces } from "./surface.ts";
 
 const snapshotMs = 30_000;
 type Target = PanelState["target"];
@@ -77,7 +77,8 @@ export class Desk {
 		this.surfaces.reset();
 		this.keys.clear();
 		this.lastTarget.delete(scope);
-		const marker = (this.lookup = new AbortController());
+		const marker = new AbortController();
+		this.lookup = marker;
 		const current = () =>
 			this.lookup === marker &&
 			!marker.signal.aborted &&
@@ -483,18 +484,15 @@ export class Desk {
 						q.op === "resume" && mark && performance.now() < mark.until
 							? mark.key
 							: undefined;
-					if (q.op === "resume" && !key) return { status: "no_checkpoint" };
-					const result = await this.discover(
-						scope,
-						run,
+					const filter: Lookup | undefined =
 						q.op === "candidates"
 							? {
 									intent: q.intent ?? (q.query ? "named" : "text"),
 									query: q.query,
 								}
-							: key!,
-						key,
-					);
+							: key;
+					if (!filter) return { status: "no_checkpoint" };
+					const result = await this.discover(scope, run, filter, key);
 					if (blocks(result.status) || result.status === "ambiguous")
 						this.interrupt(scope, run, result.status);
 					this.record(scope, result.status);
@@ -541,6 +539,8 @@ export class Desk {
 			if (result.status === "outOfScope" && app) this.revokeNative(app);
 			const halt =
 				blocks(result.status) ||
+				q.op === "commitEffect" ||
+				(q.op === "effect" && result.status !== "effect") ||
 				(q.op === "locate" &&
 					["ambiguous", "not_found"].includes(result.status));
 			if (halt) this.interrupt(scope, run, result.status, app);
@@ -553,6 +553,7 @@ export class Desk {
 					"opened",
 					"already_open",
 					"menu",
+					"effect",
 					"listed",
 					"found",
 					"observed",

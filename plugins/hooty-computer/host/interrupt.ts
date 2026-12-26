@@ -1,6 +1,8 @@
 // A checkpoint is a pointer to an enrolled identity, never an action, value,
 // window, reason, snapshot, native handle or reusable decision.
 const issues: Record<string, string> = {
+	interfaceConfirmed:
+		"目标应用的界面已显示这次操作成功。本次操作已结束；没有独立验证对方收到、远端发布或永久删除，不会重复操作。",
 	actionDeclined: "你拒绝了这次变更，未执行该动作，不会重试。",
 	actionNotVisible: "没有确认变更窗口可见，未执行该动作。",
 	actionExpired: "变更确认已过期，未执行该动作。",
@@ -10,7 +12,7 @@ const issues: Record<string, string> = {
 		"目标应用正在前台，为避免干扰已停止。请切回其他应用后告诉我继续。",
 	permissionRevoked: "应用授权已失效，连接已关闭。没有自动重新申请。",
 	intent_required:
-		"请根据任务指定内容类型；若使用确切名称连接运行中的应用，使用 named 并提供应用名。",
+		"请根据任务指定内容类型；若任务指定了确切应用名，使用 named 并提供应用名。",
 	catalog_changed: "应用身份或候选已变更，本次没有连接或操作目标。",
 
 	host_unavailable:
