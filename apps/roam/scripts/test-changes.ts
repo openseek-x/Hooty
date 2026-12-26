@@ -249,11 +249,13 @@ export function chordSuite(changed: readonly string[]): { readonly run: boolean;
 /** The workspace packages by name: their folders (repository paths) and their workspace dependencies' names. */
 function workspaceFolders(): Map<string, { readonly folder: string; readonly dependencies: readonly string[] }> {
 	const packages = new Map<string, { folder: string; dependencies: string[] }>();
-	for (const entry of readdirSync(join(REPO, "packages"))) {
-		const folder = `packages/${entry}`;
+	// Hooty installs the workspace packages from npm. Keep the upstream path names in the change selector.
+	const scope = join(REPO, "node_modules", "@earendil-works");
+	for (const entry of readdirSync(scope)) {
+		const folder = `packages/${entry.replace(/^pi-/, "")}`;
 		let manifest: { name: string; dependencies?: object; peerDependencies?: object; devDependencies?: object };
 		try {
-			manifest = JSON.parse(readFileSync(join(REPO, folder, "package.json"), "utf8"));
+			manifest = JSON.parse(readFileSync(join(scope, entry, "package.json"), "utf8"));
 		} catch {
 			continue;
 		}

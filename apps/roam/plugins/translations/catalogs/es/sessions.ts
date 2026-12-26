@@ -27,6 +27,9 @@ export const catalog = {
 		subagentNotMain: "Un subagente no puede ser la conversación principal.",
 		agentNameTaken: (name: string) => `Ya existe un subagente llamado ${name}.`,
 		noConversation: "Esta conversación no es de esta sesión.",
+		forkBusy: "Espera a que termine la tarea actual antes de copiar esta sesión.",
+		revisionBusy: "Espera a que termine la tarea actual antes de editar.",
+		revisionChanged: "La conversación ha cambiado. Vuelve a seleccionar el mensaje.",
 		tooManyMentions: (max: number) =>
 			`Un mensaje puede mencionar como máximo a ${formatNumber(max)} personas y elementos.`,
 		nothingToCompact: "Aún no hay nada que compactar.",

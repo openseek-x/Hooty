@@ -1,9 +1,10 @@
 // The ports plugin on the server (`ports-kind.ts`, `forwards-on.ts`, `machine-carrier.ts`, `owner.ts`) on a test
 // server with the test carrier (`test/plugins/ports-carrier`: a box machine it carries, a bare one none carries): the one
-// port forwards thing in Pi; an owner opens, makes public and closes a forward through it, recorded as theirs, an Admin
-// who is no owner is refused; a machine's forwards show live to a reader with Read who sees the machine, and stop once
-// their Read on port forwards goes; a machine whose kind carries no forwards shows none and refuses an open, saying so;
-// the carrier's unavailable status is shown as it says it. Hooty：对外分享只有所有者能开、改、停，别人看不到链接。
+// port forward tools in Pi; an owner opens, makes public and closes a machine's forward, recorded as theirs, also where a
+// place disables the tools or makes its own; an Admin who is no owner is refused; a machine's forwards show live to
+// whoever sees the machine, whatever their role on the tools, and stop once their role on the machine goes; no agent
+// reads them; a machine whose kind carries no forwards shows none and refuses an open, saying so;
+// the carrier's unavailable status is shown as it says it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -14,17 +15,21 @@ import {
 	isChordError,
 	type KindName,
 	type PiRoamPrincipal,
+	type Reference,
+	sessionOf,
 	type ThingId,
 	until,
 	type WorkspaceId,
-	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner,
+	Place,
 	person,
+	TEST_PLACES,
 	type TestServer,
 	type TestThings,
 	testServer,
@@ -43,7 +48,7 @@ let ports: PortsId;
 let box: MachineId;
 
 beforeEach(async () => {
-	t = await testServer({ plugins: [TEST_CARRIER] }, context);
+	t = await testServer({ plugins: [TEST_CARRIER, TEST_PLACES] }, context);
 	things = await thingsStore(t.host, context);
 	ports = (await t.host.root(
 		async (ctx) =>
@@ -85,17 +90,15 @@ async function refusedAs(promise: Promise<unknown>, key: string, what: string): 
 	await assert.rejects(promise, (error) => keyOf(error) === key, what);
 }
 
-/** Runs `fn` with port forwards held in Pi as `as`. */
+/** Runs `fn` with `machine`'s forwards in Pi held as `as`. */
 function holding<T>(
 	as: PiRoamPrincipal,
-	fn: (held: Awaited<ReturnType<typeof hold>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	machine: MachineId,
+	fn: (held: Reference<typeof ForwardsOn>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
-	return t.host.root(async (ctx) => fn(await hold(ctx), ctx), context, { principal: as });
-}
-
-/** Port forwards in Pi, as `ctx`'s principal. */
-function hold(ctx: Ctx<PiRoamPrincipal>) {
-	return ctx.get(PortsKind.contract, { workspace: things.pi, thing: ports });
+	return t.host.root(async (ctx) => fn(await ctx.get(ForwardsOn, { workspace: things.pi, machine }), ctx), context, {
+		principal: as,
+	});
 }
 
 /** Machine `machine`'s forwards in `workspace` as `as`, once they pass `done`. */
@@ -107,7 +110,7 @@ function forwardsUntil(
 ) {
 	return t.host.root(
 		async (ctx) => {
-			const ref = await ctx.get(ForwardsOn, { workspace, forwards: ports, machine });
+			const ref = await ctx.get(ForwardsOn, { workspace, machine });
 			const now = (rows: readonly Forward[]): MachineForwards => ({ status: ref.status.value, forwards: [...rows] });
 			const listed = await until(ref.forwards, ({ rows }) => done(now(rows)), within("the machine's forwards", ctx));
 			return now(listed.rows);
@@ -117,96 +120,141 @@ function forwardsUntil(
 	);
 }
 
+it("evolves the Hooty v1 tool contract without retaining human management on the agent tools", () => {
+	const [before, current] = PortsKind.info.versions;
+	assert.equal(before?.contract.fingerprint, "eb5a4e0fbcbb580c");
+	assert.equal(current?.contract.version, 2);
+	assert.equal("manage" in PortsKind.info.atLeast, false);
+	assert.equal(ForwardsOn.version, 2);
+});
+
 describe("an owner's forwards", () => {
 	it("opens, makes public and closes one, recorded as the person's", async () => {
 		const me = await owner(t, context);
-		const opened = await holding(me, async (held, ctx) =>
-			withTicks(held, "manage")!.open({ machine: box, port: 5173, name: "web" }, ctx),
-		);
+		const opened = await holding(me, box, (held, ctx) => held.open({ port: 5173, name: "web" }, ctx));
 		assert.deepEqual(opened.opened, { kind: "person", person: me.person });
 		const shown = await forwardsUntil(me, box, (now) => now.forwards.length === 1);
 		assert.deepEqual(shown, { status: { kind: "ready" }, forwards: [opened] });
-		await holding(me, async (held, ctx) =>
-			withTicks(held, "manage")!.setPublic({ machine: box, forward: opened.forward, public: true }, ctx),
-		);
+		await holding(me, box, (held, ctx) => held.setPublic({ forward: opened.forward, public: true }, ctx));
 		await forwardsUntil(me, box, (now) => now.forwards[0]?.public === true);
-		await holding(me, async (held, ctx) =>
-			withTicks(held, "manage")!.close({ machine: box, forward: opened.forward }, ctx),
-		);
+		await holding(me, box, (held, ctx) => held.close({ forward: opened.forward }, ctx));
 		await forwardsUntil(me, box, (now) => now.forwards.length === 0);
 	});
 
-	it("refuses an Admin who is no owner", async () => {
+	it("refuses an Admin who is no owner, on each of the three", async () => {
 		const admin = await person(t, { name: "Ada", in: [things.pi], role: "admin" }, context);
-		await holding(admin, async (held, ctx) => {
-			const manage = withTicks(held, "manage");
-			assert.notEqual(manage, undefined, "an Admin has Manage");
-			await refusedAs(manage!.open({ machine: box, port: 5173 }, ctx), "ownerOnly", "only an owner opens");
+		const { forward } = await holding(await owner(t, context), box, (held, ctx) => held.open({ port: 5173 }, ctx));
+		await holding(admin, box, async (held, ctx) => {
+			await refusedAs(held.open({ port: 8080 }, ctx), "ownerOnly", "only an owner opens");
+			await refusedAs(held.setPublic({ forward, public: true }, ctx), "ownerOnly", "only an owner makes public");
+			await refusedAs(held.close({ forward }, ctx), "ownerOnly", "only an owner closes");
 		});
+	});
+
+	it("stay the owner's to see and close where a place disables the port forward tools or makes its own", async () => {
+		const me = await owner(t, context);
+		const { forward } = await holding(me, box, (held, ctx) => held.open({ port: 5173 }, ctx));
+		const team = await things.makeWorkspace(
+			{ kind: Place.name, workspace: things.pi, name: "Team", input: {}, by: BY },
+			context,
+		);
+		const disabled = { workspace: team, item: { kind: "thing", thing: ports }, shown: false } as const;
+		await things.setSwitch(disabled, context);
+		const shown = await forwardsUntil(me, box, (now) => now.forwards.length === 1, team);
+		assert.deepEqual(
+			shown.forwards.map(({ forward }) => forward),
+			[forward],
+		);
+		await things.setSwitch({ ...disabled, shown: true }, context);
+		const input = { disabled: ["list", "open", "close"] };
+		await things.make({ kind: PortsKind.name, workspace: team, name: "None", input, by: BY }, context);
+		await t.host.root(
+			async (ctx) => (await ctx.get(ForwardsOn, { workspace: team, machine: box })).close({ forward }, ctx),
+			context,
+			{ principal: me },
+		);
+		await forwardsUntil(me, box, (now) => now.forwards.length === 0, team);
 	});
 });
 
 describe("Hooty：对外分享", () => {
 	it("只有所有者能开和停；能看端口的人知道在分享，看不到链接", async () => {
 		const me = await owner(t, context);
-		const { forward } = await holding(me, async (held, ctx) =>
-			withTicks(held, "manage")!.open({ machine: box, port: 5173 }, ctx),
-		);
-		const request = { machine: box, forward, port: 5173, mode: "public", until: { seconds: 3600 } } as const;
+		const { forward } = await holding(me, box, async (held, ctx) => held.open({ port: 5173 }, ctx));
+		const request = { forward, port: 5173, mode: "public", until: { seconds: 3600 } } as const;
 		const admin = await person(t, { name: "Ada", in: [things.pi], role: "admin" }, context);
-		await holding(admin, async (held, ctx) => {
-			const manage = withTicks(held, "manage")!;
+		await holding(admin, box, async (manage, ctx) => {
 			await refusedAs(manage.share(request, ctx), "ownerOnly", "only an owner shares");
 			const [share, version] = ["share-x", 1];
-			await refusedAs(manage.changeShare({ machine: box, forward, share, version }, ctx), "ownerOnly", "changes");
-			await refusedAs(manage.stopShare({ machine: box, forward, share }, ctx), "ownerOnly", "stops");
+			await refusedAs(manage.changeShare({ forward, share, version }, ctx), "ownerOnly", "changes");
+			await refusedAs(manage.stopShare({ forward, share }, ctx), "ownerOnly", "stops");
 		});
-		const made = await holding(me, async (held, ctx) => withTicks(held, "manage")!.share(request, ctx));
+		const made = await holding(me, box, async (held, ctx) => held.share(request, ctx));
 		const mine = await forwardsUntil(me, box, (now) => now.forwards[0]?.share !== undefined);
 		assert.deepEqual(mine.forwards[0]!.share, made);
 		const theirs = await forwardsUntil(admin, box, (now) => now.forwards[0]?.share !== undefined);
 		assert.deepEqual(theirs.forwards[0]!.share, { ...made, url: null }, "没有链接");
-		await holding(me, async (held, ctx) =>
-			withTicks(held, "manage")!.stopShare({ machine: box, forward, share: made.id }, ctx),
-		);
+		await holding(me, box, async (held, ctx) => held.stopShare({ forward, share: made.id }, ctx));
 		await forwardsUntil(me, box, (now) => now.forwards[0]?.share?.state === "revoked");
 	});
 
 	it("不支持分享的机器说清楚，不当成公开", async () => {
 		const me = await owner(t, context);
-		const { forward } = await holding(me, async (held, ctx) =>
-			withTicks(held, "manage")!.open({ machine: box, port: 5173 }, ctx),
-		);
+		const { forward } = await holding(me, box, async (held, ctx) => held.open({ port: 5173 }, ctx));
 		const carrier = (await t.host.registry(ForwardCarriers, context)).value.get(Box.name)!.value;
 		delete (carrier as { shares?: unknown }).shares;
-		const request = { machine: box, forward, port: 5173, mode: "public", until: { seconds: 3600 } } as const;
-		await holding(me, async (held, ctx) =>
-			refusedAs(withTicks(held, "manage")!.share(request, ctx), "noSharing", "no sharing there"),
-		);
+		const request = { forward, port: 5173, mode: "public", until: { seconds: 3600 } } as const;
+		await holding(me, box, async (held, ctx) => refusedAs(held.share(request, ctx), "noSharing", "no sharing there"));
 		assert.equal((await forwardsUntil(me, box, () => true)).forwards[0]!.public, false);
 	});
 });
 
+it("keeps shares on their selected machine even when two carriers return the same forward id", async () => {
+	const me = await owner(t, context);
+	const other = await machine(Box.name);
+	const first = await holding(me, box, (ports, ctx) => ports.open({ port: 5173 }, ctx));
+	const second = await holding(me, other, (ports, ctx) => ports.open({ port: 5173 }, ctx));
+	assert.equal(first.forward, second.forward);
+	const share = await holding(me, other, (ports, ctx) =>
+		ports.share({ forward: second.forward, port: 5173, mode: "public", until: { seconds: 60 } }, ctx),
+	);
+	await forwardsUntil(me, other, (now) => now.forwards[0]?.share?.state === "live");
+	assert.equal((await forwardsUntil(me, box, (now) => now.forwards.length === 1)).forwards[0]!.share, undefined);
+	await holding(me, other, (ports, ctx) => ports.stopShare({ forward: second.forward, share: share.id }, ctx));
+	await forwardsUntil(me, other, (now) => now.forwards[0]?.share?.state === "revoked");
+});
+
 describe("a machine's forwards", () => {
-	it("show to a Viewer who sees the machine, and stop once their Read on port forwards goes", async () => {
+	it("show to a Viewer who sees the machine, and stop once their role on the machine goes", async () => {
 		const viewer = await person(t, { name: "Vic", in: [things.pi], role: "viewer" }, context);
-		const me = await owner(t, context);
-		await holding(me, async (held, ctx) => withTicks(held, "manage")!.open({ machine: box, port: 8080 }, ctx));
-		await t.host.root(
-			async (ctx) => {
-				const ref = await ctx.get(ForwardsOn, { workspace: things.pi, forwards: ports, machine: box });
-				await until(ref.forwards, (now) => now.rows.length === 1, within("the viewer's forwards", ctx));
-				// None on port forwards alone: the machine is still theirs to see.
-				const party = { kind: "person", person: viewer.person } as const;
-				await things.setRole({ workspace: things.pi, thing: ports, party, role: "none", source: BY, by: BY }, ctx);
-				await until(
-					ref.state,
-					(state) => state.kind === "failed" && state.cause.kind === "denied",
-					within("the viewer denied", ctx),
-				);
-			},
+		await holding(await owner(t, context), box, (held, ctx) => held.open({ port: 8080 }, ctx));
+		const party = { kind: "person", person: viewer.person } as const;
+		const shutOut = (thing: ThingId, ctx: Ctx<PiRoamPrincipal>) =>
+			things.setRole({ workspace: things.pi, thing, party, role: "none", source: BY, by: BY }, ctx);
+		// None on the port forward tools: those are the agents'.
+		await shutOut(ports, context as Ctx<PiRoamPrincipal>);
+		await holding(viewer, box, async (held, ctx) => {
+			await until(held.forwards, (now) => now.rows.length === 1, within("the viewer's forwards", ctx));
+			await shutOut(box, ctx);
+			await until(
+				held.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("the viewer denied", ctx),
+			);
+		});
+	});
+
+	it("are for people: a session's agents have their tools instead", async () => {
+		const session = await things.makeWorkspace(
+			{ kind: SessionWorkspace.name, workspace: things.pi, name: "Deploy", input: {}, by: BY },
 			context,
-			{ principal: viewer },
+		);
+		const agents = { kind: "worker", session: sessionOf(session) } as const;
+		await assert.rejects(
+			t.host.root((ctx) => ctx.get(ForwardsOn, { workspace: session, machine: box }), context, {
+				principal: agents,
+			}),
+			(error) => isChordError(error, "forbidden"),
 		);
 	});
 
@@ -224,12 +272,8 @@ describe("a machine's forwards", () => {
 		const me = await owner(t, context);
 		const shown = await forwardsUntil(me, bare, () => true);
 		assert.deepEqual(shown, { status: { kind: "none" }, forwards: [] }, "none on a bare machine");
-		await holding(me, async (held, ctx) =>
-			refusedAs(
-				withTicks(held, "manage")!.open({ machine: bare, port: 5173 }, ctx),
-				"noCarrier",
-				"no carrier, no open",
-			),
+		await holding(me, bare, (held, ctx) =>
+			refusedAs(held.open({ port: 5173 }, ctx), "noCarrier", "no carrier, no open"),
 		);
 	});
 });

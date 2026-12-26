@@ -1,5 +1,5 @@
-// Port forwards on the server (`PortsKind`): each forwarding method reaches its machine's carrier as the caller where
-// the thing is held. Manage's methods (people) are an owner's only. The forwards are their carriers'; the kind keeps
+// Port forward tools on the server (`PortsKind`): each forwarding method reaches its machine's carrier as the agents
+// where the thing is held. The forwards are their carriers'; the kind keeps
 // only the agents' tools' switches, a value per thing of the plugin's (`switchesValue`): written by `making` from the
 // input, read in the kind's order with `manage` last, flipped one switch at a time in the value's transaction (two
 // flips at once both hold), and retired with its thing by the base.
@@ -9,18 +9,15 @@ import {
 	type Context,
 	type FacetHost,
 	forbidden,
-	invalid,
 	type PiRoamPrincipal,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MANAGE, switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { Things, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { type ForwardCarrier, ForwardCarriers, type ShareCarrier } from "./contract.server.ts";
+import { ForwardCarriers } from "./contract.server.ts";
 import { PORTS_SWITCHES, PortsKind, type PortsSwitch, withoutShareUrl } from "./contract.ts";
 import { carrierFor } from "./machine-carrier.ts";
-import { messages } from "./messages.ts";
-import { ownerOf } from "./owner.ts";
 import { portsPlugin } from "./plugin.ts";
 
 /** The port forward tools' switches off, a value per thing (`switchesValue`). */
@@ -47,43 +44,15 @@ export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 					}, ctx);
 					return written;
 				},
-				open: async ({ machine, port, ...change }, ctx) => {
-					const person = await ownerOf(caller, ctx);
-					return (await on(machine, ctx)).open(
-						machine,
-						{ port, ...change, opened: { kind: "person", person } },
-						ctx,
-					);
-				},
-				setPublic: async ({ machine, ...request }, ctx) => {
-					await ownerOf(caller, ctx);
-					return (await on(machine, ctx)).setPublic(machine, request, ctx);
-				},
-				close: async ({ machine, forward }, ctx) => {
-					await ownerOf(caller, ctx);
-					await (await on(machine, ctx)).close(machine, forward, ctx);
-					return null;
-				},
-				share: async ({ machine, ...request }, ctx) => {
-					await ownerOf(caller, ctx);
-					return sharesOf(await on(machine, ctx)).open(request, ctx, machine);
-				},
-				changeShare: async ({ machine, ...request }, ctx) => {
-					await ownerOf(caller, ctx);
-					return sharesOf(await on(machine, ctx)).change(request, ctx, machine);
-				},
-				stopShare: async ({ machine, ...request }, ctx) => {
-					await ownerOf(caller, ctx);
-					await sharesOf(await on(machine, ctx)).stop(request, ctx, machine);
-					return null;
-				},
 				forwardsOn: async ({ machine }, ctx) => {
 					const now = await (await on(machine, ctx)).read(machine, ctx);
 					return { ...now, forwards: now.forwards.map(withoutShareUrl) };
 				},
-				forwardPort: async ({ machine, conversation, port, ...change }, ctx) => {
+				forwardPort: async ({ machine, conversation, port, name }, ctx) => {
 					const opened = { kind: "agent", session: sessionOf(caller), conversation } as const;
-					return withoutShareUrl(await (await on(machine, ctx)).open(machine, { port, ...change, opened }, ctx));
+					const carrier = await on(machine, ctx);
+					const request = name === undefined ? { port, opened } : { port, name, opened };
+					return withoutShareUrl(await carrier.open(machine, request, ctx));
 				},
 				closePort: async ({ machine, port }, ctx) => {
 					const carrier = await on(machine, ctx);
@@ -98,12 +67,6 @@ export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 			await PortsSwitches.start(thing, inOrder(input.disabled ?? []), ctx);
 		},
 	});
-}
-
-/** Hooty：这种机器的限时分享；没有的说清楚，不当成“公开”来开。 */
-function sharesOf({ shares }: ForwardCarrier): ShareCarrier {
-	if (shares !== undefined) return shares;
-	throw invalid("args", "ports: this machine's ports can't be shared", { message: messages.message("noSharing") });
 }
 
 /** Every switch the kind knows, in its order: the tools', then `manage`. */

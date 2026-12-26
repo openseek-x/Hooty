@@ -1,31 +1,38 @@
-// `ForwardsOn { workspace, forwards, machine }` on the server: a machine's forwards, live, as its kind's carrier keeps
+// `ForwardsOn { workspace, machine }` on the server: a machine's forwards, live, as its kind's carrier keeps
 // them, through one private object per machine (`MachinePorts`) shared by every reader. It follows the carriers
 // registry, so a carrier changing by a reload attaches again. Only the forwards that changed are told
 // (`sortedSplices`): an unchanged forward keeps its row and sends nothing.
 //
-// Admission (Read on the port forwards thing at the place, the machine seen there) comes from what the place gives
+// Admission (a person the machine rule lets use or watch the machine at the place) comes from what the place gives
 // (`givesTo`, live: a role taken away ends the hold) and carries the machine's kind, so the follow never asks the
-// caller.
+// caller. Its methods are an owner's (`owner.ts`) with Use on the machine now (`carrierFor`).
 
 import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	type Context,
 	callerKeyOf,
+	constant,
 	deny,
 	type FacetHost,
 	type FollowObserver,
+	invalid,
 	KindName,
 	ordered,
 	type PiRoamPrincipal,
 	sortedSplices,
+	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { callerOfPrincipal, givesTo, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
-import { ForwardCarriers } from "./contract.server.ts";
-import { Forward, ForwardStatus, ForwardsOn, type MachineForwards, type PortsId, withoutShareUrl } from "./contract.ts";
+import { callerOfPrincipal, givesTo, OwnerAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import { machineAccess } from "@earendil-works/pi-roam/v1/server/environments";
+import { type ForwardCarrier, ForwardCarriers, type ShareCarrier } from "./contract.server.ts";
+import { Forward, ForwardStatus, ForwardsOn, type MachineForwards, withoutShareUrl } from "./contract.ts";
+import { carrierFor } from "./machine-carrier.ts";
 import { messages } from "./messages.ts";
+import { ownerOf } from "./owner.ts";
 import { portsPlugin } from "./plugin.ts";
 
 /** A machine's forwards' order: by port (one forward per port), then id, as Chord compares them. */
@@ -80,15 +87,45 @@ export function serveForwardsOn(host: FacetHost<PiRoamPrincipal>): void {
 	});
 	host.serve(
 		ForwardsOn,
-		({ machine }, _principal, { kind, owner }, self) => {
+		({ workspace, machine }, principal, { kind, owner }, self) => {
 			const source = self.get(MachinePorts, { machine, kind });
-			// Whole: a machine's forwards are few.
+			const things = self.get(Things, {});
+			const carriers = self.registry(ForwardCarriers);
+			const caller = callerOfPrincipal(principal);
+			const carrier = (ctx: Context) => carrierFor(things, carriers.value, workspace, machine, caller, ctx);
 			return {
 				status: source.status,
+				// Whole: a machine's forwards are few.
 				forwards: self.list("forwards", owner ? source.forwards : source.shown).value,
+				share: async (request, ctx) => {
+					await ownerOf(caller, ctx);
+					return sharesOf(await carrier(ctx)).open(request, ctx, machine);
+				},
+				changeShare: async (request, ctx) => {
+					await ownerOf(caller, ctx);
+					return sharesOf(await carrier(ctx)).change(request, ctx, machine);
+				},
+				stopShare: async (request, ctx) => {
+					await ownerOf(caller, ctx);
+					await sharesOf(await carrier(ctx)).stop(request, ctx, machine);
+					return null;
+				},
+				open: async (request, ctx) => {
+					const opened = { kind: "person", person: await ownerOf(caller, ctx) } as const;
+					return (await carrier(ctx)).open(machine, { ...request, opened }, ctx);
+				},
+				setPublic: async (request, ctx) => {
+					await ownerOf(caller, ctx);
+					return (await carrier(ctx)).setPublic(machine, request, ctx);
+				},
+				close: async ({ forward }, ctx) => {
+					await ownerOf(caller, ctx);
+					await (await carrier(ctx)).close(machine, forward, ctx);
+					return null;
+				},
 			};
 		},
-		{ admit: admitReader },
+		{ admit: admitViewer },
 	);
 }
 
@@ -99,30 +136,32 @@ function byPort(forwards: readonly Forward[]): Forward[] {
 	);
 }
 
-/** The denial of a caller without Read on the port forwards there, or who doesn't see the machine there. */
+/** The denial of a caller who is no person, or who may neither use nor watch the machine there. */
 const NOT_LET_IN: Admission<never> = deny("ports: no port forwards to read here", messages.message("notLetIn"));
 
-/** `ForwardsOn`'s admission: see the file's head. One value per kind, so an unchanged answer re-admits nobody. */
-function admitReader(
-	{
-		workspace,
-		forwards,
-		machine,
-	}: { readonly workspace: WorkspaceId; readonly forwards: PortsId; readonly machine: MachineId },
+/** `ForwardsOn`'s admission: see the file's head. One value per kind and owner status, so an unchanged answer re-admits nobody. */
+function admitViewer(
+	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: MachineId },
 	principal: PiRoamPrincipal,
 	self: AdmitSelf,
-) {
+): Watchable<Admission<{ kind: KindName; owner: boolean }>> {
 	const caller = callerOfPrincipal(principal);
+	if (caller.kind !== "person") return constant(NOT_LET_IN);
 	const answers = givesTo(self, workspace, caller);
 	const { owner } = self.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
 	let last: Admission<{ kind: KindName; owner: boolean }> | undefined;
-	// The params' ids are the caller's text: a row of the answers only by its own key (`Object.hasOwn`).
+	// The params' id is the caller's text: a row of the answers only by its own key (`Object.hasOwn`).
 	return self.derive([answers, owner], ([given, owns]) => {
-		const reads = Object.hasOwn(given, forwards) && given[forwards]!.ticks.includes("read");
 		const seen = Object.hasOwn(given, machine) ? given[machine]! : undefined;
-		if (!reads || seen === undefined || seen.implements !== Machine.name) return NOT_LET_IN;
+		if (seen?.implements !== Machine.name || machineAccess(caller, seen) === "none") return NOT_LET_IN;
 		if (last?.kind !== "allow" || last.value.kind !== seen.kind || last.value.owner !== owns)
 			last = allow({ kind: seen.kind, owner: owns });
 		return last;
 	});
+}
+
+/** Hooty：这种机器的限时分享；没有的说清楚，不当成“公开”来开。 */
+function sharesOf({ shares }: ForwardCarrier): ShareCarrier {
+	if (shares !== undefined) return shares;
+	throw invalid("args", "ports: this machine's ports can't be shared", { message: messages.message("noSharing") });
 }

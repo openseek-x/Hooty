@@ -1,5 +1,5 @@
 // Where Pi Roam's code is on this machine (`src/pi-roam-code.ts`): in this checkout, `apps/roam` with its plugins and
-// API as source, and Chord's, Durable's and pi-ai's type declarations through the workspace links to their packages'
+// API as source, and Chord's, Durable's and pi-ai's type declarations in their npm packages'
 // own folders, Chord's docs beside them; in an installed build's layout (`@earendil-works/pi-roam` and its dependencies
 // side by side in one `node_modules`), each package found as Node finds it from `@earendil-works/pi-roam`'s folder, its
 // types' folder its manifest's.
@@ -15,19 +15,19 @@ import { PI_ROAM_CODE, piRoamCodeAt } from "../src/pi-roam-code.ts";
 
 /** This checkout's `apps/roam`, and its repository. */
 const ROAM = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
-const REPOSITORY = join(ROAM, "..", "..");
+const PACKAGES = join(ROAM, "..", "..", "node_modules", "@earendil-works");
 
 describe("Pi Roam's code", () => {
-	it("is this checkout's apps/roam folder, and its dependencies' own packages through the workspace links", () => {
+	it("is this checkout's apps/roam folder, and its dependencies' own packages in node_modules", () => {
 		assert.deepEqual(PI_ROAM_CODE, {
 			root: ROAM,
 			plugins: join(ROAM, "plugins"),
 			api: join(ROAM, "src", "api"),
 			web: join(ROAM, "src", "web"),
-			chord: join(REPOSITORY, "packages", "chord", "dist"),
-			chordDocs: join(REPOSITORY, "packages", "chord", "docs"),
-			durable: join(REPOSITORY, "packages", "durable", "dist"),
-			ai: join(REPOSITORY, "packages", "ai", "dist"),
+			chord: join(PACKAGES, "chord", "dist"),
+			chordDocs: join(PACKAGES, "chord", "docs"),
+			durable: join(PACKAGES, "pi-durable", "dist"),
+			ai: join(PACKAGES, "pi-ai", "dist"),
 		});
 		for (const folder of [PI_ROAM_CODE.plugins, PI_ROAM_CODE.api, PI_ROAM_CODE.web, PI_ROAM_CODE.chordDocs])
 			assert.ok(existsSync(folder), folder);

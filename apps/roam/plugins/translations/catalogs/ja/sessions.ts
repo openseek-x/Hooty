@@ -27,6 +27,9 @@ export const catalog = {
 		subagentNotMain: "サブエージェントをメインの会話にすることはできません。",
 		agentNameTaken: (name: string) => `${name}という名前のサブエージェントはすでに存在します。`,
 		noConversation: "この会話はこのセッションのものではありません。",
+		forkBusy: "現在の作業が終わってからセッションをコピーしてください。",
+		revisionBusy: "現在の作業が終わってから編集してください。",
+		revisionChanged: "会話が更新されました。メッセージを選択し直してください。",
 		tooManyMentions: (max: number) =>
 			`1つのメッセージでメンションできるのは、ユーザーとアイテムを合わせて最大${formatNumber(max)}件です。`,
 		nothingToCompact: "圧縮するものはまだありません。",

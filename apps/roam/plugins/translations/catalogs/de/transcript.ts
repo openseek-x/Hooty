@@ -75,6 +75,17 @@ export const catalog = {
 		earlierFailed: "Frühere Nachrichten konnten nicht geladen werden.",
 		gapFailed: "Diese Nachrichten konnten nicht geladen werden.",
 		toEnd: "Zum Ende scrollen",
+		forkHere: "Ab hier in einer neuen Sitzung fortsetzen",
+		forkName: (name: string) => `Abzweigung von ${name}`,
+		copyMessage: "Nachricht kopieren",
+		editMessage: "Nachricht bearbeiten",
+		rewindHere: "Bis hierhin zurückgehen",
+		rewindTitle: "Zum Stand vor dieser Nachricht zurückkehren?",
+		rewindText:
+			"Diese und alle folgenden Nachrichten werden für alle aus der Unterhaltung entfernt. Dateien bleiben unverändert.",
+		editingMessage:
+			"Du bearbeitest eine Nachricht. Beim Senden wird sie ersetzt und alle späteren Antworten werden entfernt.",
+		cancelEdit: "Bearbeitung abbrechen",
 		copyAnswer: "Antwort kopieren",
 		copied: "Kopiert",
 		thought: "Nachgedacht",

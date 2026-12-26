@@ -1,4 +1,4 @@
-// The home plugin's server (`server.ts`): at its first start the home app becomes the install's default where none is
+// The home plugin's server (`server.ts`): at its first start Hooty makes Coding the install's default where none is
 // set; it starts on a Pi whose owner chose a default before, the choice kept.
 
 import assert from "node:assert/strict";
@@ -7,7 +7,6 @@ import { BACKGROUND_CONTEXT as context, DefaultApp, withTicks } from "@earendil-
 import { ids, owner } from "@earendil-works/pi-roam/v1/testing";
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
-import { HomeApp } from "../contract.ts";
 import homeServer from "../server.ts";
 
 /** The home plugin. */
@@ -24,7 +23,7 @@ async function defaultApp(at: World): Promise<string | null> {
 }
 
 describe("the home plugin's server", () => {
-	it("makes the home app the install's default at its first start", async () => {
+	it("makes Coding the install's default at its first start", async () => {
 		w = await world(context, [HOME]);
 		const at = w;
 		assert.equal(
@@ -32,7 +31,7 @@ describe("the home plugin's server", () => {
 				() => defaultApp(at),
 				(app) => app !== null,
 			),
-			HomeApp,
+			ids.view("pi.coding.app"),
 		);
 		assert.deepEqual(at.errors, []);
 	});

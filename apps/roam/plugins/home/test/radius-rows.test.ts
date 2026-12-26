@@ -4,6 +4,7 @@
 // anywhere, off; a press on its row turns remote access on, at both widths (a phone's sheet takes a press on a bare
 // switch for a swipe). The switch's calls and states: the component tests' (`radius-rows.component.test.tsx`).
 
+import "../../../test/every-cloud-feature.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -52,10 +53,10 @@ const STILL = `[...document.querySelectorAll("[data-stage]")].every((part) => pa
 /** The offer's switch. */
 const SWITCH = '[data-act="connected"] [data-home-remote-offer] [data-home-remote]';
 
-/** Opens `/`, past the intro when it plays (a key skips it) and the entrance's arrivals. */
+/** Opens Home, past the intro when it plays (a key skips it) and the entrance's arrivals. */
 async function openHome(page: OpenedPage): Promise<void> {
 	const { browser } = page;
-	await page.open("/");
+	await page.open("/?app=pi.home.app");
 	await browser.wait(`${present("[data-home-intro]")} || ${present("[data-home-view='skip']")}`);
 	if (await browser.evaluate<boolean>(present("[data-home-intro]")))
 		await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
@@ -70,7 +71,7 @@ describe("the first run's ask for remote access", { skip: BROWSER_SKIP }, () => 
 		it(`asks under Radius's models once the Pi signed in to Radius, and turns remote access on (${width})`, async () => {
 			const page = await openPage(
 				{
-					plugins: [],
+					plugins: ["test/plugins/cloud-features"],
 					viewport,
 					as: (server, ctx) =>
 						server.host.root(async (rctx) => {

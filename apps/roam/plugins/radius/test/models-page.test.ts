@@ -1,5 +1,6 @@
 // Managed models in Global Settings, against the local Radius stand-in: the list, Refresh and the account link.
 
+import "../../../test/every-cloud-feature.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -25,7 +26,7 @@ describe("managed models in Settings", { skip: BROWSER_SKIP }, () => {
 	});
 	for (const viewport of [PHONE, DESKTOP]) {
 		it(`shows the gateway list and opens Global Radius (${viewport.width}px)`, async () => {
-			const w = await codingWorld(viewport);
+			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/cloud-features"]);
 			const b = w.page.browser;
 			try {
 				await signInRadius(w.page.server.host, context);

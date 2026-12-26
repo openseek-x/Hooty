@@ -43,7 +43,7 @@ describe("the German catalogs", { skip: BROWSER_SKIP }, () => {
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: 'Object.defineProperty(Navigator.prototype, "languages", { get: () => ["en-US"] })',
 			});
-			await page.open("/");
+			await page.open("/?app=pi.home.app");
 			// Past the intro when it plays (a key skips it): the first run's tiles.
 			await browser.wait(`${present("[data-home-intro]")} || ${present("[data-home-view='skip']")}`);
 			if (await browser.evaluate<boolean>(present("[data-home-intro]")))

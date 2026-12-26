@@ -209,7 +209,9 @@ function removed(folder: string): void {
 	try {
 		rmSync(folder, { recursive: true, force: true });
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
+		// macOS can report a non-empty parent instead of EACCES on the read-only child.
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code !== "EACCES" && code !== "ENOTEMPTY") throw error;
 		const writable = (dir: string): void => {
 			chmodSync(dir, 0o700);
 			for (const entry of readdirSync(dir, { withFileTypes: true }))

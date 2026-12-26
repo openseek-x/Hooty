@@ -5,15 +5,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PluginError } from "@earendil-works/pi-roam/v1";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import type { Forward, ForwardLink, Share } from "../contract.ts";
 import { ForwardSheet } from "../forward-sheet.tsx";
-import type { Managed } from "../forwards-settings.tsx";
+import type { Managed } from "../machine-forwards-part.tsx";
 import { randomPassword } from "../share-part.tsx";
-
-const machine = "machine-1" as MachineId;
 
 const ROW: Forward = {
 	forward: "web" as Forward["forward"],
@@ -71,7 +68,6 @@ describe("对外分享", () => {
 		page.render(
 			<ForwardSheet
 				link={link}
-				machine={machine}
 				manage={can ? manage : undefined}
 				name="This computer"
 				onClose={() => {}}
@@ -110,7 +106,7 @@ describe("对外分享", () => {
 		assert.deepEqual(calls(), [
 			{
 				method: "share",
-				args: { machine, forward: "web", port: 3000, mode: "password", until: { seconds: 3600 }, password },
+				args: { forward: "web", port: 3000, mode: "password", until: { seconds: 3600 }, password },
 			},
 		]);
 		show({ ...ROW, share: made });
@@ -134,8 +130,12 @@ describe("对外分享", () => {
 		show(ROW);
 		await press("[data-ports-share-start]");
 		const input = await find<HTMLInputElement>("[data-ports-share-password-input]");
+		// 先让输入框获得焦点，否则弹窗打开时的焦点切换可能让退格键落到别处。
+		await page.user.click(input);
 		await page.user.clear(input);
+		assert.equal(input.value.length, 0);
 		await page.user.type(input, "short");
+		assert.ok(input.value === "short");
 		await press('[data-ports-share-act="next"]');
 		await find("[data-ports-share-form] [data-error-line]");
 		await press("[data-ports-share-generate]");
@@ -177,7 +177,7 @@ describe("对外分享", () => {
 		assert.deepEqual(calls(), [
 			{
 				method: "share",
-				args: { machine, forward: "web", port: 3000, mode: "public", until: { seconds: 3600 }, replaces: "s1" },
+				args: { forward: "web", port: 3000, mode: "public", until: { seconds: 3600 }, replaces: "s1" },
 			},
 		]);
 	});
@@ -193,7 +193,7 @@ describe("对外分享", () => {
 		await press('[data-ports-share-act="save"]');
 		assert.equal((await find("[data-ports-share-password]")).textContent, password);
 		await press("[data-ports-share-stop]");
-		const same = { machine, forward: "web", share: "s1" };
+		const same = { forward: "web", share: "s1" };
 		await waitFor(() =>
 			assert.deepEqual(calls(), [
 				{ method: "changeShare", args: { ...same, version: 3, until: { seconds: 3600 } } },

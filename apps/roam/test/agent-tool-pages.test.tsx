@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { type AnyKind, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
+import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { ReviewToolsKind } from "@earendil-works/pi-roam/v1/vcs";
@@ -122,4 +123,12 @@ describe("agent tools in Settings and Override here", () => {
 			[["", ["open", "send", "read", "capture", "list", "close", "manage"]]],
 			"Stops running programs, including ones you started.",
 		));
+	it("shows the same port tool switches in Settings and Override here, without public sharing", async () => {
+		await checkPage(
+			PortsKind,
+			["ports", "environments"],
+			[["", ["list", "open", "close", "manage"]]],
+			"Agents can't share a port with others.",
+		);
+	});
 });

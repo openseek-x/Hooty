@@ -121,15 +121,14 @@ describe("signing in to the Google AI Ultra plan", () => {
 		assert.match(waiting.prompt.returnTo ?? "", /^http:\/\/127\.0\.0\.1:\d+\/oauth2callback$/);
 	});
 
-	it("finishes by the address pasted from another device, with pi's own Google client", async () => {
+	it("finishes by the address pasted from another device, with the client bundled in Pi Roam", async () => {
 		await signIn("paste");
 		assert.equal(requests[0]?.form.get("code"), "4/code");
-		const pi = readFileSync(
-			new URL("../../../../../packages/coding-agent/src/core/client-identity.ts", import.meta.url),
-			"utf8",
-		);
-		assert.equal(requests[0]?.form.get("client_id"), /clientId: "([^"]+)"/.exec(pi)?.[1]);
-		assert.equal(requests[0]?.form.get("client_secret"), /clientSecret: "([^"]+)"/.exec(pi)?.[1]);
+		const pi = readFileSync(new URL("../../../src/api/v1/shared/providers.ts", import.meta.url), "utf8");
+		const id = /clientId: "([^"]+)"/.exec(pi)?.[1];
+		const secret = /clientSecret: "([^"]+)"/.exec(pi)?.[1];
+		assert.ok(id && id === page.searchParams.get("client_id") && id === requests[0]?.form.get("client_id"));
+		assert.ok(secret && secret === requests[0]?.form.get("client_secret"));
 	});
 });
 

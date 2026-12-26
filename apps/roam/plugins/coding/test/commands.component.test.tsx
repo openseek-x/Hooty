@@ -7,7 +7,7 @@
 // session follow the reader's mark, neither without a ready Pinned section or on a project; a project's screen offers
 // Rename project…, a pick renaming it through its Rename; on a desktop Hide sidebar while it is expanded, Show sidebar
 // while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Hide
-// things, Show content and Show all things each while the rail's things switch is elsewhere, as the foot's switch; Open inbox
+// things and Show content toggle the rail; Show all things is only on the rail itself. Open Inbox
 // opens the Inbox in the main area, and isn't offered while it shows; Close side panel closes the view beside the
 // transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The browser's platform is no Apple's,
 // so `mod` is Ctrl.
@@ -20,6 +20,7 @@ import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component
 import { waitFor } from "@testing-library/dom";
 import { at, type CodingPlaces, type CodingTree, codingPage } from "../../../test/coding-page.tsx";
 import { menuClosed, menuRows, openMenu, pickRow } from "../../../test/command-menu.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { BY, gone, here, present } from "../../../test/world-page.tsx";
@@ -57,6 +58,7 @@ const inPi = ({ pi }: CodingPlaces) => at([pi]);
 const expanded = () => document.querySelector("[data-coding-rail-collapse]")?.getAttribute("aria-expanded");
 
 describe("the coding app's commands", () => {
+	onPlatform("Win32");
 	describe("New session", () => {
 		it("opens the app's start screen at the place shown", async () => {
 			const { page, p3 } = await opened(inP3);
@@ -307,18 +309,18 @@ describe("the coding app's commands", () => {
 	});
 
 	describe("the things commands", () => {
-		it("turn the rail's things switch to each state but the one it is in", async () => {
+		it("toggle content without offering Show all things", async () => {
 			const { page } = await opened(inPi, { viewport: DESKTOP });
 			const switched = () =>
 				document.querySelector("[data-coding-things-switch]")?.getAttribute("data-coding-things-switch");
 			await waitFor(() => assert.equal(switched(), "content"));
 			for (const [title, state] of [
-				["Show all things", "all"],
 				["Hide things", "none"],
 				["Show content", "content"],
 			] as const) {
 				await openMenu(page, title);
-				const own = { all: "Show all things", none: "Hide things", content: "Show content" }[switched() as string];
+				assert.ok(!menuRows().includes("Show all things"), menuRows().join(", "));
+				const own = { none: "Hide things", content: "Show content" }[switched() as string];
 				assert.ok(own !== undefined && !menuRows().includes(own), menuRows().join(", "));
 				await pickRow(page, title);
 				await waitFor(() => assert.equal(switched(), state));

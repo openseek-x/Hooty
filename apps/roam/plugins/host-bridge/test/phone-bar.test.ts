@@ -293,7 +293,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 		await click(MENU);
 		await settled(DRAWER);
 		await click(`${DRAWER} [data-switcher-home]`);
-		await at("/?app=pi.home.app");
+		await at("/?app=pi.coding.app");
 		assert.deepEqual(browser.errors, []);
 	});
 

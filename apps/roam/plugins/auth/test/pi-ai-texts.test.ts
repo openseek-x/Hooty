@@ -11,7 +11,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import type { AuthEvent, AuthPrompt } from "@earendil-works/pi-roam/v1";
 import { loadProvider } from "@earendil-works/pi-roam/v1/server";
 import type { Said } from "../contract.ts";
@@ -35,12 +34,19 @@ import { DYNAMIC, FLOW_FILES, OUTSIDE_TEXTS, SITES, type Site, UNREACHED } from 
 /** What a server answered, in the sites' texts: it must never leave the server. */
 const SECRET = "tok-SECRET";
 
-/** pi-ai's source, by file under `packages/ai/src/`. */
-const SOURCE = fileURLToPath(new URL("../../../../../packages/ai/src/", import.meta.url));
+/** The installed package includes its original TypeScript in each compiled module's source map. */
+function source(file: string): string {
+	const url = new URL(file.replace(/\.ts$/, ".js.map"), import.meta.resolve("@earendil-works/pi-ai"));
+	const map = JSON.parse(readFileSync(url, "utf8")) as { sources: string[]; sourcesContent: string[] };
+	const index = map.sources.findIndex((path) => path.endsWith(`/src/${file}`));
+	const text = map.sourcesContent[index];
+	assert.ok(text, file);
+	return text;
+}
 const SOURCES: ReadonlyMap<string, string> = new Map(
 	[
 		...new Set([...FLOW_FILES, ...SITES.flatMap((site) => [site.file, ...(site.with ?? []).map(([file]) => file)])]),
-	].map((file) => [file, readFileSync(SOURCE + file, "utf8")]),
+	].map((file) => [file, source(file)]),
 );
 
 /** `said`'s key, `undefined` for the flow's own words. */

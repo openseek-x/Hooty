@@ -135,7 +135,7 @@ export const WITHOUT_SESSIONS = ["sessions", "coding", "search"] as const;
  * order where no default is set) and the onboarding, which contributes Home's parts; with the coding app the plugins contributing to its registries (a contribution to a
  * registry no plugin serves is reported on the page), the plugins that read the environments plugin's machine
  * connections on the server (the backup and Files: an object of theirs held waits for that registry and
- * is reported once it waited long), the SSH hosts, Radius machines and terminals, which contribute to its machine
+ * is reported once it waited long), SSH hosts, Radius machines, port forwards and terminals, which contribute to its machine
  * registries, and Auth and the MCP servers (which contribute their flow to Auth).
  */
 export const WITHOUT_APPS = [
@@ -152,6 +152,7 @@ export const WITHOUT_APPS = [
 	"backup",
 	"files",
 	"radius",
+	"ports",
 	"terminals",
 	"mcp",
 ] as const;
@@ -459,9 +460,12 @@ export function statusAt(
 }
 
 /** One of this machine's IPv4 addresses that is not loopback, if it has one: another interface a server may listen on. */
-export const OTHER_ADDRESS = Object.values(networkInterfaces())
+// A proxy's virtual interface can answer on behalf of a local test server. Prefer a LAN address.
+const addresses = Object.values(networkInterfaces())
 	.flat()
-	.find((each) => each !== undefined && each.family === "IPv4" && !each.internal)?.address;
+	.filter((each) => each !== undefined && each.family === "IPv4" && !each.internal);
+export const OTHER_ADDRESS = (addresses.find((each) => each && !/^198\.(18|19)\./.test(each.address)) ?? addresses[0])
+	?.address;
 
 /** Facets of the server's own, loaded with its plugins. */
 export type Facets = readonly { name: string; facet: ReturnType<typeof defineFacet> }[];

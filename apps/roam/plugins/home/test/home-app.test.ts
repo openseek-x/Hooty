@@ -1,5 +1,5 @@
 // The home app (`home-app.tsx`) in a browser, on a fresh Pi with every built-in plugin and the test model provider's
-// kind: `/` draws it (the install's default, written in place as `?app=pi.home.app`). On a new Pi the Pi Roam intro
+// kind: open Home explicitly since Hooty starts in Coding. On a new Pi the Pi Roam intro
 // (`intro.tsx`) plays first on the owner's first run (drawn under it, inert, its hero's symbol and letters and what
 // its entrance brings in waiting), landing on the hero by itself or at once on a key, also with reduced motion, once per
 // person and device; then the owner's first run (`first-run.tsx`), the choice open at once: the hero and the apps,
@@ -158,10 +158,10 @@ const ARRIVING = ["[data-app-tile]", "[data-floor]", "[data-caption]", "[data-ac
 	.map((part) => `${part}[inert]`)
 	.join(", ");
 
-/** Opens `/`, past the intro when it plays (a key skips it) and the entrance's arrivals. */
+/** Opens Home, past the intro when it plays (a key skips it) and the entrance's arrivals. */
 async function openHome(page: OpenedPage): Promise<void> {
 	const { browser } = page;
-	await page.open("/");
+	await page.open("/?app=pi.home.app");
 	await browser.wait(`${present("[data-home-intro]")} || ${present("[data-home-view='skip']")}`);
 	if (await browser.evaluate<boolean>(present("[data-home-intro]")))
 		await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
@@ -200,7 +200,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			// SAFETY: freshPi signs in as a person.
 			await testModelProvider(page.server, { workspace: pi, by: page.as as Person, name }, context);
 			await recordHistory(page);
-			await page.open("/");
+			await page.open("/?app=pi.home.app");
 			await browser.wait(seen("[data-home-welcome]"));
 			assert.equal(await browser.evaluate(present("[data-act-sheet]")), false, "no drawer on arrival");
 			await browser.settled(tile("coding"));
@@ -346,7 +346,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			const { page, pi } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
-				await page.open("/");
+				await page.open("/?app=pi.home.app");
 				await browser.wait(present("[data-home-intro]"));
 				// Home is drawn under the intro, inert, its apps waiting for the entrance.
 				await browser.wait(present(tile("coding")));
@@ -386,7 +386,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const { page } = await freshPi(viewport, "owner");
 				try {
 					const { browser } = page;
-					await page.open("/");
+					await page.open("/?app=pi.home.app");
 					await browser.wait(`${present("[data-home-intro]")} && ${present(tile(SHOW_AROUND))}`);
 					// The intro plays to its end; the entrance's parts come in, Show me around's tile still on its way.
 					if (when === "entrance") {
@@ -428,7 +428,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.call("Emulation.setEmulatedMedia", {
 						features: [{ name: "prefers-reduced-motion", value: motion }],
 					});
-					await page.open("/");
+					await page.open("/?app=pi.home.app");
 					// With reduced motion the intro may have ended already by the first look.
 					await browser.wait(`${present("[data-home-intro]")} || ${present(`[data-home-view="played"]`)}`);
 					// The M comes last (with reduced motion the lockup fades in at once).
@@ -467,7 +467,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			const { page } = await freshPi(viewport, "owner", ["providers"]);
 			try {
 				const { browser } = page;
-				await page.open("/");
+				await page.open("/?app=pi.home.app");
 				await browser.wait(present(`[data-home-back] ${tile("coding")}`));
 				assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "no intro");
 				assert.deepEqual(browser.errors, []);
@@ -484,7 +484,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await recordHistory(page);
 				await openHome(page);
 				// The choice is open at once: the floor, Coding's line into the slot and the provider choice.
-				const choice = `${present("[data-stage] [data-floor]")} && ${present(`[data-act="choose"] [data-provider="radius"]`)}`;
+				const choice = `${present("[data-stage] [data-floor]")} && ${present(`[data-act="choose"] [data-provider="openrouter"]`)}`;
 				await browser.wait(`${choice} && ${present(`${tile("coding")}[data-state="asking"]`)}`);
 				await browser.wait(present(`[data-floor="named"]`));
 				// Session defaults sits right under the slot; nothing but things on the floor (the last row may end short).
@@ -509,7 +509,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`!${present("[data-home-providers]")} && ${present("[data-stage] [data-floor]")}`);
 					await browser.settled(tile("coding"));
 					await browser.click(tile("coding"));
-					await browser.wait(present(`[data-act="choose"] [data-provider="radius"]`));
+					await browser.wait(present(`[data-act="choose"] [data-provider="openrouter"]`));
 				} else {
 					// Nothing to fold back to: the asking app pressed again and Escape keep the choice.
 					await browser.settled(tile("coding"));
@@ -815,7 +815,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			const { page } = await freshPi(viewport, "member");
 			try {
 				const { browser } = page;
-				await page.open("/");
+				await page.open("/?app=pi.home.app");
 				await browser.wait(present(`[data-home-back] ${tile("coding")}`));
 				if (viewport.phone) await browser.click("[data-home-models]");
 				await browser.wait(seen("[data-home-defaults-row]"));
@@ -840,7 +840,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				const coding = '[data-home-guest="places"] [data-app-tile="pi.coding.app"]';
-				await w.page.open("/");
+				await w.page.open("/?app=pi.home.app");
 				await browser.wait(seen(coding));
 				assert.equal(await browser.evaluate(present("[data-home-back]")), false, "no returning Home");
 				assert.equal(await browser.evaluate(present("[data-app-tile='pi.home.app']")), false, "not Home itself");
@@ -861,7 +861,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			const { page } = await freshPi(viewport, "stranger");
 			try {
 				const { browser } = page;
-				await page.open("/");
+				await page.open("/?app=pi.home.app");
 				await browser.wait(seen('[data-home-guest="none"]'));
 				assert.equal(await browser.evaluate(present("[data-app-tiles]")), false, "no apps");
 				await browser.screenshot(join(SHOTS, `home-stranger-${form}.png`));

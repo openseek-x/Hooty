@@ -27,6 +27,9 @@ export const catalog = {
 		subagentNotMain: "하위 에이전트는 메인 대화가 될 수 없습니다.",
 		agentNameTaken: (name: string) => `${name}(이)라는 하위 에이전트가 이미 있습니다.`,
 		noConversation: "이 대화는 이 세션의 대화가 아닙니다.",
+		forkBusy: "현재 작업이 끝난 후에 이 세션을 복사하세요.",
+		revisionBusy: "현재 작업이 끝난 후에 수정하세요.",
+		revisionChanged: "대화가 변경되었습니다. 메시지를 다시 선택하세요.",
 		tooManyMentions: (max: number) =>
 			`메시지 하나에 사용자와 항목을 최대 ${formatNumber(max)}개까지 멘션할 수 있습니다.`,
 		nothingToCompact: "아직 압축할 내용이 없습니다.",

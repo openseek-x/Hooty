@@ -45,7 +45,16 @@ export async function typeKeys(browser: Browser, keys: string, held: HeldKeys): 
 			const modifiers = modifiersOf(held);
 			// Ctrl, Alt or Meta held: the key is a command's and writes nothing.
 			const typed = modifiers & ~8 || text === undefined ? {} : { text };
-			const event = { type: "keyDown", ...bare, ...typed, autoRepeat: press > 0, modifiers };
+			// On macOS Chromium does not translate the tests' Ctrl+V into a paste by itself.
+			const paste = process.platform === "darwin" && modifiers === MODIFIERS.Control && key.code === "KeyV";
+			const event = {
+				type: "keyDown",
+				...bare,
+				...typed,
+				autoRepeat: press > 0,
+				modifiers,
+				...(paste ? { commands: ["paste"] } : {}),
+			};
 			await browser.call("Input.dispatchKeyEvent", event);
 		}
 		if (!release) continue;

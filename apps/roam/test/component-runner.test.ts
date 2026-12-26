@@ -58,7 +58,16 @@ describe("the runner on component tests", () => {
 		// All a run needs, and no browser: neither here nor in this home.
 		for (const name of ["node", "npm", "sh", "git"]) await symlink(await found(name), join(bin, name));
 		const env = { PATH: bin, HOME: folder, CHROMIUM_BIN: undefined, PI_ROAM_BROWSER_TESTS: "1" };
-		const { code, output } = await run(`npm test -- ${ONE} ${TWO} test/viewport.test.ts`, env, t.signal);
+		// macOS also searches /Applications, outside the isolated PATH and HOME.
+		const options =
+			process.platform === "darwin"
+				? { NODE_OPTIONS: "--import=./test/component-tests/no-installed-chrome.ts" }
+				: {};
+		const { code, output } = await run(
+			`npm test -- ${ONE} ${TWO} test/viewport.test.ts`,
+			{ ...env, ...options },
+			t.signal,
+		);
 		assert.equal(code, 0, output);
 		assert.match(output, /ℹ pass 0\nℹ fail 0/);
 		assert.match(

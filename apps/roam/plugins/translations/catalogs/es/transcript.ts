@@ -56,6 +56,17 @@ export const catalog = {
 		earlierFailed: "No se pudieron cargar los mensajes anteriores.",
 		gapFailed: "No se pudieron cargar estos mensajes.",
 		toEnd: "Ir al final",
+		forkHere: "Crear una rama en una sesión nueva desde aquí",
+		forkName: (name: string) => `Rama de ${name}`,
+		copyMessage: "Copiar mensaje",
+		editMessage: "Editar mensaje",
+		rewindHere: "Volver hasta aquí",
+		rewindTitle: "¿Volver al momento anterior a este mensaje?",
+		rewindText:
+			"Este mensaje y todos los posteriores se eliminarán de la conversación para todos. Los archivos no cambiarán.",
+		editingMessage:
+			"Estás editando un mensaje. Al enviarlo, se sustituirá el original y se eliminarán las respuestas posteriores.",
+		cancelEdit: "Cancelar edición",
 		copyAnswer: "Copiar respuesta",
 		copied: "Copiado",
 		thought: "Pensó",

@@ -925,6 +925,38 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
 
+			it("keeps revision controls disabled while busy and rejects an outdated rewind", async () => {
+				const session = await w.session("Review controls");
+				await w.writer(session, (probe) => probe.say({ from: w.reader, text: "First message" }, context));
+				await w.show(session);
+				const { browser } = w.page;
+				const button = '[data-transcript-sent-footer] [data-transcript-action="rewind"]';
+				await browser.wait(`document.querySelector('${button}')?.disabled === false`);
+				await browser.wait(`document.querySelector('[data-transcript-action="fork"]')?.disabled === false`);
+				await w.writer(session, (probe) => probe.busy({ on: true }, context));
+				await browser.wait(`document.querySelector('${button}')?.disabled === true`);
+				for (const kind of ["edit", "fork"]) {
+					assert.equal(
+						await read(w, `document.querySelector('[data-transcript-action="${kind}"]')?.disabled`),
+						true,
+					);
+				}
+				await w.writer(session, (probe) => probe.busy({ on: false }, context));
+				await browser.wait(`document.querySelector('${button}')?.disabled === false`);
+				await browser.click(button);
+				await browser.settled("[data-things-confirm-go]");
+				await w.writer(session, (probe) => probe.say({ from: w.reader, text: "New message" }, context));
+				await browser.wait("document.querySelectorAll('[data-transcript-sent-footer]').length === 2");
+				await browser.click("[data-things-confirm-go]");
+				await browser.wait("!document.querySelector('[data-things-confirm-go]')");
+				await frames(browser, 3);
+				assert.equal(await read(w, "document.querySelectorAll('[data-transcript-sent-footer]').length"), 2);
+				// A new confirmation sees the updated head and can rewind the same entry.
+				await browser.click(button);
+				await browser.click("[data-things-confirm-go]");
+				await browser.wait("!document.querySelector('[data-transcript-sent-footer]')");
+			});
+
 			it("a streamed answer renders its own row once per frame at most, and no committed row", async () => {
 				// End with a committed answer. The seed ends in tool calls: without another case's answer,
 				// their activity line becomes the new run's and is supposed to render when the run starts.

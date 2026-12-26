@@ -83,7 +83,8 @@ describe("each optional built-in switched off", { skip: BROWSER_SKIP }, () => {
  */
 async function shellHomeAndPlugins(page: OpenedPage, missing: string): Promise<void> {
 	const { browser } = page;
-	await page.open("/");
+	// Hooty starts in Coding, so request the launcher explicitly unless Home itself is missing.
+	await page.open(missing === "home" ? "/" : "/?app=pi.home.app");
 	await browser.wait(present("[data-title-bar] [data-account]"));
 	if (missing === "home") {
 		// The first listed app takes home.

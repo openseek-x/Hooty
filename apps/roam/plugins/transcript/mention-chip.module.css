@@ -23,6 +23,13 @@
 	vertical-align: top;
 }
 
+/* Sent bubbles shrink to their content. A percentage of that width can truncate a
+ * label that already fits. Keep the bound for other hosts, such as the composer. */
+[data-transcript-user="own"] .open,
+[data-transcript-user="own"] .drag {
+	max-inline-size: 100%;
+}
+
 /* The containing block of its hidden `::after` (below): else that box is placed against a positioned ancestor past
  * the scroller around the chip (a wide table's), escapes its clip and makes the transcript scroll sideways. */
 .open {

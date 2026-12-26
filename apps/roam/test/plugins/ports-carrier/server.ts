@@ -109,10 +109,7 @@ function testCarrier(): TestCarrier {
 		},
 		// Hooty：限时分享，一个转发一个，记在转发上。
 		shares: {
-			open: async ({ forward, mode, until }) => {
-				const [machine] = [...boxes].find(([, kept]) =>
-					kept.value.forwards.some((row) => row.forward === forward),
-				)!;
+			open: async ({ forward, mode, until }, _ctx, machine) => {
 				const share = {
 					id: `share-${forward}`,
 					url: `https://pub--${forward}.example`,
@@ -127,10 +124,7 @@ function testCarrier(): TestCarrier {
 			change: async () => {
 				throw invalid("args", "test: this carrier changes no share");
 			},
-			stop: async ({ forward }) => {
-				const [machine] = [...boxes].find(([, kept]) =>
-					kept.value.forwards.some((row) => row.forward === forward),
-				)!;
+			stop: async ({ forward }, _ctx, machine) => {
 				change(machine, forward, (row) => ({ ...row, share: { ...row.share!, state: "revoked" as const } }));
 			},
 		},

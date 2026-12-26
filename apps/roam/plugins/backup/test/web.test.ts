@@ -7,6 +7,7 @@
 // sessions, each by its name, Back closing them; Clear chooses nowhere. Read only (seen from a place below Pi) is a
 // component test's (`backup-settings.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
+import "../../../test/every-cloud-feature.ts";
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -51,7 +52,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const look of [LOOKS[0]!, LOOKS[2]!]) {
 		const width = look.viewport.phone ? "phone" : "desktop";
 		it(`opens Radius setup from Backup and returns to the folder choice (${width})`, async () => {
-			const page = await openPage({ plugins: [], as: owner, ...look }, context);
+			const page = await openPage({ plugins: ["test/plugins/cloud-features"], as: owner, ...look }, context);
 			const { browser } = page;
 			try {
 				const backup = await one(page, BackupKind.name);
@@ -60,7 +61,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.settled(PICKER);
 				const setup = "a[data-backup-radius-setup]";
 				await browser.settled(setup);
-				assert.match(await browser.text(setup), /Sign in under Global/);
+				assert.match(await browser.text(setup), /Sign in under Settings → Hooty Cloud/);
 				assert.equal(await browser.evaluate("document.querySelector('[data-backup-radius]') === null"), true);
 				await browser.screenshot(join(SHOTS, `backup-${width}.png`));
 				await press({ page }, setup);

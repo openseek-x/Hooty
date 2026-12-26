@@ -20,6 +20,7 @@ import {
 import { type PaneId, PaneLayout, type PaneNode, parsePaneTree } from "@earendil-works/pi-roam/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
+import { onPlatform } from "../../../test/platform.ts";
 
 /** A command a pane's content handles. */
 const Save: Command = {
@@ -136,6 +137,7 @@ function handledFrom(selector: string): readonly string[] {
 }
 
 describe("the panes' command scopes", () => {
+	onPlatform("Win32");
 	let page: ComponentPage | undefined;
 	afterEach(() => closePage());
 

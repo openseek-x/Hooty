@@ -48,7 +48,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			// The page's address, reported first: home as opened, or as the page named its screen already (`?app=`, a
 			// replace in place that can land before the bridge's first report).
 			const first = told[0];
-			assert.ok(first?.kind === "route" && ["/", "/?app=pi.home.app"].includes(first.key), JSON.stringify(first));
+			assert.ok(first?.kind === "route" && ["/", "/?app=pi.coding.app"].includes(first.key), JSON.stringify(first));
 			assert.deepEqual(first, {
 				kind: "route",
 				version: VERSION,
@@ -101,8 +101,8 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 				home.click();
 				home.remove();
 			})()`);
-			// Home names its app in place (the home app, a fresh Pi's default): a replace before Back.
-			await shell.frameWait(`location.pathname + location.search === "/?app=pi.home.app"`);
+			// Home names its app in place (Coding, Hooty's default): a replace before Back.
+			await shell.frameWait(`location.pathname + location.search === "/?app=pi.coding.app"`);
 			await shell.inFrame("history.back()");
 			await shell.frameWait(`location.search === "?tab=1"`);
 			// A later move's report comes after any second report of these.
@@ -115,7 +115,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 				`${pi.page} replace`,
 				`${pi.page}?tab=1 push`,
 				"/ push",
-				"/?app=pi.home.app replace",
+				"/?app=pi.coding.app replace",
 				`${pi.page}?tab=1 replace`,
 				`${pi.page}?tab=2 push`,
 			]);
@@ -259,10 +259,10 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 				await shell.posted(`m.kind === "ready"`);
 				await shell.frameWait(`document.querySelector("[data-things-settings]") !== null`);
 				await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/", entry: "push" })`);
-				await shell.frameWait(`document.querySelector("[data-home-app]") !== null`);
+				await shell.frameWait(`document.querySelector("[data-coding-app]") !== null`);
 				await shell.inFrame("history.back()");
 				await shell.frameWait(
-					`document.querySelector("[data-things-settings]") !== null && document.querySelector("[data-home-app]") === null`,
+					`document.querySelector("[data-things-settings]") !== null && document.querySelector("[data-coding-app]") === null`,
 				);
 				assert.equal(await shell.inFrame("document.documentElement.dataset.withheld"), "traverse");
 			});

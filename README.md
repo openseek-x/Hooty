@@ -47,7 +47,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `plugins/radius/mcp-sync.ts` | 联网搜索的工具名用 `hooty`，不用 `radius` | 名字写死在代码里，AI 和看步骤的人都会看到 |
 | `plugins/radius/contract.server.ts` | 多给插件一个函数：从云端地址算出账号站地址 | “去管理”要用，上游没有公开 |
 | `plugins/radius/roster-hint.ts`（新）、`roster-sync.ts`、`remote-protocol.ts`、`remote-link.ts`、`remote.ts` | 团队里的人变了，马上重新拉名单，不用等 5 分钟 | 和云端的长连接在上游内部 |
-| `plugins/ports/`、`plugins/radius/forward-cloud.ts`、`forward-ports.ts`（新）、`device-*.ts`、`remote*.ts`、`relay-origins.ts` | 电脑上的网站可以限时分享：密码或公开、到期自动停、随时停；AI 不能替主人分享 | 上游只有“一直公开”的开关，转发和协议都在内部 |
+| `plugins/ports/`、`plugins/radius/forward-cloud.ts`、`forward-ports.ts`（新）、`device-*.ts`、`remote*.ts`、`relay-origins.ts` | 电脑上的网站可以限时分享：密码或公开、到期自动停、随时停；AI 不能替主人分享 | 提前适配按机器管理的端口转发 v2，另保留 Hooty 的限时分享和权限限制 |
 | `plugins/search/hooty-format.ts`（新）、`database.ts` | 旧版 Hooty 的中文搜索索引，打开时就地换成上游的写法 | 两边的格式版本号都是 2，上游看不出要换；重建会丢掉归档会话 |
 | `src/things/row-tokens.ts`、`plugins/things/rows.tsx` | 输入行可以填日期和时间 | 上游的输入行只收文字 |
 | `plugins/harness/runtime.ts` | 在别的机器上开的会话，第一次回答就能看到那边的 AGENTS.md | 上游的毛病：提前读的时候没带会话的身份，第一次读不到 |
@@ -78,8 +78,18 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
   - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：能看会话的人不再收到系统提示词。
   - [`c2e4c26cb`](https://github.com/earendil-works/pi/commit/c2e4c26cbe35fb019247e9bf0e651d6d8f353a9c)：AI 要有管理员权限才能删除、移走或停用工具集、设置和指令。关掉“继承”的地方不再收到上层的任何规则，包括智能体互通和插件自己的规则；要用就在那里单独显示。
   - [`e91f707a7`](https://github.com/earendil-works/pi/commit/e91f707a7853839919cf697d57227419dd67a655)：消息下方的插件扩展点 `MessageFoot`，现在还没有用到。
-- 端口转发 v2（[`09062d6db`](https://github.com/earendil-works/pi/commit/09062d6db9f4ba47febe4885626e47c4ee970a6a)）等正式版再合：它前面还有一串没发布的改动，会改掉谁能看到和关闭转发，限时分享要跟着改。
+- 已提前适配上游端口转发 v2（[`09062d6db`](https://github.com/earendil-works/pi/commit/09062d6db9f4ba47febe4885626e47c4ee970a6a)）。转发列表和管理入口跟随机器，AI 工具开关单独保留。首次启动时，插件把旧版配置升级到 v2，保留原有工具开关，移除旧的转发管理权限。禁用工具后，能看到机器的用户仍能看见转发列表。升级前请停机备份实例数据，回退时恢复配套的旧版程序和数据。
+- 以后同步上游端口改动时，保留 Hooty 的限时分享、密码保护、到期撤销和服务端链接过滤。只有具备机器使用权限的所有者才能管理分享，AI 无法替人分享。
 - 上游把组件测试换成了真实浏览器里的 `/v1/testing/component`，没有 `/v1/testing/page` 了。新写的组件测试都用新的。
+- 从旧版 Hooty 升到 1.12.0，第一次打开搜索库会在事务里转换中文分隔符，保留归档会话的索引。升级后要检查普通和归档会话的中文搜索。回退时先停实例并保存新增数据，再从升级前的备份恢复配套的搜索库和 WAL。
+- Hooty 从 npm 安装依赖，生成文件可能与上游源码仓库不同。如果 `host-bridge/test/build` 或 `html-widgets/test/state-bridge` 报生成内容不一致，在 `apps/roam` 下分别运行 `node --conditions=source plugins/host-bridge/spec/fixture/build.ts` 和 `node --conditions=source plugins/html-widgets/build-state-bridge.ts`，核对差异并复测。
+
+### 2026-12-26 升级验证记录
+
+- 端口转发在 1.12.0 上单独适配 v2，沿用原有 AI 工具开关。用临时实例和本地模拟网关从 v1 升级，确认原有工具配置和分享地址保留，非所有者与 AI 收不到分享地址。停止分享后访客请求返回 404，重启后仍然失效。手机和桌面都验证了从 Hooty 云进入本设备设置再返回。
+- 消息操作在点击时读取当前进度，减少流式回答期间已发送消息的重复渲染。回退确认期间如果收到了新消息，原确认不会删除它。补测了忙碌禁用和重新确认。修正了已发送消息中 @ 名称过早截断的问题。
+- 本轮适配没有新增运行时配置或 SQL。新增的身份和云能力插件只供测试，`scripts/test-node.sh` 按版本建目录以保留测试进程名。整版升级仍需按上文备份数据并核对搜索索引。真实云账号、外部机器和 Windows 构建未在本轮验证。
+- macOS 上 `npm run check` 通过。全量回归 13,153 项中 13,096 通过，46 跳过。首页测试缺少机器插件、密码框失焦及临时目录的权限和路径差异导致 11 项失败。修正测试和隔离目录后复跑所有受影响组，234 项全部通过。
 
 ## 在新机器上初始化
 
@@ -120,7 +130,7 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过；Window
 - 会话停下来等你回话时，左边列表仍显示“正在做”的眼睛：上游没有给出“在等人”这个状态，要改功能才行。
 - 不登录就是纯本地，完整可用，不会向云端发任何请求。登录入口在设置的“Hooty 云”。云端是单独的服务，不在这个仓库，代码不公开。
 - `npm run dev` 默认连本机 `http://127.0.0.1:8480` 的云端，没有也不影响使用。要连别的就在启动前设 `PI_ROAM_RADIUS_GATEWAY` 和 `PI_ROAM_RADIUS_SHELL`。海外默认网关为 `https://gw.hooty.dev`，账号站为 `https://hooty.dev`，远程页面使用 `*.hooty.cc`。海外站支持邮箱验证码登录，首次验证成功后自动注册。可以主动分享项目或会话、创建访客链接、管理团队和发布文件。发布默认仅自己可见。已登录的账号可使用联网搜索和网页读取，两项合计每人每天 100 次、全站每天 5000 次，北京时间零点重置。开启 Hooty 云工具后，搜索词或目标网址会交给 DeepSeek。国内验收网关仍限本人访问。
-- 电脑上正在跑的网站可以从别处打开：在设置的“Hooty 云 → 端口转发”里填端口，得到只有自己登录后能开的网址；要给别人看，再开一个有截止时间的分享，用密码或公开，随时能停。海外站已支持本机和添加的独立机器。选择机器后再填端口。分享时限为 1 分钟至 30 天。独立机器只能确认转发编号和端口，换用同一端口运行其他服务前要先停止分享。本机为 Windows 时，网站停过一次就要重新分享。
+- 电脑上正在跑的网站可以从别处打开：在对应机器的设置里打开“端口转发”，填入端口，得到只有自己登录后能开的网址；要给别人看，再开一个有截止时间的分享，用密码或公开，随时能停。海外站已支持本机和添加的独立机器。“设置 → Hooty 云 → 端口转发”可直接进入本机设置。分享时限为 1 分钟至 30 天。独立机器只能确认转发编号和端口，换用同一端口运行其他服务前要先停止分享。本机为 Windows 时，网站停过一次就要重新分享。
 - 各种语言的界面文案都不写 Radius 了：中文是“Hooty 云”，其他语言是“Hooty Cloud”。把 Hooty 叫作“Pi”的句子、插件页里上游的版本要求和文档名（Pi Roam）还没换，报错详情里的英文原文也还会写 Radius。
 - 目前只在手机尺寸的浏览器中完成了受限环境验收，尚未在真实手机上验证公网访问。
 - 桌面外壳的默认名称、bundle id 和更新地址已改成 Hooty 自己的；没有 Apple 开发者证书，仍是 ad-hoc 签名。

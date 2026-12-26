@@ -246,12 +246,15 @@ for (const input of ["a wheel", "a key"] as const)
 		if (input === "a wheel") await w.page.user.mouse.wheel(900 - before);
 		else await w.page.user.keyboard("{PageUp}");
 		await waitFor(() => assert.ok(ended, "the reader's scroll ended"));
-		assert.equal(element.scrollTop, 900, "the reader moved the list up");
+		// PageUp moves a platform-dependent fraction of the viewport.
+		const stoppedAt = element.scrollTop;
+		if (input === "a wheel") assert.equal(stoppedAt, 900, "the requested wheel distance");
+		assert.ok(stoppedAt > 0 && stoppedAt < before, "the reader moved the list up");
 		release();
 		// Once the list has laid the message out, an uninterrupted reveal would have steered to it.
 		await waitFor(() => assert.ok(element.querySelector(`[data-reveal-entry="${target}"][data-seen]`)));
 		await w.page.loaded();
-		assert.equal(element.scrollTop, 900, "where the reader scrolled it");
+		assert.equal(element.scrollTop, stoppedAt, "where the reader scrolled it");
 	});
 
 it("retries a transient read and shows unavailable for a committed entry with no message row", async () => {

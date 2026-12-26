@@ -257,7 +257,7 @@ describe("the API's module graphs", () => {
 		});
 		const inputs = Object.keys(result.metafile.inputs);
 		assert.ok(
-			inputs.some((file) => file.includes("packages/chord/src/")),
+			inputs.some((file) => file.includes("node_modules/@earendil-works/chord/")),
 			"Chord's modules were bundled",
 		);
 	});

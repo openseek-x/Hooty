@@ -5,6 +5,7 @@
 // focused. The read-only settings for non-owners and from a place below are `account-settings.test.tsx`'s
 // (ERNDL-1768).
 
+import "../../../test/every-cloud-feature.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -109,7 +110,7 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 
 	it("switches Radius's models off and on without affecting tools or signing out", async () => {
 		radius.oauth.approveAtOnce = true;
-		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[0]! });
+		const w = await pageWorld({ plugins: [THINGS_PROBE, "test/plugins/cloud-features"], as: "owner", ...LOOKS[0]! });
 		try {
 			const { server, browser } = w.page;
 			await signInRadius(server.host, context);

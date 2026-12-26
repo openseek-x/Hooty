@@ -457,7 +457,8 @@ describe("request waves of Global's session defaults", { skip: BROWSER_SKIP }, (
 		const page = await openPage({ plugins: [TEST_PLACES], viewport: DESKTOP, as: owner }, context);
 		try {
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
-			await page.open("/");
+			// Measure Home alone. Coding also loads defaults for its current workspace.
+			await page.open("/?app=pi.home.app");
 			await page.browser.wait(present("[data-frame]"));
 			const frames = await loaded(page, present("[data-frame]"));
 			assert.ok(!frames.some(defaultsPlaces), "no list of places when the owner can edit Global's defaults");

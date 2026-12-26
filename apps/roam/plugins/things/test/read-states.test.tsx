@@ -212,7 +212,10 @@ describe("the things plugin's reads, refused or failed", () => {
 		await present(`[data-things-pick="${key}"]`);
 		await page.user.click(await present('[data-things-recipient-tab="agents"]'));
 		// A search over every session: the read asked for with the tabs still there.
-		await page.user.type(await present("[data-things-picker-query]"), "Deploy");
+		await page.user.type(
+			await present('[role="tabpanel"]:not([hidden]):not([data-ending-style]) [data-things-picker-query]'),
+			"Deploy",
+		);
 		await waitFor(() =>
 			assert.equal(
 				textOf('[data-things-picker="recipients"] [data-error-line]'),

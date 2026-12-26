@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-docs-identity",
+	"version": "0.0.0",
+	"title": "Docs identity probe",
+	"description": "Checks the docs plugin's identity changes on a test worker."
+}
