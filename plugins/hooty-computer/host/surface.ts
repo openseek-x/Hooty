@@ -281,7 +281,7 @@ export class Surfaces {
 			run: string;
 			snapshot: string;
 			offers: View["nodes"];
-			command?: DocumentCommand;
+			command?: { ref: string; retired: Set<string> };
 			effect?: Effect;
 			until: number;
 		}
@@ -512,6 +512,7 @@ export class Surfaces {
 		const receipt = this.receipts.get(scope);
 		this.receipts.delete(scope);
 		let cmd: Command;
+		let retired: Set<string> | undefined;
 		if ("snapshot" in q) {
 			if (
 				!receipt ||
@@ -586,6 +587,9 @@ export class Surfaces {
 			cmd = { op: q.op, operation: q.operation, window: q.window };
 		} else if (q.op === "menu") {
 			cmd = { op: "menu" };
+			retired = new Set(t.live?.windows);
+			if (receipt?.command && receipt.app === app && receipt.run === run)
+				for (const old of receipt.command.retired) retired.add(old);
 			t.live?.windows.clear();
 		} else if (q.op === "locate") {
 			if (q.label !== undefined && !safeLabel(q.label, 256))
@@ -693,6 +697,21 @@ export class Surfaces {
 					return { status: "interfaceConfirmed" };
 				throw Error("missing interface receipt");
 			}
+			if (cmd.op === "newDocument") {
+				// A bare "verified" does not say which of several otherwise
+				// indistinguishable editors was created. Never guess or retry.
+				if (
+					!only(answer, ["status", "windowRef"]) ||
+					answer.status !== "verified" ||
+					!token(answer.windowRef) ||
+					answer.windowRef === cmd.ref ||
+					answer.windowRef === cmd.snapshot ||
+					receipt?.command?.retired.has(answer.windowRef)
+				)
+					throw Error("missing new window binding");
+				live.windows = new Set([answer.windowRef]);
+				return { status: "verified", windowRef: answer.windowRef };
+			}
 			if (
 				cmd.op === "menu" &&
 				only(answer, ["status", "snapshot", "commands"]) &&
@@ -711,7 +730,7 @@ export class Surfaces {
 					app,
 					snapshot,
 					offers: [],
-					command: structuredClone(entry),
+					command: { ref: entry.ref, retired: retired ?? new Set() },
 					until: performance.now() + 30000,
 				});
 				return { status: "menu", commands: [entry], snapshot };

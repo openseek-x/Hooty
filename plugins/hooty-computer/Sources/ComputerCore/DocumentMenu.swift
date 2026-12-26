@@ -4,6 +4,12 @@ import AppKit
 /// A single semantic command, not a menu browser. Nothing supplied by a
 /// peer can name an application, menu, shortcut, title or raw AX action.
 package enum DocumentMenu {
+    // Only a verified creation can identify a new window, never the
+    // first, currently selected, or most recently listed one.
+    package enum Creation: Equatable, Sendable {
+        case verified(UUID)
+        case deliveryUnknown
+    }
     package struct Command: Encodable, Sendable {
         package let ref: UUID
         package let operation = "newDocument"

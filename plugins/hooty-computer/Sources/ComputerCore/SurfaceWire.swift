@@ -9,6 +9,7 @@ import AppKit
         var view: Surface.Snapshot?
         var snapshot: UUID?
         var commands: [DocumentMenu.Command]?
+        var windowRef: UUID?
         var ref: UUID?
         var operation: String?
     }
@@ -79,7 +80,10 @@ import AppKit
             let offer = try driver.menu()
             return Reply(status: "menu", snapshot: offer.snapshot, commands: offer.commands)
         case .newDocument(let id, let ref):
-            result = try await driver.newDocument(snapshot: id, ref: ref)
+            switch try await driver.newDocument(snapshot: id, ref: ref) {
+            case .verified(let created): return Reply(status: "verified", windowRef: created)
+            case .deliveryUnknown: return Reply(status: "unknown")
+            }
         case .effect(let window, let operation):
             let offer = try driver.effect(window: window, operation: operation)
             return Reply(status: "effect", snapshot: offer.snapshot, ref: offer.ref, operation: offer.operation)

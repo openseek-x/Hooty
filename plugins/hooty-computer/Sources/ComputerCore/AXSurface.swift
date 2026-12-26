@@ -629,7 +629,7 @@ extension AXSurface {
         else { throw Refusal.stale }
         return binding.item
     }
-    package func newDocument(snapshot: UUID, ref: UUID) async throws -> Outcome {
+    package func newDocument(snapshot: UUID, ref: UUID) async throws -> DocumentMenu.Creation {
         let receipt = pendingMenu
         try enter()  // consumes the menu receipt, even for an invalid or refused request
         defer { busy = false }
@@ -666,7 +666,21 @@ extension AXSurface {
             else { throw Refusal.stale }
             try await Task.sleep(for: .milliseconds(25))
             try background(receipt.watch)
-            return .sent(.matched)
+            // Account for the entire inventory for subsequent revalidation,
+            // but export only the window the creation notification identified.
+            // A relist deliberately invalidates this reference.
+            var created: UUID?
+            for frame in stable {
+                let id = UUID()
+                windows[id] = frame.window
+                if CFEqual(frame.window.element, newWindow) {
+                    guard created == nil else { throw Refusal.stale }
+                    created = id
+                }
+            }
+            guard let created, CFEqual(try resolve(created), newWindow) else { throw Refusal.stale }
+            try background(receipt.watch)
+            return .verified(created)
         } catch {
             stop()
             return .deliveryUnknown

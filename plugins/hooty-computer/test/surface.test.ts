@@ -457,6 +457,7 @@ it("single-use action receipt: select, review replace, scroll; refusal or lost a
 it("only the exact new document menu receipt can be used, once, and cannot authorize a field", async (t) => {
 	const calls: string[] = [];
 	const row = { ref, operation: "newDocument" as const, label: "新建空白文稿" };
+	const created = randomUUID();
 	const {
 		a: app,
 		use,
@@ -466,7 +467,13 @@ it("only the exact new document menu receipt can be used, once, and cannot autho
 		if (cmd.op === "windows") return listing;
 		if (cmd.op === "menu")
 			return { status: "menu", snapshot, commands: [{ ...row }] };
-		if (cmd.op === "newDocument") return { status: "verified" };
+		if (cmd.op === "newDocument")
+			return { status: "verified", windowRef: created };
+		if (cmd.op === "observe" && cmd.window === created)
+			return {
+				status: "observed",
+				view: { ...view, window: created, snapshot: randomUUID() },
+			};
 		throw Error("unexpected command");
 	});
 	await grant(app);
@@ -480,10 +487,25 @@ it("only the exact new document menu receipt can be used, once, and cannot autho
 	);
 	assert.equal((await create()).status, "stale");
 	await menu();
-	assert.equal((await create()).status, "verified");
+	assert.deepEqual(await create(), { status: "verified", windowRef: created });
 	assert.equal((await create()).status, "stale");
 	assert.equal((await use({ op: "observe", app, window })).status, "stale");
-	assert.deepEqual(calls, ["windows", "menu", "menu", "newDocument"]);
+	assert.equal(
+		(await use({ op: "observe", app, window: created })).status,
+		"observed",
+	);
+	assert.deepEqual(calls, [
+		"windows",
+		"menu",
+		"menu",
+		"newDocument",
+		"observe",
+	]);
+	await use({ op: "windows", app });
+	assert.equal(
+		(await use({ op: "observe", app, window: created })).status,
+		"stale",
+	);
 });
 it("never accept arbitrary menu titles, injected paths, multiple commands or mismatched receipts", async (t) => {
 	const fresh = { ref, operation: "newDocument", label: "New" };
@@ -691,4 +713,39 @@ it("an unreadable security label halts before mutation and permits only a fresh 
 	assert.equal(after.snapshot, undefined);
 	assert.equal(after.windowRef, undefined);
 	assert.deepEqual(log, ["windows", "windows", "observe"]);
+});
+it("a missing, substituted or leaked creation receipt is unknown, never a reason to try another window", async (t) => {
+	for (const reply of [
+		{},
+		{ windowRef: window },
+		{ windowRef: snapshot },
+		{ windowRef: ref },
+		{ windowRef: "not-a-window" },
+		{ windowRef: randomUUID(), title: "not to be disclosed" },
+	]) {
+		let dispatched = 0;
+		const {
+			a: app,
+			use,
+			grant,
+		} = host(t, async (cmd) => {
+			if (cmd.op === "windows") return listing;
+			if (cmd.op === "menu")
+				return {
+					status: "menu",
+					snapshot,
+					commands: [{ ref, operation: "newDocument", label: "New" }],
+				};
+			dispatched++;
+			return { status: "verified", ...reply };
+		});
+		await grant(app);
+		await use({ op: "open", app });
+		await use({ op: "menu", app });
+		assert.deepEqual(await use({ op: "newDocument", app, snapshot, ref }), {
+			status: "unknown",
+		});
+		assert.deepEqual(await use({ op: "windows", app }), { status: "stopped" });
+		assert.equal(dispatched, 1);
+	}
 });

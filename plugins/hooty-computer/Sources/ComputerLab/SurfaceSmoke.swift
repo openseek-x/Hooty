@@ -390,9 +390,24 @@ extension SurfaceSmoke {
         for n in 1...2 {
             let fresh = try offer()
             let result = try await driver.newDocument(snapshot: fresh.0, ref: fresh.1)
-            guard result == .sent(.matched), fixture.windows.count == n, fixture.presses == n,
+            guard case .verified(let created) = result, fixture.windows.count == n, fixture.presses == n,
                 reviews == n + 3, !fixture.tracked, !NSApp.isActive
             else { throw Refusal.stale }
+            let contents = try driver.observe(created)
+            let exact = try contents.unique(.fill)
+            guard let newest = fixture.windows.last?.contentView?.subviews.first as? NSTextView,
+                try driver.perform(.fill("new-only"), snapshot: contents.snapshot, ref: exact) == .sent(.matched),
+                newest.string == "new-only",
+                fixture.windows.dropLast().allSatisfy({
+                    ($0.contentView?.subviews.first as? NSTextView)?.string == ""
+                })
+            else { throw Refusal.stale }
+            newest.string = ""
+            _ = try driver.list()
+            do {
+                _ = try driver.observe(created)
+                throw Refusal.unavailable
+            } catch Refusal.stale {}
             try await rejected(fresh, .stale)
         }
         guard let editor = fixture.windows.first?.contentView?.subviews.first as? NSTextView else {
