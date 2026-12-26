@@ -122,6 +122,10 @@ sign_payload() {
 	mkdir -p "$tree/App"
 	cp -R scripts Config "$tree/"
 	cp App/Info.plist App/Pi.entitlements "$tree/App/"
+	local digest
+	digest="$(cd "$runtime/chromium" && find . -type f -print0 | LC_ALL=C sort -z |
+		xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-64)"
+	sed -i '' "s/^CHROMIUM_TREE_SHA256=.*/CHROMIUM_TREE_SHA256=$digest/" "$tree/scripts/pins/pins.env"
 	(cd "$scratch/Hooty Dev.app" && "$@")
 	sed -i '' "s/^NODE_BINARY_SHA256=.*/NODE_BINARY_SHA256=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" \
 		"$tree/scripts/pins/pins.env"
@@ -136,6 +140,11 @@ test_a_payload_as_listed_is_signed_and_its_signatures_checked() {
 		fail "no MANIFEST line for Node"
 	codesign -d --entitlements - --xml "$scratch/Hooty Dev.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
 		grep -q com.apple.security.cs.allow-jit || fail "Node has not its entitlements"
+}
+
+test_a_tampered_engine_is_not_signed() {
+	expect_failure "Chromium does not match the pinned tree" \
+		sign_payload touch Contents/Resources/runtime/chromium/extra.pak
 }
 
 test_native_code_where_none_belongs_fails() {

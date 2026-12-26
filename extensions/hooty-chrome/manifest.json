@@ -1,0 +1,21 @@
+{
+	"manifest_version": 3,
+	"minimum_chrome_version": "120",
+	"name": "Hooty · 单标签共享（开发预览）",
+	"description": "仅向同一 Chrome 中本机的 Hooty 面板共享你选定的一个网页。配对不会自动共享。",
+	"version": "0.7.0",
+	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyY0/VF8p31fgTFnuXVi3+l/zdofxoqSW3JvCY85GrQnWDhTJyjB6sQqR6/z9g8Qzax/zrrzgCeW4UY/mBN1ONWSM3rlNXVzYrl3bu/vlnfW24OHu4wxkYQV4NyXYm98z5tmsAsvtYo5e4lrD0thow2aSBOhf2heogCdFKxpub1RAg9KOGcEtDlN9IoYx1P/Xm5GuwLJ/bJ3tZATZolBsUc9kZgUEjXtt/mGJZCkxuu5mRWdFrc7jL7wj/K7kwAI6AYrrieRAQpCKUiIKpPpBzGMzF2t66VqdyG9UkeeXH75MWNxEt3pHJDE3VrPPn+ZPPWwgFcgXjFtK/atUCzgRUQIDAQAB",
+	"permissions": ["debugger"],
+	"incognito": "not_allowed",
+	"externally_connectable": {
+		"matches": ["http://127.0.0.1/*", "http://localhost/*"]
+	},
+	"action": {
+		"default_title": "连接本机 Hooty",
+		"default_popup": "popup.html"
+	},
+	"background": { "service_worker": "bridge.js" },
+	"content_security_policy": {
+		"extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'none'"
+	}
+}

@@ -12,7 +12,7 @@
 #      HTTP 404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists
 #      is then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then
 #      files/), each item's DMG `Hooty-Dev-<version>.dmg` holding `Hooty Dev.app`, of a version older than the new
-#      one, no version twice, of the new app's minimum macOS (another one: below), a length of at most 150 MB
+#      one, no version twice, of the new app's minimum macOS (another one: below), a length within the DMG limit
 #      (ERNDL-1375) and an EdDSA signature of Sparkle's form. Then the DMGs of the 3 newest builds, which the deltas
 #      start from, each checked against its length and signature;
 #   3. a delta from each of those builds to the new app (Sparkle's BinaryDelta, as generate_appcast makes them, which
@@ -83,8 +83,7 @@ prefix="${feed%/*}/files/"
 # The versions a feed keeps (owner, 2026-12-08), and the newest of them a new build gets a delta from.
 versions=7
 bases=3
-# A DMG's most bytes (ERNDL-1375), and a feed's (dl's limit).
-dmg_bytes=150000000
+# The feed limit is separate from the DMG limit set in variant.sh.
 feed_bytes=1048576
 
 # All of this run's files, beside <folder> (on its volume, so the last step is a rename of out/).

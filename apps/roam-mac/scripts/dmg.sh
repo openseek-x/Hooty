@@ -26,6 +26,12 @@ fail() {
 	echo "dmg: $*" >&2
 	exit 1
 }
+if [[ "${HOOTY_BROWSER_QA:-}" = 1 ]]; then
+	short="$(browser_qa_version "$app/Contents/Resources/runtime")"
+	[[ "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$short" ]] ||
+		fail "browser QA: the app and its bundled plugin disagree on the version"
+	file_name="$file_name-$short"
+fi
 dmg="build/dist/$file_name.dmg"
 rm -f "$dmg"
 mkdir -p build/dist
@@ -45,6 +51,6 @@ if [ "$identity" != "-" ]; then
 	scripts/bounded 300 codesign --force --sign "$identity" --timestamp --identifier "$bundle_id.dmg" "$work/out.dmg"
 fi
 bytes="$(stat -f %z "$work/out.dmg")"
-[ "$bytes" -le 150000000 ] || fail "the DMG is $bytes bytes, above the 150 MB limit"
+[ "$bytes" -le "$dmg_bytes" ] || fail "the DMG is $bytes bytes, above the $dmg_bytes limit"
 mv "$work/out.dmg" "$dmg"
 echo "$dmg: $bytes bytes"

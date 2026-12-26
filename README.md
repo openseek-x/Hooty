@@ -7,7 +7,7 @@
 ```sh
 npm run dev      # 启动独立实例，或给已运行的实例生成新的本机登录链接
 npm run status   # 查看端口、版本和进程
-npm run apply    # 编辑 plugins/hooty-ui 后同步并热加载
+npm run apply    # 同步并热加载 hooty-ui 和 hooty-browser
 npm run check    # 插件检查、类型检查、依赖补丁测试、接口和写法规则测试、组件测试、浏览器测试、格式检查，并列出相对上游改过的文件
 npm run stop     # 只停止 Hooty 开发实例
 ```
@@ -20,6 +20,7 @@ npm run stop     # 只停止 Hooty 开发实例
 - `apps/roam-mac/` 和 `apps/roam-windows/` 是同一版本的桌面外壳。macOS 开发版和正式版共用[深蓝夜枭图标](apps/roam-mac/App/AppIcon.icon)，轮廓和眼睛在 `Assets/Hooty.svg` 中绘制，底色在 `icon.json` 中配置。Windows 仍使用上游图标。
 - `apps/LICENSE`：上面三个目录的 MIT 许可证，版权归上游。
 - `plugins/hooty-ui/`：Hooty 的界面插件，每个文件管什么见它自己的 [README](plugins/hooty-ui/README.md)。`test/pages.test.ts`（布局）和 `test/settings.test.ts`（设置）在临时实例和真实浏览器里把电脑和手机各走一遍，不调用真实模型。
+- `plugins/hooty-browser/`：[内置浏览器（开发预览）](plugins/hooty-browser/README.md)。在已有会话里点「+」→「浏览器」，或用 ⌘K 搜索「打开浏览器」。`npm run dev -- --browser-preview` 可启动数据隔离的本机预览。0.8 的 macOS Apple Silicon 构建默认带插件和 Chromium，随 Hooty 整包更新，无需另装 Chrome。源码预览仍使用本机浏览器；尚未正式发行。可在齿轮中创建、切换、停止和删除独立的命名环境。已有 Chrome 的单标签共享需要[单独安装扩展](extensions/hooty-chrome/README.md)和显式开启开发开关，默认关闭。支持框选网页、引用正文、截图标注到当前对话草稿，以及 AI 操作光标与最近步骤。引用不授予 AI 持续浏览权限。本机个人页支持 WebRTC 视频、JPEG 回退和手动开启同源媒体声音。支持按任务撤权，点浏览器齿轮可管理数据或向已登录的 HTTPS 设备限时共享单个标签（仅 JPEG）；不自动开启远程入口。
 - `branding/`：Hooty 字标、猫头鹰、应用图标的原始素材。插件里用的猫头鹰和眼睛是按它重画的 SVG。
 - `.local/dev/`：开发实例的独立配置、登录凭据、数据库、日志与运行用插件副本，已忽略。不要编辑此处的插件，`apply` 会覆盖生成副本。独立实例并不是文件系统沙箱，授权后的工具仍然以本机用户运行。
 

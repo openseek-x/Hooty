@@ -1,0 +1,15 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hooty.browser",
+	"version": "0.8.3",
+	"title": "Browser",
+	"description": "A real browser beside the conversation: people browse and take over, and agents read, click and fill the same page.",
+	"icon": "public",
+	"requires": [
+		"pi.coding",
+		"pi.sessions",
+		"pi.harness",
+		"pi.transcript",
+		"pi.sign-in"
+	]
+}

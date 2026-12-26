@@ -80,6 +80,14 @@ done
 rm "$modules/@esbuild/darwin-arm64/bin/esbuild"
 mv "$stage/node/bin/esbuild" "$modules/@esbuild/darwin-arm64/bin/esbuild"
 
+# Only build hosts fetch Chromium. A Hooty payload cannot be assembled with just one of the two plugins.
+plugins="$modules/@earendil-works/pi-roam/plugins"
+if [ -d "$plugins/hooty-ui" ] || [ -d "$plugins/hooty-browser" ]; then
+	[ -f "$plugins/hooty-ui/plugin.json" ] && [ -f "$plugins/hooty-browser/plugin.json" ] ||
+		fail "missing Hooty built-in plugins"
+	node scripts/bundle-chromium.ts "$assembled"
+fi
+
 committed="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
 printf '{ "commit": "%s", "committedAt": "%s", "node": "%s" }\n' "$commit" "$committed" \
 	"$(jq -r .node "$manifest")" >"$assembled/build.json"

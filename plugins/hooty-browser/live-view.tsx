@@ -1,0 +1,477 @@
+import type { ConnectionState } from "@earendil-works/pi-roam/v1";
+import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { AgentTarget } from "./activity.tsx";
+import type { BrowserTab, DownloadInfo } from "./contract.ts";
+import type { ActivityUpdate } from "./host/activity.ts";
+import { messages } from "./messages.ts";
+import { PageMenu, type PageTools } from "./page-menu.tsx";
+import styles from "./pane.module.css";
+import { type BrowserAccess, connect, painter } from "./stream.ts";
+import { type MediaMode, type MediaStatus, VideoReceiver } from "./video.ts";
+import { usePictureVisibility } from "./visibility.ts";
+
+export function LiveView({
+	open,
+	activity,
+	update,
+	mode,
+	retry,
+	report,
+	sound,
+	covered,
+	zoom,
+	browser,
+	row,
+	downloads,
+}: {
+	open: (url: string) => void;
+	activity?: ActivityUpdate;
+	update: (value: ActivityUpdate | undefined) => void;
+	mode: MediaMode;
+	retry: number;
+	report: (status: MediaStatus) => void;
+	sound: RefObject<VideoReceiver | undefined>;
+	covered: boolean;
+	zoom: number;
+	browser: BrowserAccess;
+	row: BrowserTab;
+	downloads: (items: DownloadInfo[]) => void;
+}) {
+	const { t } = useMessages(messages);
+	const { overlap } = useAction(browser);
+	const { tab, epoch, holder, viewportWidth, viewportHeight } = row;
+	const [state, setState] = useState<ConnectionState | "failed">("connecting");
+	const [ready, setReady] = useState(false);
+	const [error, setError] = useState("");
+	const area = useRef<HTMLDivElement>(null);
+	const canvas = useRef<HTMLCanvasElement>(null);
+	const visible = usePictureVisibility(area, covered);
+
+	const tools = useRef<PageTools>(undefined);
+	const connection = useRef<ReturnType<typeof connect>>(undefined);
+
+	useEffect(() => {
+		if (!canvas.current) return;
+		const receiver = new VideoReceiver(
+			canvas.current,
+			(msg) => connection.current?.send(msg),
+			report,
+		);
+		sound.current = receiver;
+		const paint = painter(
+			canvas.current,
+			() => setReady(true),
+			(seq) => connection.current?.send({ type: "painted", seq }),
+			() => !receiver.live,
+		);
+		const link = connect(browser, tab, overlap, {
+			state: (state) => {
+				if (state !== "connected") {
+					receiver.stop();
+					update(undefined);
+					setReady(false);
+					paint.reset();
+				}
+				setState(state);
+			},
+			activity: update,
+			page: (msg) => tools.current?.receive(msg),
+			signal: (msg) => receiver.signal(msg),
+			frame: paint.push,
+			downloads,
+			error: setError,
+		});
+		connection.current = link;
+		return () => {
+			receiver.stop();
+			sound.current = undefined;
+			connection.current = undefined;
+			link.stop();
+			paint.stop();
+		};
+	}, [browser, tab, overlap, downloads, report, sound, update]);
+	useEffect(() => {
+		if (state === "connected")
+			connection.current?.send({ type: "visibility", visible });
+	}, [visible, state]);
+	const allowed =
+		visible &&
+		!!row.origin &&
+		(row.profile === "personal" || row.profile === "named") &&
+		!row.private &&
+		!row.remote &&
+		!row.review &&
+		!row.loading &&
+		!row.dialog &&
+		!row.fileChooser &&
+		holder === "user" &&
+		state === "connected" &&
+		ready;
+	const lastAudioRequest = useRef(0);
+	const generation = [
+		row.documentRev,
+		epoch,
+		viewportWidth,
+		viewportHeight,
+	].join(":");
+	useEffect(() => {
+		const receiver = sound.current;
+		if (!receiver || !allowed || mode === "jpeg") return;
+		const timer = setTimeout(() => {
+			// A gesture authorizes one detection attempt. Never reacquire sound on reconnect or resize.
+			const capture = mode === "audio" && retry > lastAudioRequest.current;
+			if (capture) lastAudioRequest.current = retry;
+			receiver.start(capture);
+		}, 600);
+		return () => {
+			clearTimeout(timer);
+			receiver.stop();
+		};
+	}, [allowed, generation, mode, sound, retry]);
+
+	useEffect(() => {
+		const element = area.current;
+		if (!visible || !element || state !== "connected" || holder !== "user")
+			return;
+		let timer: ReturnType<typeof setTimeout>;
+		const observer = new ResizeObserver(([entry]) => {
+			const { width, height } = entry.contentRect;
+			clearTimeout(timer);
+			if (width < 1 || height < 1) return;
+			timer = setTimeout(
+				() =>
+					connection.current?.send({
+						type: "resize",
+						epoch,
+						width: Math.max(
+							160,
+							Math.min(3840, Math.round((width * 100) / zoom)),
+						),
+						height: Math.max(
+							120,
+							Math.min(2400, Math.round((height * 100) / zoom)),
+						),
+					}),
+				100,
+			);
+		});
+		observer.observe(element);
+		return () => {
+			observer.disconnect();
+			clearTimeout(timer);
+		};
+	}, [holder, epoch, state, zoom, visible]);
+
+	return (
+		<div className={styles.live} ref={area} inert={covered}>
+			<Surface
+				tools={tools}
+				local={
+					visible &&
+					!!row.origin &&
+					!row.dialog &&
+					!row.loading &&
+					!row.remote &&
+					!row.review &&
+					!row.fileChooser
+						? { open, origin: row.origin, rev: row.documentRev }
+						: undefined
+				}
+				canvas={canvas}
+				title={row.title}
+				connection={connection}
+				state={state}
+				ready={ready}
+				holder={holder}
+				epoch={epoch}
+				viewportWidth={viewportWidth}
+				viewportHeight={viewportHeight}
+			/>
+			{visible &&
+				state === "connected" &&
+				ready &&
+				activity?.target &&
+				activity.steps.length > 0 && (
+					<AgentTarget
+						key={activity.target.id}
+						row={row}
+						target={activity.target}
+						step={activity.steps[activity.steps.length - 1]}
+					/>
+				)}
+			{(state !== "connected" || !ready) && (
+				<output className={styles.cover}>
+					{t(
+						state === "failed"
+							? "noBrowser"
+							: state === "waiting"
+								? "reconnecting"
+								: "connecting",
+					)}
+				</output>
+			)}
+			{error && (
+				<button
+					type="button"
+					className={styles.alert}
+					onClick={() => setError("")}
+				>
+					{error}
+				</button>
+			)}
+		</div>
+	);
+}
+
+function modifiersOf(
+	event: Pick<MouseEvent, "altKey" | "ctrlKey" | "metaKey" | "shiftKey">,
+) {
+	return (
+		Number(event.altKey) |
+		(2 * Number(event.ctrlKey)) |
+		(4 * Number(event.metaKey)) |
+		(8 * Number(event.shiftKey))
+	);
+}
+export function Surface({
+	tools,
+	local,
+	canvas,
+	title,
+	connection,
+	state,
+	ready,
+	holder,
+	epoch,
+	viewportWidth,
+	viewportHeight,
+}: {
+	tools?: RefObject<PageTools | undefined>;
+	local?: { open: (url: string) => void; origin: string; rev: number };
+	canvas: RefObject<HTMLCanvasElement | null>;
+	title: string;
+	connection: RefObject<{ send: (event: unknown) => void } | undefined>;
+	state: ConnectionState | "failed";
+	ready: boolean;
+	holder: BrowserTab["holder"];
+	epoch: number;
+	viewportWidth: number;
+	viewportHeight: number;
+}) {
+	const { t } = useMessages(messages);
+	const keyboard = useRef<HTMLTextAreaElement>(null);
+	const composing = useRef(false);
+	// The first gesture while Hooty is driving only takes over. Never replay it against a page that may have moved.
+	useEffect(() => {
+		const surface = canvas.current;
+		if (!surface || state !== "connected" || !ready) return;
+		const send = (event: unknown) => {
+			if (surface.width !== viewportWidth || surface.height !== viewportHeight)
+				return;
+			connection.current?.send({
+				type: "input",
+				epoch,
+				event,
+				width: viewportWidth,
+				height: viewportHeight,
+			});
+		};
+		const point = (e: MouseEvent) => {
+			const box = surface.getBoundingClientRect();
+			return {
+				x: Math.round(((e.clientX - box.left) * viewportWidth) / box.width),
+				y: Math.round(((e.clientY - box.top) * viewportHeight) / box.height),
+			};
+		};
+		const wheel = (e: WheelEvent) => {
+			e.preventDefault();
+			if (holder !== "user")
+				return connection.current?.send({ type: "takeover" });
+			const scale =
+				e.deltaMode === 1
+					? 16
+					: e.deltaMode === 2
+						? viewportHeight
+						: viewportHeight / surface.getBoundingClientRect().height;
+			send({
+				kind: "wheel",
+				...point(e),
+				deltaX: Math.round(e.deltaX * scale),
+				deltaY: Math.round(e.deltaY * scale),
+			});
+		};
+		let pressed: number | undefined;
+		const pointer = (e: PointerEvent) => {
+			if (!e.isPrimary) return;
+			const type =
+				e.type === "pointerdown"
+					? "down"
+					: e.type === "pointermove"
+						? "move"
+						: "up";
+			if (type === "down") {
+				e.preventDefault();
+				if (holder !== "user")
+					return connection.current?.send({ type: "takeover" });
+				pressed = e.pointerId;
+				surface.setPointerCapture(e.pointerId);
+				keyboard.current?.focus({ preventScroll: true });
+			}
+			if (
+				holder !== "user" ||
+				(type === "up" && pressed !== e.pointerId) ||
+				(type === "move" && e.buttons && pressed !== e.pointerId)
+			)
+				return;
+			if (type === "up") pressed = undefined;
+			send({
+				kind: "mouse",
+				type,
+				...point(e),
+				button: e.button === 1 ? "middle" : e.button === 2 ? "right" : "left",
+				buttons: e.buttons,
+				modifiers: modifiersOf(e),
+			});
+		};
+		const listeners = new AbortController();
+		const { signal } = listeners;
+		surface.addEventListener("wheel", wheel, { passive: false, signal });
+		for (const name of [
+			"pointerdown",
+			"pointermove",
+			"pointerup",
+			"pointercancel",
+		] as const)
+			surface.addEventListener(name, pointer, { signal });
+		return () => listeners.abort();
+	}, [state, ready, holder, epoch, viewportWidth, viewportHeight]);
+
+	const active = state === "connected" && ready && holder === "user";
+	const textInput = (input: HTMLTextAreaElement) => {
+		const text = input.value;
+		input.value = "";
+		if (active && text)
+			connection.current?.send({
+				type: "input",
+				epoch,
+				width: viewportWidth,
+				height: viewportHeight,
+				event: { kind: "text", text: text.slice(0, 65536) },
+			});
+	};
+	return (
+		<>
+			<canvas
+				aria-label={title || t("title")}
+				ref={canvas}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					const surface = e.currentTarget;
+					if (
+						!active ||
+						!local ||
+						surface.width !== viewportWidth ||
+						surface.height !== viewportHeight
+					)
+						return;
+					const box = surface.getBoundingClientRect(),
+						parent = surface.parentElement?.getBoundingClientRect();
+					if (!parent) return;
+					tools?.current?.menu(
+						Math.floor(((e.clientX - box.left) * viewportWidth) / box.width),
+						Math.floor(((e.clientY - box.top) * viewportHeight) / box.height),
+						e.clientX - parent.left,
+						e.clientY - parent.top,
+					);
+				}}
+			/>
+			<textarea
+				aria-label={t("title")}
+				disabled={!active}
+				className={styles.keyboard}
+				ref={keyboard}
+				autoComplete="off"
+				autoCapitalize="off"
+				spellCheck={false}
+				onCompositionStart={() => {
+					composing.current = true;
+				}}
+				onCompositionEnd={(e) => {
+					composing.current = false;
+					textInput(e.currentTarget);
+				}}
+				onInput={(e) => {
+					if (!composing.current) textInput(e.currentTarget);
+				}}
+				onKeyDown={(e) => {
+					if (
+						!active ||
+						composing.current ||
+						e.nativeEvent.isComposing ||
+						e.keyCode === 229
+					)
+						return;
+					if (
+						["Control", "Shift", "Alt", "Meta", "Dead", "Process"].includes(
+							e.key,
+						)
+					)
+						return;
+					if (
+						tools &&
+						(e.metaKey || e.ctrlKey) &&
+						!e.shiftKey &&
+						!e.altKey &&
+						e.key.toLowerCase() === "p"
+					) {
+						e.preventDefault();
+						e.stopPropagation();
+						tools.current?.print();
+						return;
+					}
+					if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
+						e.stopPropagation();
+						return;
+					}
+					if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+						e.stopPropagation();
+						return;
+					}
+					if (
+						!/^(Enter|Tab|Escape|Backspace|Delete|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|a)$/i.test(
+							e.key,
+						)
+					)
+						return;
+					e.preventDefault();
+					e.stopPropagation();
+					const modifiers = modifiersOf(e);
+					connection.current?.send({
+						type: "input",
+						epoch,
+						width: viewportWidth,
+						height: viewportHeight,
+						event: { kind: "key", key: e.key, code: e.code, modifiers },
+					});
+				}}
+			/>
+			{active && local && tools && (
+				<PageMenu
+					key={`${local.rev}:${epoch}:${viewportWidth}:${viewportHeight}`}
+					tools={tools}
+					stamp={{
+						epoch,
+						documentRev: local.rev,
+						width: viewportWidth,
+						height: viewportHeight,
+					}}
+					open={local.open}
+					origin={local.origin}
+					focus={() => keyboard.current?.focus({ preventScroll: true })}
+					send={(message) => connection.current?.send(message)}
+				/>
+			)}
+		</>
+	);
+}

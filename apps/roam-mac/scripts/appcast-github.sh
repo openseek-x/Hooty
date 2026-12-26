@@ -64,7 +64,6 @@ source scripts/variant.sh
 load_variant || exit 1
 feed_name="${feed##*/}"
 [ "$feed_name" = "appcast.xml" ] || fail "the feed's file name is $feed_name, not appcast.xml (generate_appcast writes appcast.xml)"
-dmg_bytes=150000000
 feed_bytes=1048576
 
 # All of this run's files, beside <folder> (on its volume, so the last step is a rename of out/).

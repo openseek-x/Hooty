@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><title>Hooty · 标签共享</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><b>Hooty</b>　本机共享</header>
+<output id="origin"></output>
+<p id="status" role="status">正在检查连接…</p>
+<form id="pair" hidden><input id="code" aria-label="8 位配对码" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 位配对码" autocomplete="off" required><button>配对，不共享标签</button></form>
+<div id="grant" hidden>
+<label><input type="checkbox" id="control"> 允许我从面板点击和滚动</label>
+<p>面板会看到完整网页画面。请勿共享含敏感信息的页面。开启操作后点击可直接提交，不能撤销。导航即断开。</p>
+<button id="share">共享此标签</button>
+</div>
+<button id="stop" hidden>断开连接</button>
+<script src="popup.js"></script></body></html>

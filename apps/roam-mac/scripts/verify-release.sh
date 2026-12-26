@@ -4,7 +4,7 @@
 # the checks that run it (scripts/smoke-app.sh). Nothing of the release runs here.
 #
 #   1. Gatekeeper is on (`spctl --status`): with assessments off, spctl accepts anything;
-#   2. the DMG: at most 150 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
+#   2. the DMG: at most the variant’s size limit as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
 #      signed by the team's Developer ID Application certificate with a secure timestamp and dmg.sh's identifier, its
 #      ticket stapled, and Gatekeeper's verdict for opening it, "accepted" from "Notarized Developer ID";
 #   3. what it holds: exactly the variant's app (`Hooty Dev.app`, `Hooty.app`) and the link to /Applications;
@@ -54,7 +54,7 @@ accepted() {
 
 # 2. The DMG.
 bytes="$(stat -f %z "$dmg")"
-[ "$bytes" -le 150000000 ] || fail "$dmg is $bytes bytes, above the 150 MB limit (ERNDL-1375)"
+[ "$bytes" -le "$dmg_bytes" ] || fail "$dmg is $bytes bytes, above the $dmg_bytes limit"
 hdiutil verify -quiet "$dmg"
 codesign --verify --strict "$dmg"
 # Read whole first: `grep -q` would stop reading at its match, and codesign, cut off, would fail the pipe.

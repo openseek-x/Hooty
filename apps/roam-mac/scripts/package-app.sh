@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the app as it ships, locally (ERNDL-1375), in the variant PI_VARIANT names (scripts/variant.sh; dev by
-# default): this commit's Pi Roam build (`npm run pieces:roam:local`, as CI's build-pi-roam job makes it, without its
+# default): this commit's Hooty build (scripts/pieces-hooty.ts, as the macOS release job makes it, without its
 # trial), the payload assembled from it, the unsigned app, its signature from the inside out and the smoke test, one
 # script each, in the order CI's jobs run them (ERNDL-1089); then the app starting its own Pi end to end (the
 # PackagedApp test plan, AppTests/LaunchTests.swift's start test, ERNDL-1198, and its start of a named Pi picked in the
@@ -25,7 +25,7 @@ load_variant || exit 1
 app="build/$app_name"
 build="$(mktemp -d "${TMPDIR:-/tmp}/pi-roam-mac-build-XXXXXX")"
 trap 'rm -rf "$build"' EXIT
-(cd ../.. && npm run pieces:roam:local -- --out "$build")
+node scripts/pieces-hooty.ts --out "$build"
 ./scripts/payload.sh "$build"
 ./scripts/build-app.sh
 ./scripts/sign-app.sh "$app"

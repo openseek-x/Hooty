@@ -6,12 +6,12 @@
 #   - let every account enter the folders above Sparkle, which loads from there;
 #   - carry the bundle id of the variant PI_VARIANT names (scripts/variant.sh) and, for a release, exactly the update
 #     channel of PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, with Sparkle's other keys as App/Info.plist sets them;
-#   - hold the pinned Node (scripts/pins/pins.env), the file that gets the JIT entitlements;
+#   - hold the pinned Node (scripts/pins/pins.env), which, like Chromium, needs JIT entitlements;
 #   - hold native code (Mach-O, ELF, PE, found by content) only where it belongs: the app's executable, Sparkle's
 #     framework, the payload's code of scripts/pins/payload-code.txt (each of its one architecture), and pi-env's
 #     daemons for the other systems, which Pi Roam sends to the machines it reaches.
 #
-# Then it signs the payload's code (each with its identifier; Node with scripts/pins/node.entitlements), writes the
+# Then it signs the payload's code (each with its identifier; Node and Chromium with scripts/pins/node.entitlements), writes the
 # payload's MANIFEST (each file's sha256 and size, which the app's copy checks), signs Sparkle's parts
 # (scripts/pins/sparkle-code.txt) and the app (App/Pi.entitlements), verifies the whole bundle, and checks each
 # signature: its identifier, its entitlements exactly as listed, and for a release the team, the hardened runtime and a
@@ -136,12 +136,18 @@ while IFS=$'\t' read -r path _ architecture; do
 	[ "$(lipo -archs "$runtime/$path" 2>/dev/null)" = "$architecture" ] || fail "$path is no Mach-O file of $architecture"
 done <"$work/code"
 
+# Pin the entire engine before signing, including libraries, ICU data, snapshots and license notices.
+[ -d "$runtime/chromium" ] && [ -x "$runtime/chromium/chrome-headless-shell" ] || fail "no bundled Chromium"
+tree="$(cd "$runtime/chromium" && find . -type f -print0 | LC_ALL=C sort -z |
+	xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-64)"
+[ "$tree" = "$CHROMIUM_TREE_SHA256" ] || fail "Chromium does not match the pinned tree"
+
 # Each signature asks Apple's timestamp service for a release (scripts/bounded: a stalled request fails the run).
 sign=(scripts/bounded 300 codesign --force --sign "$identity")
 if [ "$identity" != "-" ]; then sign+=(--options runtime --timestamp); fi
 while IFS=$'\t' read -r path suffix _; do
 	options=(--identifier "$bundle_id.$suffix")
-	if [ "$path" = node/bin/node ]; then options+=(--entitlements scripts/pins/node.entitlements); fi
+	if [ "$path" = node/bin/node ] || [ "$path" = chromium/chrome-headless-shell ]; then options+=(--entitlements scripts/pins/node.entitlements); fi
 	"${sign[@]}" "${options[@]}" "$runtime/$path"
 done <"$work/code"
 
@@ -176,7 +182,7 @@ signed_as() {
 	grep -q '^Timestamp=' <<<"$details" || fail "$1 has no secure timestamp"
 }
 while IFS=$'\t' read -r path suffix _; do
-	if [ "$path" = node/bin/node ]; then
+	if [ "$path" = node/bin/node ] || [ "$path" = chromium/chrome-headless-shell ]; then
 		signed_as "$runtime/$path" "$bundle_id.$suffix" scripts/pins/node.entitlements
 	else
 		signed_as "$runtime/$path" "$bundle_id.$suffix"

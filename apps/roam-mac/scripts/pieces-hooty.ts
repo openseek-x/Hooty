@@ -2,7 +2,7 @@
 // upstream `install-pieces.ts`, it needs neither the upstream repository's workspace packages nor prebuilt
 // `packages/env/bin` daemons: Hooty's Pi Roam is built here, packed and installed in an isolated folder from npm
 // (Hooty's dependencies are npm packages), the pi-env daemons come from that installed `@earendil-works/pi-env`, and
-// Hooty's own `plugins/hooty-ui` is added to the installed package's shipped plugins so the app carries it.
+// Hooty's UI and browser plugins ship together, with the pinned macOS Chromium engine.
 //
 // Run with the pinned Node (scripts/pins/pins.env's NODE_VERSION), from anywhere:
 //
@@ -11,9 +11,9 @@
 // The output is what scripts/payload.sh takes: manifest.json and files/ (the node piece for darwin-arm64, the Pi Roam
 // piece, and one pi-env piece per system). Needs npm on the PATH; npm runs with this Node.
 import { execFileSync } from "node:child_process";
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
@@ -33,6 +33,8 @@ import {
 } from "../../roam/scripts/install-pieces.ts";
 import { realOf, within } from "../../roam/scripts/release-local.ts";
 import { writeTarGz } from "../../roam/scripts/tar-gz.ts";
+import { bundleHootyPlugins } from "./hooty-plugins.ts";
+import { CHROMIUM_VERSION } from "./pins/chromium.ts";
 
 const USAGE = `Usage: node apps/roam-mac/scripts/pieces-hooty.ts --out <dir> [--force]
 
@@ -42,7 +44,6 @@ const USAGE = `Usage: node apps/roam-mac/scripts/pieces-hooty.ts --out <dir> [--
 const MAC = dirname(dirname(fileURLToPath(import.meta.url)));
 const REPOSITORY = resolve(MAC, "..", "..");
 const ROAM = join(REPOSITORY, "apps", "roam");
-const PLUGIN = join(REPOSITORY, "plugins", "hooty-ui");
 
 /** Runs git in the repository and answers its output, trimmed (UTC for dates). */
 function git(args: readonly string[]): string {
@@ -142,18 +143,8 @@ try {
 		stdio: "inherit",
 	});
 
-	// 4. Hooty's UI plugin as a shipped plugin of the installed package, as the dev instance loads it (without its tests
-	// and the files the dev sync leaves out).
-	const pluginOut = join(installedRoam, "plugins", "hooty-ui");
-	await cp(PLUGIN, pluginOut, {
-		recursive: true,
-		filter: (source) => {
-			const rel = relative(PLUGIN, source);
-			return rel !== "test" && !rel.startsWith("test/") && rel !== "tsconfig.json" && rel !== "package.json";
-		},
-	});
-	const pluginManifest = await lstat(join(pluginOut, "plugin.json")).catch(() => undefined);
-	if (pluginManifest?.isFile() !== true) throw new Error(`pieces-hooty: ${pluginOut} holds no plugin.json`);
+	// 4. The desktop runtime always contains both first-party plugins, independent of local dev settings.
+	await bundleHootyPlugins(REPOSITORY, installedRoam, CHROMIUM_VERSION);
 
 	// 5. esbuild: the same version as Pi Roam's dependency, from the repository's lock, for the Pi Roam piece's links
 	// and the node piece's binary.

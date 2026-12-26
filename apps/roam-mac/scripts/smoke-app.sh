@@ -80,6 +80,9 @@ pi_roam_js="$copy/pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"
 echo "smoke: copied as the app copies in $(echo "$copied" | sed -n 3p) ms, every hash checked" \
 	"($(echo "$copied" | head -1))"
 
+# No system Chrome, Playwright cache, external browser path, plug-in downloads or persistent browser data needed.
+bounded 90 "${bare[@]}" "$node" "$scripts/smoke-browser.mjs"
+
 # 2. The copy's Pi Roam, started twice: the first start after the copy is the cold one.
 milliseconds() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
 # The server and its supervisor (`pi-roam start` runs one) of the Pi on $1 each run on the copy's Node, never the

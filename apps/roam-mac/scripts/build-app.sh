@@ -35,6 +35,12 @@ short_version="$(tr -d '[:space:]' < version.txt)"
 }
 version="$(TZ=UTC git log -1 --format=%cd --date='format-local:%Y%m%d%H%M')"
 
+# Local test builds may share a commit but contain different uncommitted preview code.
+if [[ "${HOOTY_BROWSER_QA:-}" = 1 ]]; then
+	short_version="$(browser_qa_version build/runtime)"
+	version="$(date -u +%Y%m%d%H%M)"
+fi
+
 # Derived data of the variant's own: in another variant's, Xcode keeps that variant's files in the app (its icon).
 xcodebuild -quiet -scheme Pi -configuration Release -derivedDataPath "build/dd-$variant" CODE_SIGNING_ALLOWED=NO \
 	PI_VARIANT="$variant" PI_FEED_URL="${PI_FEED_URL:-}" PI_SPARKLE_PUBLIC_KEY="${PI_SPARKLE_PUBLIC_KEY:-}" \
@@ -43,4 +49,9 @@ app="build/$app_name"
 rm -rf "$app"
 ditto "build/dd-$variant/Build/Products/Release/$app_name" "$app"
 ditto build/runtime "$app/Contents/Resources/runtime"
+[[ "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$short_version" &&
+	"$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")" = "$version" ]] || {
+	echo "build-app: built application version differs from the requested version" >&2
+	exit 1
+}
 echo "$app"

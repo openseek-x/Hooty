@@ -15,6 +15,9 @@
 load_variant() {
 	local config
 	config="$(dirname "${BASH_SOURCE[0]}")/../Config/App.xcconfig"
+	# One whole-app download, including the pinned Chromium runtime (~105 MB compressed).
+	# Keep DMG creation, verification and both Sparkle feeds on the same bounded size.
+	dmg_bytes=270000000
 	variant="${PI_VARIANT:-dev}"
 	case "$variant" in
 		dev | public) ;;
@@ -28,4 +31,17 @@ load_variant() {
 	}
 	app_name="$product_name.app"
 	file_name="${product_name// /-}"
+}
+
+# For a local, updater-free QA image only. Read the packaged plugin, never a developer's source or file name.
+# Release builds continue to get their independent app version from version.txt and their ordering from git.
+browser_qa_version() {
+	local source="$1/pi-roam/node_modules/@earendil-works/pi-roam/plugins/hooty-browser/plugin.json" short
+	if [[ "$variant" != dev || -n "${PI_FEED_URL:-}${PI_SPARKLE_PUBLIC_KEY:-}" ]]; then
+		echo "browser QA: use the dev variant without an update feed" >&2
+		return 1
+	fi
+	short="$(plutil -extract version raw -o - "$source")" || return 1
+	[[ "$short" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+	echo "$short"
 }

@@ -1,0 +1,54 @@
+:root {
+	color-scheme: light dark;
+	font:
+		14px / 1.5 system-ui,
+		sans-serif;
+}
+body {
+	width: 278px;
+	margin: 16px;
+}
+header {
+	font-size: 16px;
+	margin-bottom: 8px;
+}
+output {
+	font-size: 12px;
+	opacity: 0.8;
+}
+label {
+	display: block;
+	margin: 12px 0;
+}
+p {
+	margin: 10px 0;
+}
+button,
+#code {
+	font: inherit;
+	display: block;
+	width: 100%;
+	padding: 8px 10px;
+	border: 1px solid #8886;
+	border-radius: 8px;
+	box-sizing: border-box;
+	margin: 8px 0;
+}
+#code {
+	letter-spacing: 0.12em;
+}
+button {
+	cursor: pointer;
+	background: #11665c;
+	color: white;
+}
+button:disabled {
+	opacity: 0.55;
+}
+#stop {
+	background: transparent;
+	color: inherit;
+}
+[hidden] {
+	display: none;
+}

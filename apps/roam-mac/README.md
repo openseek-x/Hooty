@@ -78,6 +78,16 @@ Bash files in `scripts/test/` (one per script), each test in a shell of its own 
 a time as the Mac has cores, on fixtures made from Sparkle's package artifact. Each test makes its own fixtures: an app
 carries its test's stand-in feed, whose port differs from test to test.
 
+The Hooty browser's print bridge is native. A Pi restart alone does not replace it. `HootyBridgeTests` checks the
+operation's print session without displaying a panel. On a Mac with a graphical session, run this extra test **alone**:
+
+```sh
+HOOTY_TEST_PRINT_PANEL=1 scripts/test-pikit.sh --no-parallel --filter openAndCancelSystemPrintPanelTwice
+```
+
+It posts a one-page PDF through WebKit twice, loads the real application-modal print panel and cancels each time.
+It needs no printer and never selects Print. Check for the Swift Testing success summary, not just a zero exit code.
+
 The checks of the sources, which CI's test job runs too:
 
 - **Scripts:** each executable bash script starts `#!/bin/bash`: macOS's bash 3.2, which CI's macOS jobs run them under;
@@ -149,22 +159,25 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 ## Package
 
 ```sh
-scripts/package-app.sh                 # build/Pi Roam Dev.app as it ships: build, payload, unsigned app, signed, smoke test
-scripts/dmg.sh "build/Pi Roam Dev.app"  # build/dist/Pi-Roam-Dev.dmg of the signed app (volume "Pi Roam Dev"), at most 150 MB
-PI_VARIANT=public scripts/package-app.sh   # build/Pi Roam.app, the public variant (dmg.sh: build/dist/Pi-Roam.dmg)
-scripts/nightly-daemons.sh ../../packages/env  # the nightly's pi-env daemons into packages/env/bin, which package-app.sh needs
+scripts/package-app.sh                    # builds and smoke-tests build/Hooty Dev.app
+scripts/dmg.sh "build/Hooty Dev.app"       # build/dist/Hooty-Dev.dmg
+PI_VARIANT=public scripts/package-app.sh   # build/Hooty.app (use PI_VARIANT=public for dmg.sh too)
 ```
 
-It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
-the `PATH`, Xcode (including `ar` and `c++`), perl, jq, unzip, nodejs.org (the official Node archives), the npm registry
-(esbuild's packages), GitHub (PatchELF source) and deb.debian.org (libatomic for the Linux Node pieces only;
-if the pinned package has left the pool, snapshot.debian.org).
-Downloads are kept in `$TMPDIR/pi-roam-pieces-cache/`. It also needs every system's
-pi-env daemon in `packages/env/bin/` (`pi-env-<system>/pi-env`, mode 0755): `scripts/nightly-daemons.sh
-../../packages/env` puts the latest nightly's there, each piece checked against its manifest. The app ships the pi-env
-pieces `pieces:roam:local` makes of them. CI builds them from the commit instead, in the same run (`env-daemons.yml` with
-`stamp`, their version `<version>-build.<build>`): no daemon pin moves by hand, and no npm release of pi-env is needed
-for the app or dl's pieces.
+For a **local browser QA image only**, set `HOOTY_BROWSER_QA=1` for both `scripts/build-app.sh` and `scripts/dmg.sh`, with `PI_VARIANT=dev` and no update feed. The packaged browser manifest supplies this test app's short version, the local build time in UTC distinguishes uncommitted builds, and the DMG is named `Hooty-Dev-<version>.dmg`. A mismatch fails packaging. This does not change the public app's version, updater, or normal release tagging. Chromium's `HeadlessChrome/<version>` is a separate engine identifier, not the app version.
+
+
+Use the pinned arm64 Node on PATH (see `scripts/pins/pins.env`), Xcode, jq, unzip and the repository dependencies
+(`npm ci --ignore-scripts`, then `node scripts/fix-deps.mjs` at the repository root). The Hooty release job is
+`.github/workflows/mac.yml`; it takes pi-env from the installed package. Only the build machine downloads the
+official Chrome for Testing Headless Shell archive. To build with a pre-fetched archive, set
+`HOOTY_BUILD_CHROMIUM_ZIP` to its absolute path. Both paths verify the same size and SHA-256 before extraction.
+This does not make the npm and Node build steps offline.
+
+To update the browser, review its license, provenance and notices, update `scripts/pins/chromium.ts` and the
+unsigned file-tree digest in `scripts/pins/pins.env` (see `sign-app.sh`), and review all native files against
+`scripts/pins/payload-code.txt`. Rebuild and run the signed app smoke test before shipping. The runtime is
+one unit: users never install a browser separately. The optional external Chrome extension isn't bundled.
 
 Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
 the kind of certificate, which `pi-roam-mac-release.yml` sets from its `RELEASE_TEAM` and `RELEASE_IDENTITY`
@@ -191,15 +204,12 @@ The app carries its own Node and this commit's Pi Roam (ERNDL-1375) in `Contents
 builds this commit's Pi Roam, then runs four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp`
 test plan ("Starting the Pi", below):
 
-- `npm run pieces:roam:local` (`apps/roam/scripts/install-pieces.ts`) builds Pi Roam as CI's `build-pi-roam` job does, into
-  a temporary folder: the pieces of the command-line install and their manifest (`apps/roam/docs/install.md`, "The
-  pieces"), the Pi Roam piece from `release:roam:local` built by the pinned Node. Not its trial, which runs Pi Roam's
-  release test against the pieces (`npm run pieces:roam:trial`, CI's `build-pi-roam`). It makes every platform's pieces,
-  about 360 MB, where the app takes three kinds.
+- `node scripts/pieces-hooty.ts --out <build>` packs the checkout with the built-in Hooty UI and browser plugins.
+  The browser plugin in that build is bound to exactly the selected Chromium version.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
   v26.15.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
   piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
-  piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
+  piece's daemon and the Node piece's esbuild; the pinned engine in `chromium/`, including its license; and `build.json`.
 - `scripts/build-app.sh` makes the Release app of the variant `PI_VARIANT` names (dev by default, "Variants"), in
   derived data of that variant's own (`build/dd-<variant>`), without signing it and puts the payload in. `PI_FEED_URL`
   and `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
@@ -213,7 +223,7 @@ test plan ("Starting the Pi", below):
   code outwards, writing the payload's `MANIFEST` (each file's sha256 and size) before it seals the app, and checks
   each signature it made. Its header lists every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: the payload copied with the app's own code and
-  checked against every hash, that Pi Roam starts in a bare environment and signs in, and that a session's worker runs
+  checked against every hash, that the embedded browser can read, click and capture a page, that Pi Roam starts in a bare environment and signs in, and that a session's worker runs
   the shipped worker bundle with its WebAssembly. It runs the checkout's copy code, test probe and socket client
   (installed, not built), so the checkout must be the app's commit (checked). Its header lists every step.
 
@@ -475,7 +485,7 @@ with its architectures, identifier, team and entitlements (`code.tsv`), and the 
 diff compares with the report of the run that published the channel's current build, which the channel names (`run`
 in its JSON): the parts' sizes, the packages added, removed or at another version, the code whose signature changed,
 and the files added and removed. It never fails the job: sizes are tracked, not limited (owner, 2026-12-12), and the
-DMG's 150 MB is `dmg.sh`'s and `verify`'s.
+DMG limit (270 MB including Chromium) is shared by packaging, verification and both feeds in `scripts/variant.sh`.
 
 There is no secret scan of the app (owner, 2026-12-10): what it holds comes from the repository, which GitHub's secret
 scanning covers, and from npm, which is public; the build job has no secret.
