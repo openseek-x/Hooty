@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Security
 import UniformTypeIdentifiers
 
@@ -6,11 +7,13 @@ import UniformTypeIdentifiers
 /// model. No application enumeration, window title, document URL or PID on the
 /// agent wire. This type deliberately cannot start or control an application.
 package struct MacInterface: Equatable, Sendable {
-    package enum Intent: CaseIterable, Sendable {
-        case text, spreadsheet, presentation, image, pdf
+    package enum Intent: String, CaseIterable, Sendable {
+        case text, richText, spreadsheet, presentation, image, pdf, named
         var content: UTType {
             switch self {
             case .text: .plainText
+            case .richText: .rtf
+            case .named: .applicationBundle
             case .spreadsheet: .spreadsheet
             case .presentation: .presentation
             case .image: .image
@@ -18,20 +21,38 @@ package struct MacInterface: Equatable, Sendable {
             }
         }
     }
-    // Not wired to remote tools until a production host is enrolled. No file
-    // is opened and no URL of a personal document is needed for this lookup.
-    @MainActor package static func discover(for intent: Intent) throws -> [Self] {
-        try resolve(for: intent) { NSWorkspace.shared.urlsForApplications(toOpen: $0) }
+    // An explicit application name is a filter, never an executable path or
+    // a Launch Services identifier. For an already running app, do not need
+    // a document association. Only signed, matching metadata leaves the Mac.
+    @MainActor package static func discover(for intent: Intent, query: String? = nil) throws -> [Self] {
+        if let query, !safeComponent(query) || excluded(query) { throw Refusal.outOfScope }
+        if intent == .named {
+            guard let query else { throw Refusal.outOfScope }
+            return try resolve(for: intent, query: query) { _ in
+                NSWorkspace.shared.runningApplications.compactMap { app in
+                    guard !app.isTerminated, app.activationPolicy == .regular,
+                        let path = app.bundleURL, sameName(path, query)
+                    else { return nil }
+                    return path
+                }
+            }
+        }
+        return try resolve(for: intent, query: query) { NSWorkspace.shared.urlsForApplications(toOpen: $0) }
     }
-    static func resolve(for intent: Intent, source: (UTType) -> [URL]) throws -> [Self] {
-        let results = source(intent.content)
+    static func sameName(_ url: URL, _ name: String) -> Bool {
+        url.deletingPathExtension().lastPathComponent.compare(
+            name, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame
+    }
+    static func resolve(for intent: Intent, query: String? = nil, source: (UTType) -> [URL]) throws -> [Self] {
+        if let query, !safeComponent(query) || excluded(query) { throw Refusal.outOfScope }
+        let results = source(intent.content).filter { path in query.map { sameName(path, $0) } ?? true }
         guard results.count <= 32 else { throw MacCatalog.Failure.ambiguous }
         var identities = [Self]()
         var ids = Set<String>()
         var names = Set<String>()
         var seen = Set<URL>()
         for url in results where seen.insert(url).inserted {
-            guard let target = try? inspect(url) else { continue }
+            guard let target = try? inspect(url, editor: intent != .named) else { continue }
             let key = target.name.folding(
                 options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                 locale: Locale(identifier: "en_US_POSIX"))
@@ -47,6 +68,19 @@ package struct MacInterface: Equatable, Sendable {
     private let identifier: String
     private let team: String?
     private let hash: Data
+    private let editor: Bool
+    package var applicationID: String { identifier }
+    package var location: URL { bundle }
+    package var launchable: Bool { editor }
+    // Never an authority. Both signatures and inode/device are rechecked
+    // after any user wait and against the actual live code object.
+    package var identity: String {
+        let tuple = [
+            name, bundle.path, identifier, team ?? "", hash.base64EncodedString(), String(device), String(inode),
+        ]
+        return SHA256.hash(data: Data(tuple.joined(separator: "\0").utf8)).map { String(format: "%02x", $0) }
+            .joined()
+    }
     private let device: dev_t
     private let inode: ino_t
 
@@ -83,21 +117,34 @@ package struct MacInterface: Equatable, Sendable {
         return [
             "hooty", "piroam", "computerpilot", "systempreferences", "systemsettings", "securityagent",
             "authorizationhost", "loginwindow", "keychainaccess", "browser", "safari", "chromium", "chrome",
-            "firefox", "microsoftedge", "系统设置", "浏览器",
+            "firefox", "microsoftedge", "系统设置", "浏览器", "terminal", "iterm", "xcode", "automator", "scripteditor",
+            "快捷指令", "shortcuts", "keychain", "password", "authenticator", "credential", "systemevents",
+            "securityui", "installer", "remotedesktop", "screensharing", "accessibilityinspector", "console",
+            "activitymonitor", "directoryutility", "diskutility", "vscode", "visualstudiocode",
+            "wechatwebdevtools", "electronhelper", "brave", "vivaldi", "webkit", "webview", "tabbit", "operaapp",
+            "arcapp",
         ].contains(where: key.contains)
     }
     // An initial narrow pool of ordinary user-facing document apps. Merely
     // checking a display name cannot rule out browsers or system auth agents.
-    static func eligible(_ plist: [String: Any], name: String, identifier: String) -> Bool {
+    static func eligible(_ plist: [String: Any], name: String, identifier: String, editor: Bool = true) -> Bool {
         guard safeComponent(name), !excluded(name), !excluded(identifier),
             identifier != Bundle.main.bundleIdentifier,
             plist["CFBundleName"] as? String == name,
             let executable = plist["CFBundleExecutable"] as? String, safeComponent(executable),
             !excluded(executable),
             plist["CFBundlePackageType"] as? String == "APPL", plist["NSExtension"] == nil,
-            let docs = plist["CFBundleDocumentTypes"] as? [[String: Any]],
-            docs.contains(where: { $0["CFBundleTypeRole"] as? String == "Editor" })
+            identifier.utf8.count <= 160,
+            identifier.utf8.allSatisfy({
+                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+                    || [45, 46].contains($0)
+            })
         else { return false }
+        if editor {
+            guard let docs = plist["CFBundleDocumentTypes"] as? [[String: Any]],
+                docs.contains(where: { $0["CFBundleTypeRole"] as? String == "Editor" })
+            else { return false }
+        }
         for flag in ["LSUIElement", "LSBackgroundOnly"] where plist[flag] != nil {
             guard plist[flag] as? Bool == false else { return false }
         }
@@ -111,7 +158,7 @@ package struct MacInterface: Equatable, Sendable {
         }
         return true
     }
-    private static func inspect(_ source: URL) throws -> Self {
+    private static func inspect(_ source: URL, editor: Bool) throws -> Self {
         guard admissibleLocation(source) else { throw Refusal.outOfScope }
         let url = try MacCatalog.one([source])
         guard try url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true else {
@@ -120,7 +167,7 @@ package struct MacInterface: Equatable, Sendable {
         // The same signature and interface rules everywhere; a path does not
         // confer Apple identity or determine how an app would be controlled.
         let condition =
-            "anchor apple or (anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists)"
+            "anchor apple or (anchor apple generic and ((certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists) or certificate leaf[field.1.2.840.113635.100.6.1.9] exists))"
         let signed = try MacCatalog.signature(at: url, condition: condition)
         let team = signed.info[kSecCodeInfoTeamIdentifier as String] as? String
         if signed.identifier.hasPrefix("com.apple.") {
@@ -131,7 +178,7 @@ package struct MacInterface: Equatable, Sendable {
             throw Refusal.outOfScope
         }
         let name = url.deletingPathExtension().lastPathComponent
-        guard eligible(signed.plist, name: name, identifier: signed.identifier),
+        guard eligible(signed.plist, name: name, identifier: signed.identifier, editor: editor),
             let executable = signed.plist["CFBundleExecutable"] as? String
         else { throw Refusal.outOfScope }
         let file = url.appendingPathComponent("Contents/MacOS/" + executable)
@@ -142,9 +189,12 @@ package struct MacInterface: Equatable, Sendable {
         else { throw Refusal.outOfScope }
         return Self(
             name: name, bundle: url, identifier: signed.identifier, team: team, hash: signed.hash,
-            device: st.st_dev, inode: st.st_ino)
+            editor: editor, device: st.st_dev, inode: st.st_ino)
+    }
+    package func verifyRunning(_ pid: pid_t) throws {
+        try MacCatalog.validateRunning(bundle: bundle, hash: hash, pid: pid)
     }
     package func revalidate() throws {
-        guard try Self.inspect(bundle) == self else { throw Refusal.stale }
+        guard try Self.inspect(bundle, editor: editor) == self else { throw Refusal.stale }
     }
 }
