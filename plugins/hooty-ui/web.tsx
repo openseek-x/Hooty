@@ -11,7 +11,7 @@ import {
 	composerPart,
 	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { approvals } from "./approval.tsx";
 import chat from "./chat.module.css";
 import { StartHint } from "./hint.tsx";
@@ -65,6 +65,7 @@ function TitleBar(props: TitleBarViewProps) {
 	const href = useLinkHref();
 	const { BuiltIn, form, items } = props;
 	useWords();
+	useEffect(trackSessionScroll, []);
 	const home =
 		props.home === null ? null : (
 			<a aria-label={t("home")} className={shell.home} data-title-bar-home="" href={href(homePath([]))} />
@@ -93,6 +94,30 @@ function TitleBar(props: TitleBarViewProps) {
 			<Notifier />
 		</>
 	);
+}
+
+/** 对话滚动自己的列表，文档滚动外层面板。分别计时，滚动时不用重绘整个会话。 */
+function trackSessionScroll() {
+	const timers = new Map<HTMLElement, number>();
+	const hide = (element: HTMLElement) => {
+		element.removeAttribute("data-hooty-scrolling");
+		timers.delete(element);
+	};
+	const scroll = ({ target }: Event) => {
+		if (!(target instanceof HTMLElement)) return;
+		if (!target.matches("[data-coding-area] :is([data-transcript-scroller], [data-pane-body])")) return;
+		target.toggleAttribute("data-hooty-scrolling", true);
+		window.clearTimeout(timers.get(target));
+		timers.set(target, window.setTimeout(() => hide(target), 700));
+	};
+	document.addEventListener("scroll", scroll, true);
+	return () => {
+		document.removeEventListener("scroll", scroll, true);
+		for (const [element, timer] of timers) {
+			window.clearTimeout(timer);
+			hide(element);
+		}
+	};
 }
 
 /** 画在上游列表和标题里的几个词，只能用 CSS 的 content；文字随界面语言走，由变量带过去。 */

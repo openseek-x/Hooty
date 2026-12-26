@@ -11,6 +11,49 @@
 		--transcript-composer-hang-inset: 0px;
 	}
 
+	/* 滚动条只画中间 4px，保留两边的拖动范围。显隐只改颜色，避免正文重新换行。 */
+	@media (any-pointer: fine) and (forced-colors: none) {
+		[data-coding-area] :is([data-transcript-scroller], [data-pane-body]) {
+			/* 在滚动容器上切换颜色，WebKit 才会及时重绘滑块。 */
+			--hooty-thumb: transparent;
+
+			&[data-hooty-scrolling] {
+				--hooty-thumb: color-mix(in srgb, var(--semantic-color-text-secondary) 75%, transparent);
+			}
+
+			&::-webkit-scrollbar {
+				width: 12px;
+				height: 12px;
+				background: transparent;
+			}
+
+			&::-webkit-scrollbar-thumb {
+				border: 4px solid transparent;
+				border-radius: 999px;
+				background: linear-gradient(var(--hooty-axis, to bottom), transparent, var(--hooty-thumb), transparent) padding-box;
+			}
+
+			&::-webkit-scrollbar-thumb:horizontal {
+				--hooty-axis: to right;
+			}
+
+			&::-webkit-scrollbar-thumb:hover,
+			&::-webkit-scrollbar-thumb:active {
+				--hooty-thumb: var(--semantic-color-text-secondary);
+			}
+
+			@supports not selector(::-webkit-scrollbar) {
+				scrollbar-width: thin;
+				scrollbar-color: var(--hooty-thumb) transparent;
+
+				/* 避免代码块和编辑器继承透明的滚动条。 */
+				& > * {
+					scrollbar-color: auto;
+				}
+			}
+		}
+	}
+
 	/* ---------- 输入框：白底、细边、大圆角，一行按钮都在框里 ---------- */
 	[data-composer] {
 		position: relative;
