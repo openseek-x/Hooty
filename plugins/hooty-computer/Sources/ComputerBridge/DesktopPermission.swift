@@ -87,6 +87,14 @@ import ComputerCore
             return "permissionRevoked"
         }
     }
+    func review(_ change: Surface.Change) async throws {
+        // Non-committing navigation stays within application permission.
+        // A change to a document, a preference or an exclusive selection
+        // may sync or cause a side effect. Never infer safety from its label.
+        try require()
+        if change.operation == .scroll && change.role == "scrollBar" { return }
+        try await confirm(ChangeReview(name: pin.name, change: change))
+    }
     func confirm(_ change: ChangeReview) async throws {
         try require()
         try pin.revalidate()

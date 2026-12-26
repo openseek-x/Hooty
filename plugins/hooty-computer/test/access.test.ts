@@ -339,6 +339,7 @@ it("locate refuses competing windows, changed matches and empty results; resume 
 							},
 						};
 					}
+					assert.equal(cmd.op, "fill");
 					assert.equal(cmd.ref, issued.at(-1));
 					writes++;
 					return { status: "verified" };

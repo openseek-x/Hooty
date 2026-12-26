@@ -85,7 +85,10 @@ import ComputerCore
             driver = try AXSurface(
                 verify: app.requireInstance,
                 review: { change in
-                    try await authority.confirm(ChangeReview(name: pin.name, change: change))
+                    try await authority.review(change)
+                },
+                menuReview: { command in
+                    try await authority.confirm(ChangeReview(name: pin.name, command: command))
                 })
         } catch let reason as Refusal { return try status(String(describing: reason)) } catch {
             return try status("unknown")

@@ -552,6 +552,7 @@ export class Desk {
 				[
 					"opened",
 					"already_open",
+					"menu",
 					"listed",
 					"found",
 					"observed",

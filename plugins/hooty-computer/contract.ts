@@ -118,6 +118,8 @@ export const NativeRequest = union([
 	obj({ op: lit("apps") }),
 	obj({ op: lit("open"), app: Token }),
 	obj({ op: lit("windows"), app: Token }),
+	obj({ op: lit("menu"), app: Token }),
+	obj({ op: lit("newDocument"), app: Token, snapshot: Token, ref: Token }),
 	obj({ op: lit("observe"), app: Token, window: Token }),
 	obj({
 		op: lit("locate"),
@@ -229,6 +231,15 @@ export const Answer = obj({
 		),
 	),
 	match: opt(SurfaceNode),
+	commands: opt(
+		arr(
+			obj({
+				ref: Token,
+				operation: lit("newDocument"),
+				label: str({ min: 1, max: 96 }),
+			}),
+		),
+	),
 	windowRef: opt(Token),
 	targets: opt(arr(obj({ app: Token, name: str({ max: 80 }) }))),
 	nativeWindows: opt(

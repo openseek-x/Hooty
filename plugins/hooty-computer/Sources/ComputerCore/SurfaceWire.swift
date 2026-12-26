@@ -7,6 +7,8 @@ import AppKit
         let status: String
         var windows: [Surface.Window]?
         var view: Surface.Snapshot?
+        var snapshot: UUID?
+        var commands: [DocumentMenu.Command]?
     }
     private struct Request: Decodable {
         let op: String
@@ -18,6 +20,8 @@ import AppKit
     enum Command: Equatable {
         case windows
         case observe(UUID)
+        case menu
+        case newDocument(snapshot: UUID, ref: UUID)
         case perform(Surface.Action, snapshot: UUID, ref: UUID)
     }
     static func decode(_ data: Data) throws -> Command {
@@ -29,6 +33,10 @@ import AppKit
         let action: Surface.Action
         switch call.op {
         case "windows" where keys == ["op"]: return .windows
+        case "menu" where keys == ["op"]: return .menu
+        case "newDocument" where keys == ["op", "snapshot", "ref"]:
+            guard let id = call.snapshot, let ref = call.ref else { throw Refusal.stale }
+            return .newDocument(snapshot: id, ref: ref)
         case "observe" where keys == ["op", "window"]:
             guard let window = call.window else { throw Refusal.stale }
             return .observe(window)
@@ -51,13 +59,19 @@ import AppKit
         return .perform(action, snapshot: id, ref: ref)
     }
     private static func handle(_ data: Data, on driver: AXSurface) async throws -> Reply {
+        let result: Outcome
         switch try decode(data) {
         case .windows: return Reply(status: "listed", windows: try driver.list())
+        case .menu:
+            let offer = try driver.menu()
+            return Reply(status: "menu", snapshot: offer.snapshot, commands: offer.commands)
+        case .newDocument(let id, let ref):
+            result = try await driver.newDocument(snapshot: id, ref: ref)
         case .observe(let window): return Reply(status: "observed", view: try driver.observe(window))
         case .perform(let action, let id, let ref):
-            let result = try await driver.performReviewed(action, snapshot: id, ref: ref)
-            return Reply(status: result == .sent(.matched) ? "verified" : "unknown")
+            result = try await driver.performReviewed(action, snapshot: id, ref: ref)
         }
+        return Reply(status: result == .sent(.matched) ? "verified" : "unknown")
     }
     /// Test transport: launched by the isolated test runner with inherited
     /// stdin/stdout. A local endpoint can never inspect another process.
@@ -103,7 +117,7 @@ import AppKit
             guard data.count <= 98304 else { return }
             data.append(10)
             try FileHandle.standardOutput.write(contentsOf: data)
-            if !["verified", "observed", "listed"].contains(answer.status) { return }
+            if !["verified", "observed", "listed", "menu"].contains(answer.status) { return }
         }
     }
 }

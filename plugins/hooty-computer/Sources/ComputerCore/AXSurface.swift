@@ -33,6 +33,22 @@ import AppKit
         func sibling(of target: Self) -> Bool {
             parent == target.parent && role == target.role
         }
+        var allowedInEditor: Bool {
+            switch role {
+            case kAXWindowRole, kAXGroupRole, kAXScrollAreaRole, kAXValueIndicatorRole, kAXStaticTextRole,
+                "AXRuler", "AXGrowArea":
+                return true
+            case kAXTextAreaRole, kAXScrollBarRole:
+                return !attributes.contains(kAXTitleAttribute) && !attributes.contains(kAXTitleUIElementAttribute)
+            case kAXButtonRole:
+                return [
+                    kAXCloseButtonSubrole, kAXZoomButtonSubrole, kAXMinimizeButtonSubrole,
+                    kAXFullScreenButtonSubrole, "AXIncrementArrow", "AXDecrementArrow", "AXIncrementPage",
+                    "AXDecrementPage",
+                ].contains(subrole)
+            default: return false
+            }
+        }
     }
     private struct Pending {
         let id: UUID
@@ -48,10 +64,24 @@ import AppKit
     }
     private var windows: [UUID: Window] = [:]
     private var pending: Pending?
+    private var menuExpiry: Task<Void, Never>?
+    private var pendingMenu: MenuReceipt? {
+        didSet {
+            // Detach the target-only observer even on an idle connection.
+            menuExpiry?.cancel()
+            menuExpiry = nil
+            guard let id = pendingMenu?.id else { return }
+            menuExpiry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                if self?.pendingMenu?.id == id { self?.pendingMenu = nil }
+            }
+        }
+    }
     private var stopped = false
     private var busy = false
     private let verify: @MainActor () throws -> pid_t
     private let review: (@MainActor (Surface.Change) async throws -> Void)?
+    private let menuReview: (@MainActor (String) async throws -> Void)?
     private let pid: pid_t
     private let app: AXUIElement
     private let now: () -> ContinuousClock.Instant
@@ -64,6 +94,7 @@ import AppKit
     package init(
         verify: @escaping @MainActor () throws -> pid_t,
         review: (@MainActor (Surface.Change) async throws -> Void)? = nil,
+        menuReview: (@MainActor (String) async throws -> Void)? = nil,
         now: @escaping () -> ContinuousClock.Instant = { .now }
     ) throws {
         let pid = try verify()
@@ -71,6 +102,7 @@ import AppKit
         self.pid = pid
         self.verify = verify
         self.review = review
+        self.menuReview = menuReview
         self.now = now
         app = AXUIElementCreateApplication(pid)
         guard AXUIElementSetMessagingTimeout(app, 0.4) == .success else { throw Refusal.unavailable }
@@ -78,6 +110,7 @@ import AppKit
     public func stop() {
         stopped = true
         pending = nil
+        pendingMenu = nil
         windows.removeAll()
     }
     private func check() throws {
@@ -87,6 +120,7 @@ import AppKit
     private func enter() throws {
         guard !busy else { throw Refusal.busy }
         busy = true
+        pendingMenu = nil
     }
     private func owned(_ el: AXUIElement) throws {
         var owner: pid_t = 0
@@ -217,7 +251,7 @@ import AppKit
         }
         return labels
     }
-    private func value(_ item: Item) throws -> ControlState? {
+    private func value(_ item: Item, blankEditor: Bool = false) throws -> ControlState? {
         let el = item.element
         func required(_ key: String) throws -> CFTypeRef {
             guard let value = try read(el, key) else { throw Refusal.unavailable }
@@ -240,8 +274,9 @@ import AppKit
             else { throw Refusal.stale }
             var length: Int?
             if item.attributes.contains(kAXNumberOfCharactersAttribute) {
-                guard let count = try required(kAXNumberOfCharactersAttribute) as? Int,
-                    (0...4096).contains(count)
+                let raw = try required(kAXNumberOfCharactersAttribute)
+                guard CFGetTypeID(raw) == CFNumberGetTypeID(), let count = raw as? Int,
+                    (0...4096).contains(count), !blankEditor || count == 0
                 else { throw Refusal.unsupported }
                 length = count
             }
@@ -264,7 +299,11 @@ import AppKit
         }
     }
     private func scan(_ id: UUID) throws -> [Item] {
-        let root = try resolve(id)
+        let items = try scan(root: resolve(id), blankEditor: false)
+        _ = try resolve(id)
+        return items
+    }
+    private func scan(root: AXUIElement, blankEditor: Bool) throws -> [Item] {
         var items: [Item] = []
         let until = now() + .seconds(3)
         func guardLive() throws {
@@ -311,7 +350,16 @@ import AppKit
         // First rule out secure subroles, web areas and unexpected containers;
         // then screen *all* labels before asking for any AXValue.
         try check()
-        if review != nil, let raw = try read(root, kAXTitleAttribute, optional: true) {
+        if blankEditor {
+            // No document names, titles, URL, proxy, static text, or old
+            // draft bodies are needed for a blank-document postcondition.
+            guard items.allSatisfy({ $0.allowedInEditor }),
+                items.filter({ $0.role == kAXTextAreaRole }).count == 1,
+                let editor = items.first(where: { $0.role == kAXTextAreaRole }),
+                editor.capability.operation == .fill,
+                editor.attributes.contains(kAXNumberOfCharactersAttribute)
+            else { throw Refusal.unsupported }
+        } else if review != nil, let raw = try read(root, kAXTitleAttribute, optional: true) {
             guard let title = raw as? String, title.utf8.count <= 256,
                 title.isEmpty || PermissionFlow.plain(title, limit: 128)
             else { throw Refusal.unsupported }
@@ -335,7 +383,7 @@ import AppKit
         try check()
         for i in items.indices {
             try guardLive()
-            items[i].state = try value(items[i])
+            items[i].state = try value(items[i], blankEditor: blankEditor)
         }
         for i in items.indices {
             let node = items[i]
@@ -351,7 +399,6 @@ import AppKit
             items[i].operation = offered
         }
         try guardLive()
-        _ = try resolve(id)
         return items
     }
     public func observe(_ window: UUID) throws -> Surface.Snapshot {
@@ -466,5 +513,149 @@ import AppKit
         }
         if !matched { stop() }
         return .sent(matched ? .matched : .mismatch)
+    }
+}
+
+extension AXSurface {
+    private struct Editor {
+        let window: Window
+        let origin: CGPoint
+        let items: [Item]
+        func matches(_ other: Self) -> Bool {
+            window.matches(other.window) && origin == other.origin
+                && items.elementsEqual(other.items) { $0.matches($1) }
+        }
+    }
+    private struct MenuReceipt {
+        let id, ref: UUID
+        let command: DocumentMenu.Binding
+        let editors: [Editor]
+        let watch: DocumentMenuWatch
+        let expires: ContinuousClock.Instant
+    }
+    private func background(_ watch: DocumentMenuWatch? = nil) throws {
+        try check()
+        try watch?.check()
+        guard let active = try read(app, kAXFrontmostAttribute),
+            try !ControlState.binary(active, booleanOnly: true)
+        else { throw Refusal.foreground }
+        guard let hidden = try read(app, kAXHiddenAttribute),
+            try !ControlState.binary(hidden, booleanOnly: true)
+        else { throw Refusal.unsupported }
+    }
+    private func command(_ watch: DocumentMenuWatch) throws -> DocumentMenu.Binding? {
+        try background(watch)
+        let deadline = now() + .seconds(3)
+        let binding = try DocumentMenu.find(in: app, read: read, children: elements, owned: owned) {
+            guard !self.stopped, !Task.isCancelled, self.now() < deadline else { throw Refusal.stopped }
+            try watch.check()
+        }
+        try background(watch)
+        return binding
+    }
+    /// Conservative profile: no pre-existing windows, or only ordinary blank
+    /// editors. A nonempty old document cannot be proven unchanged without
+    /// reading its contents. Do not offer the command in that case.
+    private func editors(_ watch: DocumentMenuWatch) throws -> [Editor] {
+        let baseline = try inventory()
+        let deadline = now() + .seconds(3)
+        let frames = try baseline.map { window in
+            try watch.check()
+            var origin = CGPoint.zero
+            guard !window.minimized, now() < deadline,
+                let raw = try read(window.element, kAXPositionAttribute), CFGetTypeID(raw) == AXValueGetTypeID(),
+                AXValueGetValue(raw as! AXValue, .cgPoint, &origin), origin.x.isFinite, origin.y.isFinite
+            else { throw Refusal.unsupported }
+            return Editor(window: window, origin: origin, items: try scan(root: window.element, blankEditor: true))
+        }
+        let current = try inventory()
+        guard current.count == baseline.count, now() < deadline,
+            baseline.allSatisfy({ current.contains(where: $0.matches) })
+        else { throw Refusal.stale }
+        try background(watch)
+        return frames
+    }
+    package func menu() throws -> DocumentMenu.Snapshot {
+        try enter()
+        defer { busy = false }
+        pending = nil
+        windows.removeAll()
+        try check()
+        let id = UUID()
+        let empty = DocumentMenu.Snapshot(snapshot: id, commands: [])
+        guard menuReview != nil else { return empty }
+        do {
+            try background()
+            let watch = try DocumentMenuWatch(app: app, pid: pid)
+            guard let binding = try command(watch) else { return empty }
+            let previous = try editors(watch)
+            guard previous.count < 16 else { return empty }
+            for editor in previous {
+                guard let field = editor.items.first(where: { $0.role == kAXTextAreaRole }) else { return empty }
+                try watch.protect(window: editor.window.element, field: field.element)
+            }
+            try background(watch)
+            let ref = UUID()
+            pendingMenu = MenuReceipt(
+                id: id, ref: ref, command: binding, editors: previous, watch: watch, expires: now() + .seconds(30))
+            return DocumentMenu.Snapshot(snapshot: id, commands: [.init(ref: ref, label: binding.label)])
+        } catch Refusal.unsupported {
+            // No usable menu, missing observer support or unsuitable windows.
+            return empty
+        }
+    }
+    private func validate(_ receipt: MenuReceipt) throws -> AXUIElement {
+        try background(receipt.watch)
+        guard now() < receipt.expires else { throw Refusal.stale }
+        let current = try editors(receipt.watch)
+        guard current.count == receipt.editors.count,
+            receipt.editors.allSatisfy({ current.contains(where: $0.matches) }),
+            let binding = try command(receipt.watch), binding.matches(receipt.command),
+            now() < receipt.expires
+        else { throw Refusal.stale }
+        return binding.item
+    }
+    package func newDocument(snapshot: UUID, ref: UUID) async throws -> Outcome {
+        let receipt = pendingMenu
+        try enter()  // consumes the menu receipt, even for an invalid or refused request
+        defer { busy = false }
+        pending = nil
+        windows.removeAll()
+        try check()
+        guard let receipt, receipt.id == snapshot, receipt.ref == ref, let menuReview else { throw Refusal.stale }
+        _ = try validate(receipt)
+        try await menuReview(receipt.command.label)
+        // Drain notifications delivered during native review before the
+        // final synchronous identity, command and old-window checks.
+        try await Task.sleep(for: .milliseconds(25))
+        let item = try validate(receipt)
+        try receipt.watch.willDispatch()
+        let status = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        // AXPress can acknowledge before the command runs. Wait only for
+        // observations. Never invoke the command twice or touch a new window.
+        do {
+            guard status == .success else { throw Refusal.unavailable }
+            for _ in 0..<20 where receipt.watch.created == nil {
+                try await Task.sleep(for: .milliseconds(40))
+                try background(receipt.watch)
+            }
+            guard let newWindow = receipt.watch.created else { throw Refusal.stale }
+            let after = try editors(receipt.watch)
+            guard after.count == receipt.editors.count + 1,
+                receipt.editors.allSatisfy({ after.contains(where: $0.matches) }),
+                !receipt.editors.contains(where: { CFEqual($0.window.element, newWindow) }),
+                after.contains(where: { CFEqual($0.window.element, newWindow) })
+            else { throw Refusal.stale }
+            try await Task.sleep(for: .milliseconds(150))
+            let stable = try editors(receipt.watch)
+            guard stable.count == after.count, after.allSatisfy({ stable.contains(where: $0.matches) })
+            else { throw Refusal.stale }
+            try await Task.sleep(for: .milliseconds(25))
+            try background(receipt.watch)
+            return .sent(.matched)
+        } catch {
+            stop()
+            return .deliveryUnknown
+        }
     }
 }

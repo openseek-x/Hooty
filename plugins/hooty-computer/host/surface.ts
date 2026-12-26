@@ -5,7 +5,32 @@ import type { Answer, NativeRequest } from "../contract.ts";
 
 type View = NonNullable<Answer["surface"]>;
 type Windows = NonNullable<Answer["nativeWindows"]>;
+type DocumentCommand = NonNullable<Answer["commands"]>[number];
+const newDocumentLabels = new Set([
+	"New",
+	"New Document",
+	"New Blank Document",
+	"新建",
+	"新建文稿",
+	"新建文档",
+	"新建空白文稿",
+	"新建空白文档",
+	"新增",
+	"新增文件",
+	"新增空白文件",
+]);
+function menuEntry(item: unknown): item is DocumentCommand {
+	return (
+		only(item, ["ref", "operation", "label"]) &&
+		token(item.ref) &&
+		item.operation === "newDocument" &&
+		safeLabel(item.label, 96) &&
+		newDocumentLabels.has(item.label)
+	);
+}
 type Command =
+	| { op: "menu" }
+	| { op: "newDocument"; snapshot: string; ref: string }
 	| { op: "windows" }
 	| { op: "observe"; window: string }
 	| { op: "fill" | "replace"; snapshot: string; ref: string; text: string }
@@ -247,6 +272,7 @@ export class Surfaces {
 			run: string;
 			snapshot: string;
 			offers: View["nodes"];
+			command?: DocumentCommand;
 			until: number;
 		}
 	>();
@@ -480,43 +506,52 @@ export class Surfaces {
 				performance.now() >= receipt.until
 			)
 				return { status: "stale" };
-			const n = receipt.offers.find(
-				(n) => n.ref === q.ref && n.operation === q.op,
-			);
-			if (!n) return { status: "stale" };
-			if (q.op === "fill" || q.op === "replace") {
-				if (
-					!q.text ||
-					!q.text.isWellFormed() ||
-					Buffer.byteLength(q.text) > 1024 ||
-					/[\p{Cc}\p{Cf}]/u.test(q.text.replaceAll("\n", ""))
-				)
-					return { status: "invalid_text" };
-				cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref, text: q.text };
-			} else if (q.op === "scroll") {
-				if (q.direction !== "up" && q.direction !== "down")
-					return { status: "unsupported" };
-				if (n.position === (q.direction === "up" ? 0 : 100))
-					return { status: "unchanged" };
-				cmd = {
-					op: q.op,
-					snapshot: q.snapshot,
-					ref: q.ref,
-					direction: q.direction,
-				};
-			} else if (q.op === "select") {
-				if (n.selected) return { status: "unchanged" };
+			if (q.op === "newDocument") {
+				if (!receipt.command || receipt.command.ref !== q.ref)
+					return { status: "stale" };
 				cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref };
 			} else {
-				if (typeof q.checked !== "boolean") return { status: "unsupported" };
-				if (n.checked === q.checked) return { status: "unchanged" };
-				cmd = {
-					op: q.op,
-					snapshot: q.snapshot,
-					ref: q.ref,
-					checked: q.checked,
-				};
+				const n = receipt.offers.find(
+					(n) => n.ref === q.ref && n.operation === q.op,
+				);
+				if (!n) return { status: "stale" };
+				if (q.op === "fill" || q.op === "replace") {
+					if (
+						!q.text ||
+						!q.text.isWellFormed() ||
+						Buffer.byteLength(q.text) > 1024 ||
+						/[\p{Cc}\p{Cf}]/u.test(q.text.replaceAll("\n", ""))
+					)
+						return { status: "invalid_text" };
+					cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref, text: q.text };
+				} else if (q.op === "scroll") {
+					if (q.direction !== "up" && q.direction !== "down")
+						return { status: "unsupported" };
+					if (n.position === (q.direction === "up" ? 0 : 100))
+						return { status: "unchanged" };
+					cmd = {
+						op: q.op,
+						snapshot: q.snapshot,
+						ref: q.ref,
+						direction: q.direction,
+					};
+				} else if (q.op === "select") {
+					if (n.selected) return { status: "unchanged" };
+					cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref };
+				} else {
+					if (typeof q.checked !== "boolean") return { status: "unsupported" };
+					if (n.checked === q.checked) return { status: "unchanged" };
+					cmd = {
+						op: q.op,
+						snapshot: q.snapshot,
+						ref: q.ref,
+						checked: q.checked,
+					};
+				}
 			}
+		} else if (q.op === "menu") {
+			cmd = { op: "menu" };
+			t.live?.windows.clear();
 		} else if (q.op === "locate") {
 			if (q.label !== undefined && !safeLabel(q.label, 256))
 				return { status: "invalid_text" };
@@ -593,6 +628,29 @@ export class Surfaces {
 				)
 					return { status: "unknown" };
 				return { status: answer.status };
+			}
+			if (
+				cmd.op === "menu" &&
+				only(answer, ["status", "snapshot", "commands"]) &&
+				answer.status === "menu" &&
+				token(answer.snapshot) &&
+				Array.isArray(answer.commands) &&
+				answer.commands.length <= 1
+			) {
+				const { commands, snapshot } = answer;
+				if (!commands.length) return { status: "menu", commands: [], snapshot };
+				const entry: unknown = commands[0];
+				if (!menuEntry(entry) || entry.ref === snapshot)
+					throw Error("invalid document command");
+				this.receipts.set(scope, {
+					run,
+					app,
+					snapshot,
+					offers: [],
+					command: structuredClone(entry),
+					until: performance.now() + 30000,
+				});
+				return { status: "menu", commands: [entry], snapshot };
 			}
 			if (
 				cmd.op === "windows" &&

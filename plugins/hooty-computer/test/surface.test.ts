@@ -305,6 +305,7 @@ it("finding by live semantics never guesses a position or silently permits a nei
 		if (c.op === "windows") return listing;
 		if (c.op === "observe")
 			return { status: "observed", view: { ...view, nodes } };
+		assert.equal(c.op, "fill");
 		written.push(c.ref);
 		return { status: "verified" };
 	});
@@ -450,5 +451,94 @@ it("single-use action receipt: select, review replace, scroll; refusal or lost a
 			);
 			assert.equal(dispatched, 1);
 		}
+	}
+});
+
+it("only the exact new document menu receipt can be used, once, and cannot authorize a field", async (t) => {
+	const calls: string[] = [];
+	const row = { ref, operation: "newDocument" as const, label: "新建空白文稿" };
+	const {
+		a: app,
+		use,
+		grant,
+	} = host(t, async (cmd) => {
+		calls.push(cmd.op);
+		if (cmd.op === "windows") return listing;
+		if (cmd.op === "menu")
+			return { status: "menu", snapshot, commands: [{ ...row }] };
+		if (cmd.op === "newDocument") return { status: "verified" };
+		throw Error("unexpected command");
+	});
+	await grant(app);
+	assert.equal((await use({ op: "open", app })).status, "opened");
+	const menu = () => use({ op: "menu", app });
+	const create = () => use({ op: "newDocument", app, ref, snapshot });
+	assert.deepEqual(await menu(), { status: "menu", snapshot, commands: [row] });
+	assert.equal(
+		(await use({ op: "fill", app, ref, snapshot, text: "x" })).status,
+		"stale",
+	);
+	assert.equal((await create()).status, "stale");
+	await menu();
+	assert.equal((await create()).status, "verified");
+	assert.equal((await create()).status, "stale");
+	assert.equal((await use({ op: "observe", app, window })).status, "stale");
+	assert.deepEqual(calls, ["windows", "menu", "menu", "newDocument"]);
+});
+it("never accept arbitrary menu titles, injected paths, multiple commands or mismatched receipts", async (t) => {
+	const fresh = { ref, operation: "newDocument", label: "New" };
+	for (const commands of [
+		[{ ...fresh, label: "Send" }],
+		[{ ...fresh, operation: "delete" }],
+		[{ ...fresh, argv: [] }],
+		[{ ...fresh, ref: snapshot }],
+		[fresh, fresh],
+	]) {
+		const {
+			a: app,
+			use,
+			grant,
+		} = host(t, async (cmd) =>
+			cmd.op === "windows" ? listing : { status: "menu", snapshot, commands },
+		);
+		await grant(app);
+		await use({ op: "open", app });
+		assert.deepEqual(await use({ op: "menu", app }), { status: "unavailable" });
+	}
+});
+it("no automatic retries after missing, denied, or uncertain File > New", async (t) => {
+	for (const status of ["unknown", "actionDeclined", "empty"]) {
+		let sent = 0;
+		const {
+			a: app,
+			use,
+			grant,
+		} = host(t, async (cmd) => {
+			if (cmd.op === "windows") return listing;
+			if (cmd.op === "menu")
+				return {
+					status: "menu",
+					snapshot,
+					commands:
+						status === "empty"
+							? []
+							: [{ ref, operation: "newDocument", label: "New" }],
+				};
+			sent++;
+			return { status };
+		});
+		await grant(app);
+		await use({ op: "open", app });
+		await use({ op: "menu", app });
+		const create = () => use({ op: "newDocument", app, snapshot, ref });
+		assert.equal(
+			(await create()).status,
+			status === "empty" ? "stale" : status,
+		);
+		assert.equal(
+			(await create()).status,
+			status === "empty" ? "stale" : "stopped",
+		);
+		assert.equal(sent, status === "empty" ? 0 : 1);
 	}
 });

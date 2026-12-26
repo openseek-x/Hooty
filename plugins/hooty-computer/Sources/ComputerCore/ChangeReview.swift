@@ -61,11 +61,11 @@ extension PermissionFlow {
         guard plain(name, limit: 80), plain(identifier, limit: 160), plain(reason, limit: 160) else {
             throw Refusal.outOfScope
         }
-        let duration = canRemember ? "默认仅本次连接。可在 Hooty 的应用许可管理中撤销记住的许可。" : "仅本次连接有效，不会记住此许可。"
+        let duration = canRemember ? "默认仅本次连接。可在 Hooty Computer 的许可管理中撤销记住的许可。" : "仅本次连接有效，不会记住此许可。"
         return ConsentWindow(
             message: "允许 Hooty 操作「\(name)」吗？",
             detail:
-                "已验签：\(identifier)\n\n任务说明（来自 AI）：\(reason.debugDescription)\n\n允许后台启动或连接此应用、检查窗口、读取控件状态和必要标签。控件变更另行确认。\(duration)",
+                "已验签：\(identifier)\n\n任务说明（来自 AI）：\(reason.debugDescription)\n\n允许后台启动或连接此应用、检查窗口、读取控件状态和必要标签。允许小步滚动；内容和选项变更另行确认。\(duration)",
             canRemember: canRemember)
     }
 }

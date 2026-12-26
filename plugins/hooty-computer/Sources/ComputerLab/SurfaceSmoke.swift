@@ -68,6 +68,8 @@ extension SurfaceSmoke {
         guard replacement.stringValue.isEmpty else { throw Refusal.stale }
         surface.stop()
         try rejected(.stopped) { _ = try surface.list() }
+        for window in windows { window.orderOut(nil) }
+        try await documentMenu()
         print(
             "Surface AX: shuffled form, twin windows, blank fill, toggle, ambiguity, changed sibling, expiry, replay, secure field and same-role replacement passed."
         )
@@ -247,5 +249,158 @@ extension SurfaceSmoke {
             _ = try driver.list()
             throw Refusal.unavailable
         } catch Refusal.stopped {}
+    }
+}
+
+/// Synthetic menu in this test process only. Its target cannot open or save
+/// a file. No NSDocumentController, keyboard events or foreground activation.
+@MainActor private final class SampleDocumentMenu: NSObject, NSMenuDelegate {
+    let bar = NSMenu()
+    let file = NSMenu(title: "File")
+    let entry = NSMenuItem(title: "New", action: #selector(create(_:)), keyEquivalent: "n")
+    var windows: [NSWindow] = []
+    var presses = 0
+    var extra = false
+    var tracked = false
+    var touchedRecent = false
+    enum Reply { case decline, expire, change, approve }
+    var reply = Reply.decline
+    override init() {
+        super.init()
+        let application = NSMenuItem()
+        application.submenu = NSMenu(title: "Offline")
+        bar.addItem(application)
+        let header = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+        header.submenu = file
+        bar.addItem(header)
+        file.autoenablesItems = false
+        entry.target = self
+        file.addItem(entry)
+        let recent = NSMenuItem(title: "Recent", action: nil, keyEquivalent: "")
+        recent.submenu = NSMenu(title: "Recent")
+        recent.submenu?.delegate = self
+        recent.submenu?.addItem(withTitle: "private-filename", action: nil, keyEquivalent: "")
+        file.addItem(recent)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(tracking), name: NSMenu.didBeginTrackingNotification, object: nil)
+    }
+    func menuNeedsUpdate(_ menu: NSMenu) { touchedRecent = true }
+    @objc private func tracking() { tracked = true }
+    @objc private func create(_ sender: NSMenuItem) {
+        presses += 1
+        for _ in 0..<(extra ? 2 : 1) {
+            let window = NSWindow(
+                contentRect: NSMakeRect(-10000, -10000, 300, 180),
+                styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.title = "private-title"
+            let editor = NSTextView(frame: NSMakeRect(0, 0, 280, 160))
+            editor.setAccessibilityLabel("空白编辑区")
+            window.contentView?.addSubview(editor)
+            window.makeFirstResponder(window)
+            windows.append(window)
+            window.orderBack(nil)
+        }
+    }
+}
+
+extension SurfaceSmoke {
+    private func documentMenu() async throws {
+        let fixture = SampleDocumentMenu()
+        let previous = NSApp.mainMenu
+        NSApp.mainMenu = fixture.bar
+        defer {
+            NSApp.mainMenu = previous
+            for window in fixture.windows { window.orderOut(nil) }
+        }
+        let plain = try AXSurface()
+        guard try plain.menu().commands.isEmpty else { throw Refusal.stale }
+        plain.stop()
+        var reviews = 0
+        var clock = ContinuousClock.now
+        let driver = try AXSurface(
+            verify: { getpid() },
+            menuReview: { label in
+                guard label == "New" else { throw Refusal.unsupported }
+                reviews += 1
+                switch fixture.reply {
+                case .decline: throw Refusal.actionDeclined
+                case .expire: clock += .seconds(31)
+                case .change: fixture.entry.title = "New Window"
+                case .approve: break
+                }
+            }, now: { clock })
+        defer { driver.stop() }
+        func offer() throws -> (UUID, UUID) {
+            let snapshot = try driver.menu()
+            guard snapshot.commands.count == 1, let command = snapshot.commands.first,
+                command.operation == "newDocument", command.label == "New",
+                !String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self).contains("private-")
+            else { throw Refusal.unsupported }
+            return (snapshot.snapshot, command.ref)
+        }
+        func rejected(_ receipt: (UUID, UUID), _ reason: Refusal) async throws {
+            do {
+                _ = try await driver.newDocument(snapshot: receipt.0, ref: receipt.1)
+                throw Refusal.unavailable
+            } catch let error as Refusal where error == reason {}
+        }
+        let old = try offer()
+        _ = try driver.list()
+        try await rejected(old, .stale)
+        let decline = try offer()
+        try await rejected(decline, .actionDeclined)
+        try await rejected(decline, .stale)
+        let expired = try offer()
+        fixture.reply = .expire
+        try await rejected(expired, .stale)
+        let changed = try offer()
+        fixture.reply = .change
+        try await rejected(changed, .stale)
+        guard try driver.menu().commands.isEmpty else { throw Refusal.stale }
+        fixture.entry.title = "New"
+        fixture.entry.keyEquivalentModifierMask = [.command, .shift]
+        guard try driver.menu().commands.isEmpty else { throw Refusal.stale }
+        fixture.entry.keyEquivalentModifierMask = [.command]
+        fixture.entry.isEnabled = false
+        guard try driver.menu().commands.isEmpty else { throw Refusal.stale }
+        fixture.entry.isEnabled = true
+        let duplicate = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+        duplicate.submenu = NSMenu(title: "File")
+        fixture.bar.addItem(duplicate)
+        guard try driver.menu().commands.isEmpty else { throw Refusal.stale }
+        fixture.bar.removeItem(duplicate)
+        guard reviews == 3, fixture.presses == 0, !fixture.tracked else { throw Refusal.stale }
+        fixture.reply = .approve
+        try await Task.sleep(for: .milliseconds(50))
+        for n in 1...2 {
+            let fresh = try offer()
+            let result = try await driver.newDocument(snapshot: fresh.0, ref: fresh.1)
+            guard result == .sent(.matched), fixture.windows.count == n, fixture.presses == n,
+                reviews == n + 3, !fixture.tracked, !NSApp.isActive
+            else { throw Refusal.stale }
+            try await rejected(fresh, .stale)
+        }
+        guard let editor = fixture.windows.first?.contentView?.subviews.first as? NSTextView else {
+            throw Refusal.stale
+        }
+        editor.string = "private-nonempty"
+        guard try driver.menu().commands.isEmpty, editor.string == "private-nonempty" else { throw Refusal.stale }
+        editor.string = ""
+        guard let window = try driver.list().first else { throw Refusal.stale }
+        let observed = try driver.observe(window.ref)
+        _ = try offer()
+        do {
+            _ = try driver.perform(.fill("no"), snapshot: observed.snapshot, ref: observed.unique(.fill))
+            throw Refusal.unavailable
+        } catch Refusal.stale {}
+        fixture.extra = true
+        let uncertain = try offer()
+        guard try await driver.newDocument(snapshot: uncertain.0, ref: uncertain.1) == .deliveryUnknown,
+            fixture.presses == 3, !fixture.tracked, !fixture.touchedRecent, !NSApp.isActive
+        else { throw Refusal.stale }
+        try await rejected(uncertain, .stopped)
+        print(
+            "Surface AX: reviewed File > New, no tracking or recent items, one shot, stable old editors and extra-window stop passed."
+        )
     }
 }
