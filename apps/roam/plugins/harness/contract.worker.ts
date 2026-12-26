@@ -4,10 +4,12 @@
 
 import type {
 	CompactionSettings,
+	Conversation,
 	HarnessSettings as DurableSettings,
 	EntryId,
 	Extension,
 	Harness,
+	InputSubmissionDraft,
 	SubmissionId,
 	ToolExecutionApi,
 } from "@earendil-works/pi-durable";
@@ -299,6 +301,8 @@ export type OpenHarness = {
 			readonly requestId: string;
 			readonly author: InputAuthor;
 			readonly whenBusy?: "steer" | "followUp";
+			/** Admit the prepared input together with other changes in one conversation commit. */
+			readonly admit?: (target: Conversation, draft: InputSubmissionDraft) => Promise<SubmissionId>;
 		} & (
 			| {
 					readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;

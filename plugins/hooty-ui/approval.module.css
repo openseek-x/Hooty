@@ -13,6 +13,20 @@
 	tab-size: 2;
 }
 
+.evidence {
+	display: grid;
+	gap: 4px;
+	padding: 8px 12px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	overflow-wrap: anywhere;
+}
+
+.evidence code {
+	font: var(--semantic-typography-code-secondary);
+}
+
 /* 要发布的是什么：左边是名目，右边是内容，长的换行，不截断。 */
 .facts {
 	display: grid;

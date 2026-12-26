@@ -1,5 +1,5 @@
 // 哪些命令要先问一句：会删东西、动系统、发到网上这类，做了不好收回的。读文件、改文件、跑脚本不问。
-// 纯文本判断，不解释 shell：宁可多问，引号里的分隔符也照样拆开看。它挡的是 AI 手滑，不是沙箱：
+// 先识别明确的 cat 写文件，再做保守的文本判断。它挡的是 AI 手滑，不是沙箱：
 // 命令去跑一个事先写好的脚本，脚本里做了什么这里看不到。
 
 /** 为什么要问，对应 `messages.ts` 里的一句话。`any` 是选了“每条都问”。 */
@@ -16,6 +16,7 @@ export const RISKS = [
 	"data",
 	"app",
 	"self",
+	"review",
 	"any",
 ] as const;
 export type Risk = (typeof RISKS)[number];
@@ -136,6 +137,37 @@ const WRAPPERS = new Set(
 
 /** 命令 `command` 要不要先问，为什么；`undefined` 是不用问。 */
 export function commandRisk(command: string): Risk | undefined {
+	const input = quotedFileInput(command);
+	if (!input) return textRisk(command);
+	const outside = textRisk(input.header + "\n" + input.tail);
+	if (outside || !input.tail.trim()) return outside;
+	// 写完又执行其他步骤时，仍提示核对敏感代码，不能断定正文里的操作已被调用。
+	return textRisk(input.body.join("\n")) ? "review" : undefined;
+}
+
+/** 用同一条规则定位正文中的风险，行号按用户看到的整条命令计算。 */
+export function reviewLine(command: string) {
+	const input = quotedFileInput(command);
+	if (!input) return undefined;
+	const index = input.body.findIndex((line) => textRisk(line) !== undefined);
+	return index < 0 ? undefined : { line: index + 2, text: input.body[index]! };
+}
+
+/** 只识别第一条命令里有引号、完整闭合、静态路径的 cat 输入。未加引号的正文可能执行命令替换。 */
+function quotedFileInput(command: string) {
+	if (!command.includes("<<")) return undefined;
+	const lines = command.split("\n");
+	const header = lines[0] ?? "";
+	const match =
+		/^[ \t]*cat[ \t]+>>?[ \t]*[\w./-]+[ \t]+<<[ \t]*(['"])(\w+)\1[ \t]*$/.exec(header) ??
+		/^[ \t]*cat[ \t]+<<[ \t]*(['"])(\w+)\1[ \t]+>>?[ \t]*[\w./-]+[ \t]*$/.exec(header);
+	if (!match) return undefined;
+	const end = lines.indexOf(match[2]!, 1);
+	if (end < 0) return undefined;
+	return { header, body: lines.slice(1, end), tail: lines.slice(end + 1).join("\n") };
+}
+
+function textRisk(command: string): Risk | undefined {
 	const text = command.replace(/\\\r?\n/g, "");
 	for (const [risk, pattern] of ANYWHERE) if (pattern.test(text)) return risk;
 	// 输出去哪里（`2>/dev/null`、`2>&1`）不是命令的参数，先去掉。

@@ -52,7 +52,7 @@ type FactsSource = {
 
 /**
  * The facts of a session whose agent thing's row is `row`: last active at its newest message, an input or a final
- * answer (its making before the first), so a run's steps never move it in a list; failed, else working, else nothing
+ * answer (its making before the first or for copied history), so a run's steps never move it in a list; failed, else working, else nothing
  * (the World's `needs-you` has no producer in a session); the summary without a failure's detail.
  */
 export function factsOf(row: FactsSource): Facts {
@@ -60,7 +60,7 @@ export function factsOf(row: FactsSource): Facts {
 	const reason = run.kind === "failed" || run.kind === "stopped" ? run.reason : undefined;
 	const attention: Attention = run.kind === "failed" ? "failed" : busy > 0 ? "working" : "none";
 	return {
-		touchedAt: row.lastMessageAt || row.createdAt,
+		touchedAt: row.lastMessageAt > row.createdAt ? row.lastMessageAt : row.createdAt,
 		attention,
 		summary: { run: run.kind, ...(reason === undefined ? {} : { reason }), busy, answeredAt, main },
 	};

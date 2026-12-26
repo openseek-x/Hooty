@@ -83,7 +83,8 @@ describe("each optional built-in switched off", { skip: BROWSER_SKIP }, () => {
  */
 async function shellHomeAndPlugins(page: OpenedPage, missing: string): Promise<void> {
 	const { browser } = page;
-	await page.open("/");
+	// Hooty starts in Coding, so request the launcher explicitly unless Home itself is missing.
+	await page.open(missing === "home" ? "/" : "/?app=pi.home.app");
 	await browser.wait(present("[data-title-bar] [data-account]"));
 	if (missing === "home") {
 		// The first listed app takes home.
@@ -93,6 +94,11 @@ async function shellHomeAndPlugins(page: OpenedPage, missing: string): Promise<v
 		await browser.wait(present("[data-home-app] [data-app-tile]"));
 		assert.equal(await browser.evaluate("location.search"), "?app=pi.home.app");
 	}
-	await page.open(PLUGINS_PAGE);
+	// Keep one direct load; for every other plugin follow the address in the running shell.
+	if (missing === "backup") await page.open(PLUGINS_PAGE);
+	else
+		await browser.evaluate(
+			`history.pushState({ roamEntry: crypto.randomUUID() }, "", ${JSON.stringify(PLUGINS_PAGE)})`,
+		);
 	await browser.wait(present("[data-chrome-plugins-list] [data-chrome-plugin]"));
 }

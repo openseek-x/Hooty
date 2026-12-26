@@ -9,6 +9,7 @@ import { ReadAt, SessionWorkspace } from "./contract.ts";
 import { serveConversationChoice } from "./conversation-choice.ts";
 import { serveDefaults } from "./defaults.ts";
 import { serveFacts } from "./facts.ts";
+import { serveSessionFork } from "./fork-session.ts";
 import { serveOwnAgent } from "./own-agent.ts";
 import { SessionFolders, serveSessionFolders } from "./place-folders.ts";
 import { servePresence } from "./presence.ts";
@@ -21,6 +22,7 @@ import { serveStartPass } from "./start-pass.ts";
 import { serveStore } from "./store.ts";
 
 export default defineFacet((host, self) => {
+	serveSessionFork(host);
 	serveStore(host);
 	serveAgentThing(host);
 	serveSessionWorkspace(host);

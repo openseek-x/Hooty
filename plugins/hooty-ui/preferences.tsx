@@ -5,6 +5,7 @@ import { ErrorLine, PickRow, SwitchRow, useAction, useHeld, useMessages } from "
 import { type PreferenceControlProps, preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { CommandMode, DEFAULT_MODE, MODES } from "./guard.ts";
 import { messages } from "./messages.ts";
+import { MODE_WORDS } from "./mode-picker.tsx";
 import { useTurnOn } from "./notify.tsx";
 import { turnOff, useNotifyState } from "./notify-switch.ts";
 import { hooty } from "./plugin.ts";
@@ -13,7 +14,6 @@ import { hooty } from "./plugin.ts";
 const AskBeforeRow = hooty.preference("ask-before", { version: 1, schema: oneOf(...MODES), default: DEFAULT_MODE });
 const NotifyRow = hooty.preference("notify", { version: 1, schema: oneOf("on", "off"), default: "off" });
 
-const MODE_WORDS = { risky: "askRisky", all: "askAll", off: "askOff" } as const;
 const READ = ["mode", "editable"] as const;
 
 export function preferenceRows(self: FacetSelf): void {

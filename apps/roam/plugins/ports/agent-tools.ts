@@ -89,7 +89,7 @@ function openTool(held: Held, session: Session) {
 		description:
 			"Forward a port of the machine you work on, so a dev server there gets an address of its own, private to " +
 			"the owner. You can't share it with anyone else: when others should see it, forward the port, then ask the " +
-			"owner to open this forward in Settings → Port forwards, where they choose a password or a public link, " +
+			"owner to open this forward in the machine's Settings → Port forwards, where they choose a password or a public link, " +
 			"set when it ends and confirm. One forward per port: a port already forwarded gets the name given. " +
 			`Answers the forward. ${FORWARD_ANSWER}`,
 		parameters: obj({

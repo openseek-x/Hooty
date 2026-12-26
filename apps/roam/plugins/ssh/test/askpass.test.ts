@@ -5,17 +5,18 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import "@earendil-works/pi-roam/v1";
 import { AskpassBroker, type AskpassEnv } from "../askpass.ts";
+import { socketFolder } from "../socket-folder.ts";
 
 let dir: string;
 let broker: AskpassBroker;
 
 before(async () => {
-	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-askpass-"));
+	// Reserve the six random bytes mkdtemp appends and the longer of the two socket paths.
+	dir = await mkdtemp(await socketFolder("pi-ask-", 6 + Buffer.byteLength("/spaced-broker/askpass.sock")));
 	broker = await AskpassBroker.start(dir);
 });
 

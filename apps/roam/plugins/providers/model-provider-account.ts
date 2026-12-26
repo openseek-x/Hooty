@@ -34,7 +34,7 @@ import {
 	uuidv7,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
-import { type AnyModel, isModelType, type ModelTypeMap } from "@earendil-works/pi-roam/v1/server";
+import { type AnyModel, isModelType, loadProvider, type ModelTypeMap } from "@earendil-works/pi-roam/v1/server";
 import {
 	catalogSourceOf,
 	OwnCatalog,
@@ -163,7 +163,8 @@ export function serveModelProviderAccount(host: FacetHost<PiRoamPrincipal>): voi
 		const modelNow = (model: ModelId) => {
 			const now = compositionNow();
 			if (now.result.kind !== "models") return undefined;
-			return { now, found: now.result.byId.get(model) ?? now.result.typedById.get(model) };
+			const found = now.result.byId.get(model) ?? now.result.typedById.get(model);
+			return { now, found, custom: now.result.custom.has(model) };
 		};
 		return {
 			// A row change that keeps the cut (a refresh's status) splices nothing: the summaries are the catalog's objects.
@@ -199,13 +200,14 @@ export function serveModelProviderAccount(host: FacetHost<PiRoamPrincipal>): voi
 			refresh: (_args: Record<string, never>, ctx: Ctx<PiRoamPrincipal>) =>
 				own === undefined ? providerCatalog.refresh({}, ctx) : own.refresh(),
 			definition: async ({ model }) => {
-				const found = modelNow(model)?.found;
-				return found === undefined ? null : definitionOf(found);
+				const at = modelNow(model);
+				return at?.found === undefined ? null : definitionOf(at.found, at.custom);
 			},
 			bound: async ({ model }): Promise<BoundDefinition | null> => {
 				const at = modelNow(model);
 				if (at?.found === undefined) return null;
-				return { definition: definitionOf(at.found), revision: revisionOf(at.found), setup: at.now.revision };
+				const definition = await definitionOf(at.found, at.custom);
+				return { definition, revision: revisionOf(at.found), setup: at.now.revision };
 			},
 			model: async ({ model }): Promise<ModelView | null> => {
 				const now = compositionNow();
@@ -213,10 +215,11 @@ export function serveModelProviderAccount(host: FacetHost<PiRoamPrincipal>): voi
 				const found = now.result.kind === "models" ? now.result.byId.get(model) : undefined;
 				if (found === undefined || now.result.kind !== "models") return null;
 				const catalog = now.result.base.get(model);
+				const custom = now.result.custom.has(model);
 				return {
-					effective: fieldsOf(found),
+					effective: fieldsOf(custom ? await withThinkingDefault(found) : found),
 					catalog: catalog === undefined ? null : fieldsOf(catalog),
-					custom: now.result.custom.has(model),
+					custom,
 				};
 			},
 		};
@@ -536,14 +539,37 @@ function fieldsOf(model: Model<Api>): ModelFields {
 	};
 }
 
+/** Hooty：按需读本机内置表。只补自适应思考，不把官方接口的其他能力带到中转站。 */
+async function adaptiveModelIds(): Promise<ReadonlySet<string>> {
+	const anthropic = await loadProvider("anthropic");
+	const ids = new Set<string>();
+	for (const model of anthropic?.getModels() ?? []) {
+		if (model.api !== "anthropic-messages") continue;
+		const compat = model.compat;
+		if (compat && "forceAdaptiveThinking" in compat && compat.forceAdaptiveThinking) ids.add(model.id);
+	}
+	return ids;
+}
+
+let adaptiveIds: ReadonlySet<string> | undefined;
+
+/** 连接、模型和单独覆盖的设置已合并，显式的 false 也要保留。 */
+async function withThinkingDefault(model: Model<Api>): Promise<Model<Api>> {
+	if (model.api !== "anthropic-messages" || !model.reasoning) return model;
+	if (model.compat && "forceAdaptiveThinking" in model.compat) return model;
+	adaptiveIds ??= await adaptiveModelIds();
+	if (!adaptiveIds.has(model.id)) return model;
+	return { ...model, compat: { ...model.compat, forceAdaptiveThinking: true } };
+}
+
 /** Each catalog model's plain definition, made at its first use and kept while the model is. */
 const DEFINITIONS = new WeakMap<AnyModel, JsonValue>();
 
 /** `model`'s plain definition (see `DEFINITIONS`). */
-function definitionOf(model: AnyModel): JsonValue {
+async function definitionOf(model: AnyModel, custom: boolean): Promise<JsonValue> {
 	let made = DEFINITIONS.get(model);
 	if (made === undefined) {
-		made = modelDefinition(model);
+		made = modelDefinition(custom && isModelType(model, "chat") ? await withThinkingDefault(model) : model);
 		DEFINITIONS.set(model, made);
 	}
 	return made;

@@ -9,7 +9,8 @@ loads() { "$1" --input-type=module -e 'import "rolldown/parseAst"' >/dev/null 2>
 
 node=$(command -v node)
 if loads "$node"; then echo "$node"; exit 0; fi
-copy="$ROOT/.local/test-node/node-$(node -v)"
+# 测试清理只识别名为 node 的进程。用目录区分版本，保留进程名和清理范围。
+copy="$ROOT/.local/test-node/$(node -v)/node"
 if [[ -x $copy ]] && loads "$copy"; then echo "$copy"; exit 0; fi
 if [[ $(uname) != Darwin ]]; then echo "这个 Node 加载不了 rolldown：$node" >&2; exit 1; fi
 mkdir -p "$(dirname "$copy")"

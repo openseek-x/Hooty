@@ -207,7 +207,7 @@ export const AgentStore = sessionsPlugin.local("store", {
 			}),
 		),
 		/** Sets the session's main conversation (a switch of the session's tree). */
-		setMain: method(obj({ agentThing: AgentThingId, conversation: ConversationKey, from: opt(ConversationKey) })),
+		setMain: method(obj({ agentThing: AgentThingId, conversation: ConversationKey })),
 		/**
 		 * Registers a subagent spawned on the worker: its row of choices with its name (refused when the name is taken in
 		 * the session, or the conversation is registered already) and the first choices it was given; no model given
@@ -472,12 +472,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					},
 					ctx,
 				),
-			setMain: ({ agentThing, conversation, from }, ctx) =>
+			setMain: ({ agentThing, conversation }, ctx) =>
 				onRow(
 					agentThing,
-					async (tx, row) => {
-						// A second editor may have switched the shared conversation while the worker made the fork.
-						if (from !== undefined && from !== row.main) throw invalid("args", "sessions: branch changed");
+					async (tx) => {
 						// Main is a top-level conversation: a subagent (task-owned, reporting to main) never is.
 						if ((await tx.get(settings, { agentThing, conversation }))?.name)
 							throw invalid("args", `sessions: conversation ${conversation} is a subagent: it can't be main`, {

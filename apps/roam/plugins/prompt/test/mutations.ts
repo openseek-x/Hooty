@@ -153,8 +153,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's own agents (Editors of it) don't make AGENTS.md files: agents only at Admin",
 		file: `${P}/contract.ts`,
-		find: "make: { atLeast: { people: editor, agents: admin } },\n\toverride: true,\n\tstate: SWITCHES,",
-		replace: "make: { atLeast: editor },\n\toverride: true,\n\tstate: SWITCHES,",
+		find: "make: { atLeast: { people: editor, agents: admin } },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,\n\tstate: SWITCHES,",
+		replace:
+			"make: { atLeast: editor },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,\n\tstate: SWITCHES,",
 		tests: FILES_SERVER,
 		fails: "own agents make AGENTS.md files only at Admin",
 	},
@@ -616,15 +617,15 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/prompt/place-location.tsx",
 		find: "inEffect.row !== null && inEffect.row.thing !== thing",
 		replace: "false",
-		tests: ["plugins/prompt/test/agents-files-session.stand-ins.test.tsx"],
-		fails: "the nearer setting's line",
+		tests: ["plugins/prompt/test/agents-files-session.component.test.tsx"],
+		fails: 'nothing is [data-agents-files-state="other"]',
 	},
 	{
 		rule: "a skill's row takes its fields: one skill changing draws its row alone",
 		file: `${P}/skills-form.tsx`,
 		find: "const SkillRow = memo(function SkillRow({",
 		replace: "const SkillRow = (function SkillRow({",
-		tests: [`${P}/test/skills-form.stand-ins.test.tsx`],
+		tests: [`${P}/test/skills-form.component.test.tsx`],
 	},
 ];
 

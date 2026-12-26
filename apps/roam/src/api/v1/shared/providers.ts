@@ -7,12 +7,13 @@
 import type { OAuthCredential, Provider } from "@earendil-works/pi-ai";
 import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
 import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
+import type { GoogleAiUltraClient } from "@earendil-works/pi-ai/providers/google-ai-ultra";
 import { HOOTY_CLOUD } from "./hooty-cloud.ts";
 
 registerLazyOAuthFlows();
 registerLazyBedrockProvider();
 
-/** Built-in provider `id`, loaded and made on first use; `undefined` for an id pi-ai has no provider of. */
+/** Built-in provider `id`, loaded and made on first use; `undefined` for an id Pi Roam has no provider of. */
 export async function loadProvider(id: string): Promise<Provider | undefined> {
 	return Object.hasOwn(BUILT_IN, id) ? BUILT_IN[id]!() : undefined;
 }
@@ -99,6 +100,23 @@ function withDefaultIssuer(provider: Provider): Provider {
 	};
 }
 
+// The provider list can be read without signing in. Require both settings before giving Google a client ID.
+function googleAiUltraClient(): GoogleAiUltraClient {
+	const clientId = process.env.HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID?.trim();
+	const clientSecret = process.env.HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET?.trim();
+	if (!clientId || !clientSecret) throw new Error("HOOTY_GOOGLE_AI_ULTRA_NOT_CONFIGURED");
+	return { clientId, clientSecret };
+}
+
+const GOOGLE_AI_ULTRA_CLIENT: GoogleAiUltraClient = {
+	get clientId() {
+		return googleAiUltraClient().clientId;
+	},
+	get clientSecret() {
+		return googleAiUltraClient().clientSecret;
+	},
+};
+
 /** Each built-in provider's module, by provider id (the module's name), and its factory. */
 const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 	"amazon-bedrock": async () =>
@@ -120,6 +138,9 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 	"github-copilot": async () =>
 		(await import("@earendil-works/pi-ai/providers/github-copilot")).githubCopilotProvider(),
 	google: async () => (await import("@earendil-works/pi-ai/providers/google")).googleProvider(),
+	// Not one of pi-ai's `builtinProviders()`: the app passes its Google client.
+	"google-ai-ultra": async () =>
+		(await import("@earendil-works/pi-ai/providers/google-ai-ultra")).googleAiUltraProvider(GOOGLE_AI_ULTRA_CLIENT),
 	"google-vertex": async () => (await import("@earendil-works/pi-ai/providers/google-vertex")).googleVertexProvider(),
 	groq: async () => (await import("@earendil-works/pi-ai/providers/groq")).groqProvider(),
 	huggingface: async () => (await import("@earendil-works/pi-ai/providers/huggingface")).huggingfaceProvider(),

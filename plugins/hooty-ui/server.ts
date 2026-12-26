@@ -19,9 +19,19 @@ import {
 	PageHeadScripts,
 	serveRequestTypes,
 	serveSelections,
+	SessionAccess,
 } from "@earendil-works/pi-roam/v1/server";
 import { BACK_IN } from "./back-in.ts";
-import { CommandApproval, CommandMode, DEFAULT_MODE, MODES, type Mode } from "./guard.ts";
+import {
+	type Choice,
+	CommandApproval,
+	CommandMode,
+	DEFAULT_MODE,
+	MODES,
+	type Mode,
+	SessionMode,
+	ToolApproval,
+} from "./guard.ts";
 import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 import { PublishApproval } from "./publishing.ts";
@@ -29,7 +39,7 @@ import { servePublishedPage, servePublishing } from "./publishing-server.ts";
 import { RecentSessions } from "./recent-sessions.ts";
 import { serveSchedules } from "./schedule-server.ts";
 
-/** 全局只有一行，`name` 固定是 `MODE`。 */
+/** 全局一行，另按会话保存明确选择的档位。 */
 const Settings = hooty.table("settings", {
 	version: 1,
 	columns: { name: str(), value: str() },
@@ -47,7 +57,7 @@ const SettingsStore = hooty.local("settings-store", {
 });
 
 export default defineFacet((host, self) => {
-	serveRequestTypes(self, [CommandApproval, PublishApproval]);
+	serveRequestTypes(self, [CommandApproval, ToolApproval, PublishApproval]);
 	servePublishing(host);
 	servePublishedPage(host);
 	serveSchedules(host);
@@ -63,7 +73,8 @@ export default defineFacet((host, self) => {
 			),
 			set: (row, ctx) =>
 				own.tx(async (tx) => {
-					tx.put(rows, row);
+					if (row.value === "inherit") tx.delete(rows, { name: row.name });
+					else tx.put(rows, row);
 					return null;
 				}, ctx),
 		};
@@ -98,9 +109,51 @@ export default defineFacet((host, self) => {
 				),
 		},
 	);
+	host.serve(
+		SessionMode,
+		({ session }, principal, _admitted, own) => {
+			const store = own.get(SettingsStore, {});
+			const name = `${MODE}/${session}`;
+			const global = own.liveQuery(store.values.of, { name: MODE }, { first: 1 });
+			const row = own.liveQuery(store.values.of, { name }, { first: 1 });
+			const defaultMode = own.derive([global], ([{ rows }]) => modeOf(rows[0]?.value));
+			const choice = own.derive([row], ([{ rows }]): Choice => (rows[0] ? modeOf(rows[0].value) : "inherit"));
+			const editable =
+				principal.kind === "person"
+					? own.get(OwnerAccess, { callerKey: callerKey(principal) }).owner
+					: constant(false);
+			return {
+				defaultMode,
+				choice,
+				editable,
+				mode: own.derive([choice, defaultMode], ([picked, fallback]) => (picked === "inherit" ? fallback : picked)),
+				setMode: async ({ mode }, ctx) => {
+					if (!editable.value)
+						throw forbidden("hooty: only an owner changes the session mode", {
+							message: messages.message("askOwnerOnly"),
+						});
+					await store.set({ name, value: mode }, ctx);
+					return null;
+				},
+			};
+		},
+		{
+			admit: ({ session }, principal, self) => {
+				if (principal.kind === "person") {
+					const { answer } = self.get(SessionAccess, { session, callerKey: callerKey(principal) });
+					return self.derive([answer], ([given]) => (given ? allow({}) : deny("hooty: no session access")));
+				}
+				return constant(
+					principal.kind === "server" || (principal.kind === "worker" && principal.session === session)
+						? allow({})
+						: deny("hooty: this worker cannot access another session"),
+				);
+			},
+		},
+	);
 });
 
-/** 存着的值；没存过或认不出来就是默认的那一档。 */
+/** 没设置用默认值，无法识别的设置不能扩大权限。 */
 function modeOf(value: string | undefined): Mode {
-	return MODES.find((mode) => mode === value) ?? DEFAULT_MODE;
+	return value === undefined ? DEFAULT_MODE : (MODES.find((mode) => mode === value) ?? "read-only");
 }

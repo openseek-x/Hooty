@@ -1,14 +1,13 @@
 // The Search messages page in the command menu. Its links open the matching transcript entries.
 
 import { Button, Marker, SearchDialog, Stack, Strong, Text } from "@earendil-works/elanor-react";
-import { foldName, Pi, QUERY_MAX, wordsOf } from "@earendil-works/pi-roam/v1";
+import { foldName, Pi, QUERY_MAX } from "@earendil-works/pi-roam/v1";
 import { ChatBubbleIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { CommandResultContent, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
 import { TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { joined, spaced } from "./cjk.ts";
 import type { SearchHit } from "./contract.ts";
-import { messageTerms } from "./message-query.ts";
+import { messageTerms, TOKEN } from "./message-query.ts";
 import { useMessageSearch } from "./message-search.ts";
 import { messages } from "./messages.ts";
 
@@ -22,7 +21,7 @@ export function MessageResults() {
 	const phrases = useMemo(
 		() =>
 			messageTerms(query)
-				.map((term) => wordsOf(spaced(term)))
+				.map((term) => (term.match(TOKEN) ?? []).map(foldName))
 				.filter((phrase) => phrase.length > 0),
 		[query],
 	);
@@ -122,10 +121,8 @@ function MessageExcerpt({ snippet, phrases }: { readonly snippet: string; readon
 }
 
 /** Keep the excerpt's secondary color around each bold, primary-color match. */
-function highlightSnippet(text: string, phrases: QueryPhrases, fromMatch: boolean): ReactNode {
-	// 和索引一样逐字切，画出来时再去掉零宽空格。
-	const snippet = spaced(text);
-	const tokens = [...snippet.matchAll(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)].map((match) => ({
+function highlightSnippet(snippet: string, phrases: QueryPhrases, fromMatch: boolean): ReactNode {
+	const tokens = [...snippet.matchAll(TOKEN)].map((match) => ({
 		word: foldName(match[0]),
 		start: match.index,
 		end: match.index + match[0].length,
@@ -145,13 +142,13 @@ function highlightSnippet(text: string, phrases: QueryPhrases, fromMatch: boolea
 	let cursor = 0;
 	for (const { start, end } of ranges) {
 		parts.push(
-			fromMatch && cursor === 0 && start > 0 ? "…\u00a0" : joined(snippet.slice(cursor, start)),
+			fromMatch && cursor === 0 && start > 0 ? "…\u00a0" : snippet.slice(cursor, start),
 			<Text key={start} render={<span />}>
-				<Strong>{joined(snippet.slice(start, end))}</Strong>
+				<Strong>{snippet.slice(start, end)}</Strong>
 			</Text>,
 		);
 		cursor = end;
 	}
-	parts.push(joined(snippet.slice(cursor)));
+	parts.push(snippet.slice(cursor));
 	return parts;
 }

@@ -237,10 +237,6 @@
 		--semantic-number-opacity-message-pending: 0.88;
 	}
 
-	[data-transcript-action="fork"] svg {
-		transform: rotate(90deg);
-	}
-
 	/* 没有操作栏的消息，时间仍浮在气泡左边。 */
 	[data-transcript-user="own"] > :first-child > :last-child:has(> time) {
 		position: absolute;
@@ -284,6 +280,7 @@
 }
 
 .location {
+	order: -1;
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -305,4 +302,61 @@
 	inset-block-start: 100%;
 	inset-inline: 0;
 	margin-block-start: 14px;
+}
+
+:root:root .mode {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	height: 32px;
+	padding: 0 7px;
+	color: var(--semantic-color-text-secondary);
+	background: transparent;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-medium);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+:root:root .mode:is(:hover, [aria-expanded="true"]) {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+:root:root .mode[data-hooty-mode="off"] {
+	color: var(--semantic-color-text-warning);
+}
+
+:root:root .mode:disabled {
+	cursor: default;
+}
+
+:root:root .mode svg {
+	width: 16px;
+	height: 16px;
+}
+
+.modeLabel {
+	display: grid;
+	gap: 2px;
+	padding-block: 3px;
+	white-space: normal;
+	max-inline-size: min(260px, 68vw);
+}
+
+.modeLabel small {
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+@media (max-width: 600px) {
+	:root:root .mode {
+		padding-inline: 4px;
+		gap: 2px;
+	}
+
+	:root:root .mode svg:first-child {
+		display: none;
+	}
 }

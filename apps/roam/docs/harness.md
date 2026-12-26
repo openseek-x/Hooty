@@ -299,7 +299,9 @@ server: its `send` is `SessionHarness.submit` with the author the server code de
   describe their fields yet; descriptions in Chord's helpers are open work
   ([ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597)).
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
-  on every success (`answered(value)` gives both); `output` is the model's text. A text-only tool declares `str()`.
+  on every success (`answered(value)` gives both); `output` is the model's text. Only scripts and other tools read
+  the value: a direct tool can check `api.caller` (`"model"` or `"tools"`) before costly work for it, but still
+  returns one. A text-only tool declares `str()`.
   `defineTool` (from `/v1/worker/harness`; `/v1/worker`'s is Durable's, which types no value) types the value by the
   schema (`CodeModeReply`): a success without it, or with a value of another shape, fails the type check; an error
   result (`isError: true`) and a park may leave it out. An object answer must be a JSON object, so `obj({})` (a
@@ -503,7 +505,8 @@ whatever the switches (docs' `identity`, the things tools' `where`) stays in an 
 own tools are always `make`, `config` (read its switches and values), `switch` (one tool on or off) and, for a kind with
 values, `configure` (the values given), and any more a `switchesTools` call gives in `own` (the agent to agent kind's
 `inbox`); its `scope: "main"` keeps them all to the main conversation; made and
-switched by people at Editor and agents at Admin, so a session's own agents use the tools but don't switch them. One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
+switched by people at Editor and agents at Admin, so a session's own agents use the tools but don't switch them; nor do they
+delete, move or disable a set (`placeAtLeast`, which `toolSwitches` gives every set, yours too). One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
 kind's own tools where its thing is in effect (a call checks again); with nothing held they are given, so an agent may
 make the first. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
 what every tool of it needs (docs' ids); a tool's own rules go in its description, so they go with its switch and no
@@ -676,9 +679,9 @@ there is refused ("one lives there already").
 A subagent's tools allowlist (`SessionSettings.conversations[key].tools`, the main agent's choice on A) becomes the
 conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools installed now and again when they change
 (a namespace's tools only by its name, whole: an exact name selects only a tool the model calls, never a namespace's
-member; the subagent tools a subagent may call, `pi__subagents__tools__send`, `__answer` and `__list`, always, with
-code mode and its section, so every subagent can message the main agent and its siblings; else code mode only when the
-allowlist names `codemode` or a code-mode namespace). No allowlist (`null`) is every tool the main agent has. Either way
+member; with any tool given, the subagent tools a subagent may call, `pi__subagents__tools__send`, `__answer` and
+`__list`, with code mode and its section, so it can message the main agent and its siblings; an empty allowlist gives
+nothing, no code mode either, so what a subagent reads reaches others only through its answer). No allowlist (`null`) is every tool the main agent has. Either way
 a tool kept to the main conversation (`scope: "main"`: the subagents' spawn, update and stop, the agent to agent tools,
 a kind's own tools so scoped) is never granted (`mainOnlyTool`), and the main agent's list of what it may give
 (`pi__subagents__tools__list`) leaves out a namespace whose tools all are;

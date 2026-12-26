@@ -16,7 +16,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 ## 目录
 
-- `apps/roam/`：[Pi 官方仓库](https://github.com/earendil-works/pi)里的 Pi Roam，正式版本 `v1.11.0`（`968e93846beaa5c881d32ed95dd8b7be072e323f`），加了下面列的改动。它的底层包（`pi-durable`、`pi-ai`、`chord` 等）从 npm 安装，版本和它配套，不在本仓库里。
+- `apps/roam/`：[Pi 官方仓库](https://github.com/earendil-works/pi)里的 Pi Roam，正式版本 `v1.12.0`（`145f6b3a1f9239e82e587ad60a17290227ae1b55`），加了下面列的改动。它的底层包（`pi-durable`、`pi-ai`、`chord` 等）从 npm 安装，版本和它配套，不在本仓库里。
 - `apps/roam-mac/` 和 `apps/roam-windows/` 是同一版本的桌面外壳。macOS 开发版和正式版共用[深蓝夜枭图标](apps/roam-mac/App/AppIcon.icon)，轮廓和眼睛在 `Assets/Hooty.svg` 中绘制，底色在 `icon.json` 中配置。Windows 仍使用上游图标。
 - `apps/LICENSE`：上面三个目录的 MIT 许可证，版权归上游。
 - `plugins/hooty-ui/`：Hooty 的界面插件，每个文件管什么见它自己的 [README](plugins/hooty-ui/README.md)。`test/pages.test.ts`（布局）和 `test/settings.test.ts`（设置）在临时实例和真实浏览器里把电脑和手机各走一遍，不调用真实模型。
@@ -29,7 +29,8 @@ npm run stop     # 只停止 Hooty 开发实例
 
 | 文件（`apps/roam/` 下） | 改了什么 | 为什么不用插件 |
 |---|---|---|
-| `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant`、`test/conversation-stand-in.ts` | 消息下方支持复制、分支、回退和编辑；分支选择器在输入框上方。回退和编辑从发送前分支，保留原对话与草稿，不回滚文件 | 消息行没有操作扩展点，分支需要在会话进程里读取真实历史 |
+| `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 消息下方支持编辑、回到这里和复制。编辑发送后在当前对话替换该条及后续内容，保留原草稿，不回滚文件 | 消息行没有操作扩展点，`plugins/harness/` 和会话进程在同一事务中更新模型上下文与可见记录 |
+| `plugins/sessions/` | 用户消息和 AI 回复下方的「从这里分叉」新建独立会话，继承原会话的共享或私有状态，只保留截至所选消息（含）的历史和模型上下文。侧边栏可分别进入。共用工作目录，不复制文件、不重跑工具 | 原生分支只在同一会话内，新增服务端协调两个会话进程传递历史，按原权限创建副本 |
 | `plugins/home/server.ts` | 全新安装默认打开新会话 | 上游只允许在没设置过时占位，插件抢不过自带首页 |
 | `plugins/coding/rail-sections.tsx` | 侧边栏先列项目，再列会话 | 列表顺序写死，用样式调会和键盘顺序对不上 |
 | `plugins/coding/rail-new.tsx` | 按钮写“新会话”，不写“新建” | 没有替换点，上游另有现成的词 |
@@ -41,11 +42,13 @@ npm run stop     # 只停止 Hooty 开发实例
 | `src/things/names.ts` | 自带条目（技能、备份等）跟着界面语言显示，Hooty 云在英文里也不显示存的旧名 | 存的是英文名，界面上没有替换点 |
 | `plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 把中文改得更口语、更好懂 | 插件只能整份替换文案，不能只改几条 |
 | `src/api/v1/shared/hooty-cloud.ts`（新）、`src/api/v1/shared/providers.ts`、`plugins/radius/gateway.ts` | 默认连 Hooty 云；官方的登录和 API 密钥不会发给我们 | 默认地址写死在代码里 |
+| `plugins/providers/model-provider-account.ts` | 自定义 Claude 模型按协议和 ID 从内置表补齐自适应思考设置，显式配置优先，避免对话和压缩请求被拒绝 | 自定义模型的运行时定义由提供商插件内部生成 |
 | `plugins/radius/`、`plugins/providers/contract.ts`、`plugins/home/`、`plugins/backup/`、`plugins/onboarding/steps/share.tsx` | Hooty 云还没有的功能（模型、云备份）不显示，后台也不去问 | 都是上游组件内部的判断 |
 | `plugins/radius/mcp-sync.ts` | 联网搜索的工具名用 `hooty`，不用 `radius` | 名字写死在代码里，AI 和看步骤的人都会看到 |
 | `plugins/radius/contract.server.ts` | 多给插件一个函数：从云端地址算出账号站地址 | “去管理”要用，上游没有公开 |
 | `plugins/radius/roster-hint.ts`（新）、`roster-sync.ts`、`remote-protocol.ts`、`remote-link.ts`、`remote.ts` | 团队里的人变了，马上重新拉名单，不用等 5 分钟 | 和云端的长连接在上游内部 |
-| `plugins/ports/`、`plugins/radius/forward-cloud.ts`、`forward-ports.ts`（新）、`device-*.ts`、`remote*.ts`、`relay-origins.ts` | 电脑上的网站可以限时分享：密码或公开、到期自动停、随时停；AI 不能替主人分享 | 上游只有“一直公开”的开关，转发和协议都在内部 |
+| `plugins/ports/`、`plugins/radius/forward-cloud.ts`、`forward-ports.ts`（新）、`device-*.ts`、`remote*.ts`、`relay-origins.ts` | 电脑上的网站可以限时分享：密码或公开、到期自动停、随时停；AI 不能替主人分享 | 提前适配按机器管理的端口转发 v2，另保留 Hooty 的限时分享和权限限制 |
+| `plugins/search/hooty-format.ts`（新）、`database.ts` | 旧版 Hooty 的中文搜索索引，打开时就地换成上游的写法 | 两边的格式版本号都是 2，上游看不出要换；重建会丢掉归档会话 |
 | `src/things/row-tokens.ts`、`plugins/things/rows.tsx` | 输入行可以填日期和时间 | 上游的输入行只收文字 |
 | `plugins/harness/runtime.ts` | 在别的机器上开的会话，第一次回答就能看到那边的 AGENTS.md | 上游的毛病：提前读的时候没带会话的身份，第一次读不到 |
 | `plugins/radius/relayed.ts` | 机器离线、被移除时，步骤里写清楚原因，不只给一个代号 | 这句话写死在代码里 |
@@ -63,20 +66,31 @@ npm run stop     # 只停止 Hooty 开发实例
 只跟正式版本，整版合并，再去掉不要的；每次只挑几处合，以后会越来越难合。先停止开发实例并备份 `.local/dev/`，然后：
 
 ```sh
-npm run upstream -- <新版本标签>            # 把上游原版记到本地 upstream 分支，不碰当前文件
+npm run upstream -- <新版本标签>            # 更新本地 upstream 分支，不碰当前文件
 git merge upstream                          # 和我们的改动合并，有冲突就逐个处理
 npm install --ignore-scripts                # 底层包跟着换成配套版本，并更新 package-lock.json
 npm run setup && npm run check              # 重装、检查，最后看一遍页面
 ```
 
 - 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
-- `upstream` 分支只放上游原版，不要在上面改东西。
-- `scripts/fix-deps.mjs` 里的压缩补丁（`uncapSummary`）只给 `pi-durable` 1.11.0 用。新版本带了官方修复（[Pi 的 773096070 提交](https://github.com/earendil-works/pi/commit/773096070b91e4218e9d767d0af71ea8a3a1b967)）就把它和 `scripts/test/fix-deps.test.mjs` 删掉，`compaction.test.mjs` 留着；没带的话安装会报错提醒。
-- 有 4 个官方修复等不及发版，已经提前合进来，内容和官方一致。升级时这几处有冲突，用官方的版本：
-  - [`da2844c89`](https://github.com/earendil-works/pi/commit/da2844c89)：远程连接握手失败时服务崩溃。
-  - [`b3db101f0`](https://github.com/earendil-works/pi/commit/b3db101f0)：主会话换模型并重启后，子代理没有模型。
-  - [`9df9d5dfa`](https://github.com/earendil-works/pi/commit/9df9d5dfa)：新会话的第一次请求漏掉技能。
-  - [`6458b2eb5`](https://github.com/earendil-works/pi/commit/6458b2eb5)：代码更新后没重启，新会话答不了话；现在提示重启。
+- `upstream` 分支只保留上游内容，导入脚本会清空 Google AI Ultra 的两个上游 OAuth 固定值，避免它们进入历史。合并时保留 Hooty 从服务环境读取客户端配置的实现。
+- Google AI Ultra 模型登录需要为本应用配置已获准的 Google 桌面 OAuth 客户端。通过服务的密钥管理工具注入 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID` 和 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET`，重启服务后生效。两个值默认都为空，缺任一项时该模型登录会提示未配置。请勿写入代码、日志或版本库。更换客户端后需重新登录该模型。此配置与 Hooty 云账号登录分开。
+- 有 3 个官方改动还没发版，已经提前合进来，内容和官方一致。升级到包含它们的版本时，这几处有冲突就用官方的：
+  - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：能看会话的人不再收到系统提示词。
+  - [`c2e4c26cb`](https://github.com/earendil-works/pi/commit/c2e4c26cbe35fb019247e9bf0e651d6d8f353a9c)：AI 要有管理员权限才能删除、移走或停用工具集、设置和指令。关掉“继承”的地方不再收到上层的任何规则，包括智能体互通和插件自己的规则；要用就在那里单独显示。
+  - [`e91f707a7`](https://github.com/earendil-works/pi/commit/e91f707a7853839919cf697d57227419dd67a655)：消息下方的插件扩展点 `MessageFoot`，现在还没有用到。
+- 已提前适配上游端口转发 v2（[`09062d6db`](https://github.com/earendil-works/pi/commit/09062d6db9f4ba47febe4885626e47c4ee970a6a)）。转发列表和管理入口跟随机器，AI 工具开关单独保留。首次启动时，插件把旧版配置升级到 v2，保留原有工具开关，移除旧的转发管理权限。禁用工具后，能看到机器的用户仍能看见转发列表。升级前请停机备份实例数据，回退时恢复配套的旧版程序和数据。
+- 以后同步上游端口改动时，保留 Hooty 的限时分享、密码保护、到期撤销和服务端链接过滤。只有具备机器使用权限的所有者才能管理分享，AI 无法替人分享。
+- 上游把组件测试换成了真实浏览器里的 `/v1/testing/component`，没有 `/v1/testing/page` 了。新写的组件测试都用新的。
+- 从旧版 Hooty 升到 1.12.0，第一次打开搜索库会在事务里转换中文分隔符，保留归档会话的索引。升级后要检查普通和归档会话的中文搜索。回退时先停实例并保存新增数据，再从升级前的备份恢复配套的搜索库和 WAL。
+- Hooty 从 npm 安装依赖，生成文件可能与上游源码仓库不同。如果 `host-bridge/test/build` 或 `html-widgets/test/state-bridge` 报生成内容不一致，在 `apps/roam` 下分别运行 `node --conditions=source plugins/host-bridge/spec/fixture/build.ts` 和 `node --conditions=source plugins/html-widgets/build-state-bridge.ts`，核对差异并复测。
+
+### 2026-12-26 升级验证记录
+
+- 端口转发在 1.12.0 上单独适配 v2，沿用原有 AI 工具开关。用临时实例和本地模拟网关从 v1 升级，确认原有工具配置和分享地址保留，非所有者与 AI 收不到分享地址。停止分享后访客请求返回 404，重启后仍然失效。手机和桌面都验证了从 Hooty 云进入本设备设置再返回。
+- 消息操作在点击时读取当前进度，减少流式回答期间已发送消息的重复渲染。回退确认期间如果收到了新消息，原确认不会删除它。补测了忙碌禁用和重新确认。修正了已发送消息中 @ 名称过早截断的问题。
+- 端口和消息适配没有新增运行时配置或 SQL。Google AI Ultra 的配置见上文。新增的身份和云能力插件只供测试，`scripts/test-node.sh` 按版本建目录以保留测试进程名。整版升级仍需按上文备份数据并核对搜索索引。真实云账号、外部机器和 Windows 构建未在本轮验证。
+- macOS 上 `npm run check` 通过。全量回归 13,153 项中 13,096 通过，46 跳过。首页测试缺少机器插件、密码框失焦及临时目录的权限和路径差异导致 11 项失败。修正测试和隔离目录后复跑所有受影响组，234 项全部通过。
 
 ## 在新机器上初始化
 
@@ -84,10 +98,7 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 npm run setup
 ```
 
-需要 Git、Bash、rsync、npm 和 Node >= 26.15.1，不需要 Cargo。脚本优先使用 macOS 已安装的 Pi Roam 自带的 Node（可用 `HOOTY_RUNTIME` 指定）。它按 `package-lock.json` 安装依赖，不运行第三方包的安装脚本，再跑一次 `scripts/fix-deps.mjs`，它修两处：
-
-- npm 上的 Pi 包写了源码入口却没带源码，不处理的话从源码启动会报找不到文件。
-- `pi-durable` 1.11.0 限制了压缩摘要的输出，思考强度高时长会话会压缩失败，之后每条消息都答不了。
+需要 Git、Bash、rsync、npm 和 Node >= 26.15.1，不需要 Cargo。脚本优先使用 macOS 已安装的 Pi Roam 自带的 Node（可用 `HOOTY_RUNTIME` 指定）。它按 `package-lock.json` 安装依赖，不运行第三方包的安装脚本，再跑一次 `scripts/fix-deps.mjs`：npm 上的 Pi 包写了源码入口却没带源码，不处理的话从源码启动会报找不到文件。
 
 依赖改过后，已经在运行的开发实例要 `npm run stop` 再 `npm run dev` 才会用上，`npm run apply` 不够。
 
@@ -108,7 +119,8 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过；Window
 - 首次使用前，在终端运行一次 `apps/roam-mac/scripts/setup-mac-channel.sh`：在登录钥匙串里为 `hooty-mac` 生成 Sparkle 密钥，把私钥设成仓库密钥 `SPARKLE_PRIVATE_KEY`、公钥设成仓库变量 `MAC_SPARKLE_PUBLIC_KEY`。私钥不要提交，丢了这个密钥所有已装的 Hooty 都收不到更新。
 - 没有 Apple 开发者证书，应用是 ad-hoc 签名的：第一次安装打开时系统会拦截，去“系统设置 → 隐私与安全性”点“仍要打开”。之后的自动更新不再需要这一步。
 - 下载地址：每个版本的 GitHub Release（tag `v<版本号>`，例如 `v0.0.2`）里有对应的 `Hooty-<版本号>.dmg` 和更新说明；固定的预发布 `mac` 只保留 `appcast.xml` 作为 Sparkle 的更新源（`https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml`）。
-- 版本号：自动递增。发布时取最近可达的 `v*` tag（还没有版本 tag 时用 `apps/roam-mac/version.txt`）作为当前版本，按 `x.y.z` 递增：`z` 最大 100、`y` 最大 20、`x` 不限，到上限后进位（例如 `0.0.100` 后是 `0.1.0`，`0.20.100` 后是 `1.0.0`）；构建时把下一个版本写进工作区的 `apps/roam-mac/version.txt`，作为应用版本（`CFBundleShortVersionString`）。每次构建的 `CFBundleVersion` 是提交时间到分钟（UTC），Sparkle 按它判断新旧。发布成功后会给构建的提交打 `v<版本号>` 标签（例如 `v0.0.2`），并把自上次发布以来的提交写成更新说明，放进 GitHub Release 和 appcast（Sparkle 更新时显示）。仓库里的 `version.txt` 是初始版本（当前 `0.0.1`），之后的版本由已发布的 tag 决定。
+- 版本号：自动递增。发布时取最近可达的 `v*` tag（还没有版本 tag 时用 `apps/roam-mac/version.txt`）作为当前版本，按 `x.y.z` 递增：`z` 最大 100、`y` 最大 20、`x` 不限，到上限后进位（例如 `0.0.100` 后是 `0.1.0`，`0.20.100` 后是 `1.0.0`）；构建时把下一个版本写进工作区的 `apps/roam-mac/version.txt`，作为应用版本（`CFBundleShortVersionString`）。每次构建的 `CFBundleVersion` 是提交时间到分钟（UTC），Sparkle 按它判断新旧。发布成功后会给构建的提交打 `v<版本号>` 标签（例如 `v0.0.2`），并将与版本匹配的更新说明同时用于 GitHub Release 和应用内更新提示。仓库里的 `version.txt` 是初始版本（当前 `0.0.1`），之后的版本由已发布的 tag 决定。
+- 发布前把面向用户的新功能和修复写进 `.github/release-notes/v<版本号>.md`，例如 [v0.0.4](.github/release-notes/v0.0.4.md)。没有对应文案时仅显示版本名，发布流程不再摘录提交标题。
 - 手动发布：在 Actions 里运行“macOS 发布”，或在本地 `gh workflow run mac.yml --ref main`。同一个提交重复运行不会重复发布（版本号是提交时间到分钟）。
 - 本地复现构建：`node apps/roam-mac/scripts/pieces-hooty.ts --out "$TMPDIR/pieces"`（要用 Node 26.15.1），再在 `apps/roam-mac` 里依次运行 `./scripts/payload.sh "$TMPDIR/pieces"`、`PI_VARIANT=public PI_FEED_URL=… PI_SPARKLE_PUBLIC_KEY=… ./scripts/build-app.sh`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/sign-app.sh "build/Hooty.app"`、`PI_VARIANT=public ./scripts/smoke-app.sh "build/Hooty.app"`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/dmg.sh "build/Hooty.app"`。
 - 应用名和 bundle id 已改成 Hooty 的（发布版 `Hooty` / `com.hooty.app`，本地开发版 `Hooty Dev` / `com.hooty.app.dev`）；发布后再改 bundle id 已装用户就收不到更新。
@@ -120,7 +132,7 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过；Window
 - 会话停下来等你回话时，左边列表仍显示“正在做”的眼睛：上游没有给出“在等人”这个状态，要改功能才行。
 - 不登录就是纯本地，完整可用，不会向云端发任何请求。登录入口在设置的“Hooty 云”。云端是单独的服务，不在这个仓库，代码不公开。
 - `npm run dev` 默认连本机 `http://127.0.0.1:8480` 的云端，没有也不影响使用。要连别的就在启动前设 `PI_ROAM_RADIUS_GATEWAY` 和 `PI_ROAM_RADIUS_SHELL`。海外默认网关为 `https://gw.hooty.dev`，账号站为 `https://hooty.dev`，远程页面使用 `*.hooty.cc`。海外站支持邮箱验证码登录，首次验证成功后自动注册。可以主动分享项目或会话、创建访客链接、管理团队和发布文件。发布默认仅自己可见。已登录的账号可使用联网搜索和网页读取，两项合计每人每天 100 次、全站每天 5000 次，北京时间零点重置。开启 Hooty 云工具后，搜索词或目标网址会交给 DeepSeek。国内验收网关仍限本人访问。
-- 电脑上正在跑的网站可以从别处打开：在设置的“Hooty 云 → 端口转发”里填端口，得到只有自己登录后能开的网址；要给别人看，再开一个有截止时间的分享，用密码或公开，随时能停。海外站已支持本机和添加的独立机器。选择机器后再填端口。分享时限为 1 分钟至 30 天。独立机器只能确认转发编号和端口，换用同一端口运行其他服务前要先停止分享。本机为 Windows 时，网站停过一次就要重新分享。
+- 电脑上正在跑的网站可以从别处打开：在对应机器的设置里打开“端口转发”，填入端口，得到只有自己登录后能开的网址；要给别人看，再开一个有截止时间的分享，用密码或公开，随时能停。海外站已支持本机和添加的独立机器。“设置 → Hooty 云 → 端口转发”可直接进入本机设置。分享时限为 1 分钟至 30 天。独立机器只能确认转发编号和端口，换用同一端口运行其他服务前要先停止分享。本机为 Windows 时，网站停过一次就要重新分享。
 - 各种语言的界面文案都不写 Radius 了：中文是“Hooty 云”，其他语言是“Hooty Cloud”。把 Hooty 叫作“Pi”的句子、插件页里上游的版本要求和文档名（Pi Roam）还没换，报错详情里的英文原文也还会写 Radius。
 - 目前只在手机尺寸的浏览器中完成了受限环境验收，尚未在真实手机上验证公网访问。
 - 桌面外壳的默认名称、bundle id 和更新地址已改成 Hooty 自己的；没有 Apple 开发者证书，仍是 ad-hoc 签名。

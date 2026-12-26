@@ -11,6 +11,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
 	idOf,
+	type JsonObject,
 	type PiRoamPrincipal,
 	Request,
 	RequestInbox,
@@ -39,7 +40,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
-import { CommandMode, type Mode } from "../guard.ts";
+import { type Choice, CommandMode, type Mode, SessionMode } from "../guard.ts";
 
 const HOOTY = join(import.meta.dirname, "..");
 
@@ -172,7 +173,7 @@ async function setMode(mode: Mode): Promise<void> {
 }
 
 /** 一个会话，它的模型先调用工具 `tool`，再回答 “Done.”。 */
-async function sessionCalling(tool: string, args: Readonly<Record<string, string>>): Promise<SessionId> {
+async function sessionCalling(tool: string, args: JsonObject): Promise<SessionId> {
 	const script = [callAnswer(tool, args), "Done."];
 	const provider = await testModelProvider(t, { workspace: home, by: owner, script }, context);
 	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
@@ -252,3 +253,92 @@ function asServer<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> 
 async function as<T>(who: PagePerson | PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return (await t.client(who as PiRoamPrincipal, context)).root(fn, context);
 }
+
+async function choose(session: SessionId, mode: Choice) {
+	await as(owner, async (ctx) => {
+		const ref = await ctx.get(SessionMode, { session });
+		await ref.setMode({ mode }, ctx);
+		await until(ref.choice, (value) => value === mode, within("session mode", ctx));
+	});
+}
+
+function effective(session: SessionId) {
+	return as(owner, async (ctx) => (await ctx.get(SessionMode, { session })).mode.value);
+}
+
+it("会话独立保存，跟随默认的会话才随全局值变化，重启后保持选择", async () => {
+	const a = await sessionCalling("bash", { command: "echo first > a.txt" });
+	const b = await sessionCalling("bash", { command: "echo second > b.txt" });
+	assert.equal(await effective(a), "risky");
+	await choose(a, "read-only");
+	await setMode("off");
+	assert.equal(await effective(a), "read-only");
+	assert.equal(await effective(b), "off");
+	t = await t.restart(context);
+	assert.equal(await effective(a), "read-only");
+	assert.match(lastToolResult(await send(a)), /Read-only/);
+	assert.ok(!there("a.txt"));
+	await send(b);
+	assert.ok(there("b.txt"));
+	await choose(a, "inherit");
+	assert.equal(await effective(a), "off");
+	await setMode("all");
+	assert.equal(await effective(a), "all");
+});
+
+it("只读允许读文件，阻止直接写入、编辑与嵌套脚本", async () => {
+	await setMode("read-only");
+	await put("keep.txt");
+	const read = await sessionCalling("read", { path: "keep.txt" });
+	assert.match(lastToolResult(await send(read)), /^x/);
+	for (const session of [
+		await sessionCalling("write", { path: "new.txt", content: "new" }),
+		await sessionCalling("edit", { path: "keep.txt", edits: [{ oldText: "x", newText: "changed" }] }),
+		await sessionCalling("codemode", { code: 'return await tools.bash({command:"rm keep.txt"})' }),
+	])
+		assert.match(lastToolResult(await send(session)), /Read-only/);
+	assert.ok(!there("new.txt"));
+	assert.ok(there("keep.txt"));
+	assert.equal(await inboxCount(), 0);
+});
+
+it("每次询问覆盖写入和编辑，等待中改成只读后原批准不能执行", async () => {
+	const write = await sessionCalling("write", { path: "new.txt", content: "x" });
+	await choose(write, "all");
+	const done = send(write);
+	const first = await question();
+	assert.equal((first.input as { tool: string }).tool, "write");
+	assert.ok(!there("new.txt"));
+	await as(owner, async (ctx) =>
+		(await ctx.get(Request, { request: first.request })).answer!({ answer: { allow: true } }, ctx),
+	);
+	await done;
+	assert.ok(there("new.txt"));
+	const edit = await sessionCalling("edit", { path: "new.txt", edits: [{ oldText: "x", newText: "y" }] });
+	await choose(edit, "all");
+	const edited = send(edit);
+	const second = await question();
+	assert.equal((second.input as { tool: string }).tool, "edit");
+	await choose(edit, "read-only");
+	await as(owner, async (ctx) =>
+		(await ctx.get(Request, { request: second.request })).answer!({ answer: { allow: true } }, ctx),
+	);
+	assert.match(lastToolResult(await edited), /Read-only/);
+});
+
+it("成员不能改会话模式，会话进程只能读取自己那一档", async () => {
+	const session = await sessionCalling("bash", { command: "true" });
+	const other = await sessionCalling("bash", { command: "true" });
+	const guest = await person(t, { name: "Guest", in: [home] }, context);
+	await choose(session, "read-only");
+	await as({ kind: "worker", session }, async (ctx) => {
+		const ref = await ctx.get(SessionMode, { session });
+		assert.equal(ref.mode.value, "read-only");
+		await assert.rejects(ref.setMode({ mode: "off" }, ctx), { code: "forbidden" });
+		await assert.rejects(ctx.get(SessionMode, { session: other }));
+	});
+	await assert.rejects(
+		as(guest, async (ctx) => (await ctx.get(SessionMode, { session })).setMode({ mode: "off" }, ctx)),
+	);
+	assert.equal(await effective(session), "read-only");
+});

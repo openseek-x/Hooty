@@ -7,12 +7,13 @@ shared for a limited time, with a password or publicly: "Shares" below. A carrie
 the upstream public switch.)
 
 ## What it adds
-- **Port forwards** (kind `pi.ports.forwards`, configuration, one of the agent tools): one seeded at Global, named
-  "Port forwards", holding only the agents' tools' switches (`disabled`, a value per thing); the forwards are their
-  machine's carrier's. It decides who sees the forwards of the machines at a place, who opens and closes them, and
-  which tools the agents get: one switch per tool (`list`, `open`, `close`) and `manage` (Agents pick their own tools).
-  An `override` kind: the nearest one in effect at a place applies. People at Editor make one nearer (Override here),
+- **Port forward tools** (kind `pi.ports.forwards`, configuration, one of the agent tools): one seeded at Global,
+  named "Port forward tools" ("Port forwards" in a Pi older than that name; rename it there), holding only the agents'
+  tools' switches (`disabled`, a value per thing): one per tool (`list`, `open`, `close`) and `manage` (Agents in here
+  can change this). The agents' alone: what people see and change of a machine's forwards doesn't depend on it. An `override` kind: the nearest one in effect at a place applies. People at Editor make one nearer (Override here),
   agents only at Admin.
+- **A machine's port forwards** (a part at the end of every machine's Settings, `MachineSettingsParts`): its forwards,
+  which are its carrier's, or why it can't forward now, for whoever sees the machine there (`ForwardsOn`).
 - **Forward carriers** (server registry `pi.ports.carriers`): what forwards a machine kind's ports. The Radius plugin
   carries This device's and the Radius machine's; a machine kind without a carrier (an SSH host) can't forward.
 
@@ -48,35 +49,37 @@ address. The copy icon copies that address. When the forward is public, **Copy p
 can use. A closed forward shows **Closed** without links.
 
 ## For people
-- **Global Settings → Agent tools → Port forwards** lists each supported machine, its forwards (name, port, who
-  opened it, Public) and why it can't forward now. If the Pi needs a Radius sign-in or Remote access is off,
-  readers with access to Global's Radius connection can open its Settings directly. Expand a failure for details.
-- Under a machine, **Forward a port** submits the port and optional name. Open an existing forward to see its state,
-  open or copy its links, share it or close it. (A carrier without shares also has the **Anyone with the link**
-  checkbox, and changes access immediately.)
+- Open a machine's **Settings → Port forwards** for that machine's list and connection status. The shortcut in
+  **Hooty Cloud → Port forwards** opens This device. Machines without a carrier, such as SSH hosts, have no section.
+- **Forward a port** accepts a port and optional name. Choose a forward to open its owner address, share or close it.
+  Inherited machines are read-only here. Manage them where they were added. A carrier without timed shares may offer
+  the **Anyone with the link** checkbox instead.
 - **Share with others** (Hooty): pick a password or public, when it ends (15 minutes, 1 hour, 24 hours, 7 days or a time
   of your own; 1 hour by default), then confirm the port, who can open it and the end. The password is shown and copied
   once, right after sharing or resetting it. While shared: copy the link, change the end, reset the password, switch
   between password and public (a new link; the old one stops), or stop.
-- **Session settings → Port forwards** lists only the forwards that session's agents opened. On a phone, expand
-  **Details** in the same drawer. An inherited setting is read-only here.
-- Under **Agent tools** in the same part: a switch per tool ("List forwards", "Open forwards", "Close forwards") and
-  "Agents pick their own tools"; a flip changes its own setting at once. Override here starts its checkboxes from the
-  switches of the one it overrides and submits the selection with Make.
-- Opening, making public and closing are an owner's only: the forwards go out under the owner's account. Others with
-  Read see the list.
+- In session settings an inherited machine lists only forwards its session's agents opened. A machine added to the
+  session lists all its forwards. On a phone, expand **Details** in the same drawer.
+- **Agent tools → Port forward tools** controls which tools agents get and whether they can change the switches.
+  Upgrading to v2 preserves the switches and existing names. An older setting may still be named “Port forwards”.
 
 ## Rules
-- Ticks: Read ("See port forwards and which tools are on", Viewer) lets a person see the forwards and the switches;
-  Use ("Forward ports", Viewer, agents only) gives the tools switched on; Manage ("Open and close port forwards",
-  people) is an Admin's, and the methods also require an owner; Edit ("Switch the port forward tools on and off",
-  people at Editor, agents at Admin) flips the switches. Every call also passes the machine rule: a person needs Use on
-  the machine, the agents Work.
-- To keep agents from forwarding, switch the tools off, take the agents' Use away on the port forwards thing, or
-  Disable here: "nobody here and below sees port forwards, and agents here and below get no port forward tools".
+- Read or Use on the machine lets a person see the list. Only an owner with Use can open, change or close forwards
+  as a person. The server withholds timed share URLs from non-owners and agents. Only the owner sees a newly
+  issued password, once. Changes to the machine's access or ownership take effect on open pages too.
+- The v2 port forward tools no longer have the old Manage permission. Disabling or overriding tools affects agents
+  only. It never hides the list from people who can see the machine or closes a running forward.
+- The tools' ticks: Read ("See which tools are on", Viewer); Use ("Forward ports", Viewer, agents only) gives the tools
+  switched on, each call also needing the agents' Work on the machine; Edit ("Switch the port forward tools on and off",
+  people at Editor, agents at Admin) flips the switches.
+- To keep agents from forwarding, switch the tools off, take the agents' Use away on the port forward tools, or
+  Disable here: "agents here and below get no port forward tools". What is open stays open: a forward ends only when it
+  is closed.
 - One forward per port per machine; reopening a port keeps how it was first opened.
 - This device forwards only while the Pi is signed in to Radius and remote access is on (Global → Radius connection); otherwise
-  its forwards are still listed, closed or made private, but none opens. This Pi's own port is never forwarded, and
+  its forwards are still listed, closed or made private, but none opens. While remote access is off, an owner turns it
+  on right there (Radius's offer, `RemoteAccessOffer`); anyone else, and everyone while signed out, gets the link to
+  Global → Radius connection. This Pi's own port is never forwarded, and
   This device holds at most 50 forwards.
 - Shares (Hooty). The cloud decides who opens one and until when, on its own clock; this Pi checks again that it stands.
   - At most one live share per forward. An ended share (expired, stopped, out of traffic, another program on the port)

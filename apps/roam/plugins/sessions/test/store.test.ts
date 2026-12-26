@@ -100,10 +100,6 @@ describe("A's row", () => {
 		const moved = ids.conversation("7");
 		await s.store.setMain({ agentThing: agent, conversation: moved }, context);
 		assert.equal((await row(agent))?.main, moved, "the main conversation setMain names");
-		await assert.rejects(
-			s.store.setMain({ agentThing: agent, conversation: ROOT_CONVERSATION, from: ROOT_CONVERSATION }, context),
-			/branch changed/,
-		);
 		s.current.set(session, "w1");
 		await report(session, "w1", whole(1));
 		assert.equal((await row(agent))?.main, moved, "a report keeps it");

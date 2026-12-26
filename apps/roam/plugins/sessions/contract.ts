@@ -19,6 +19,7 @@ import {
 	method,
 	NO_TIME,
 	nul,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -304,7 +305,7 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 		/** Makes `conversation` the session's main conversation. */
-		setMain: method(obj({ conversation: ConversationKey, from: opt(ConversationKey) }), nul()),
+		setMain: method(obj({ conversation: ConversationKey }), nul()),
 		/** Registers a subagent spawned on the worker with its first choices (agents only). */
 		addAgent: method(AddAgentInput, nul()),
 		/** Sets a subagent's tools allowlist (`null`: everything again; agents only: the main agent sets it). */
@@ -408,6 +409,20 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	summary: SessionSummary,
 });
 
+/** Copy the main conversation through the selected message (inclusive) to a new sibling session. The page never handles the raw history. */
+export const SessionFork = sessionsPlugin.remote("fork-session", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		copy: method(
+			obj({ conversation: ConversationKey, entry: int<EntryId>({ min: 1 }), name: str({ min: 1, max: 200 }) }),
+			obj({ session: SessionId }),
+		),
+	},
+});
+
 /** What a session mention names: a session, by id. */
 export const SessionSubject = obj({ session: SessionId });
 
@@ -466,6 +481,7 @@ export const DefaultsFields = {
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	// Read only when a session is made below the place one lives in: none is made in a session.
 	appliesOnlyBelow: true,
@@ -655,10 +671,23 @@ export type Compact = Static<typeof Compact>;
  */
 export const COMPACT_COMMAND = "compact";
 
+/** A revision invalidates the suffix the editor actually saw, never messages sent since. */
+export const Revision = obj({
+	entry: int<EntryId>({ min: 1 }),
+	through: int<EntryId>({ min: 1 }),
+	requestId: str({ min: 1, max: 200 }),
+	/** Omitted for a rewind. */
+	parts: opt(arr(SendPart, { min: 1, max: 1_000 })),
+});
+export type Revision = Static<typeof Revision>;
+export const REVISION_ENTRY = sessionsPlugin.id("revision");
+export type RevisedRange = { from: EntryId; through: EntryId };
+
 /**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
- * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
+ * conversation of the session) with images as references and system messages without their text, earlier pages and an
+ * image's bytes (Read), `submit` (Send:
  * every message, a turn, a steering message, a queued follow-up, a chat message to the people: `to`), `withdraw` (Send: a queued message taken back, only
  * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
  * into a draft once, on any device), `abort` (Stop), `compact` (Configure: the earlier context summarized now, the
@@ -670,7 +699,7 @@ export const COMPACT_COMMAND = "compact";
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 2,
+	version: 3,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -683,9 +712,7 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		take: method(obj({ item: int({ min: 1 }) }), bool()),
 		abort: method(),
 		compact: method(Compact),
-		/** Top-level conversations only. A fork inherits through the entry, or stops before one's own input. */
-		branches: method(undefined, arr(ConversationKey)),
-		fork: method(obj({ entry: int<EntryId>({ min: 1 }), before: bool() }), ConversationKey),
+		revise: method(Revision),
 		// A running compaction's task id, as the view's `pi.live` lists it.
 		cancelCompaction: method(obj({ task: int({ min: 1 }) })),
 	},
@@ -693,8 +720,55 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		read: { gives: ["view", "entries", "image"] },
 		send: { gives: ["submit", "withdraw", "returned", "take"] },
 		stop: { gives: ["abort", "cancelCompaction"] },
-		configure: { gives: ["compact", "branches", "fork"] },
+		configure: { gives: ["compact", "revise"] },
 	},
+});
+
+/** Dollars spent, by kind: the five amounts of pi-ai's `Usage["cost"]`, summed. */
+const Costs = obj({
+	input: num({ min: 0 }),
+	output: num({ min: 0 }),
+	cacheRead: num({ min: 0 }),
+	cacheWrite: num({ min: 0 }),
+	total: num({ min: 0 }),
+});
+
+/**
+ * What the session spent (see `SessionSpend`): its main conversation, and every conversation the worker follows (the
+ * main one and each subagent, archived ones too) with its name, its `costs` (its `pi.usage`, the models' and tools'
+ * buckets summed) and its newest answer that sent a prompt (`last`: `null` none, `"unknown"` none found where its worker
+ * read back) by its entry (Durable's entry ids rise across the session, so the newest of several conversations' is the
+ * highest) with what it cost.
+ */
+const SpendSchema = obj({
+	main: ConversationKey,
+	conversations: arr(
+		obj({
+			conversation: ConversationKey,
+			name: str({ max: 200 }),
+			costs: Costs,
+			last: union([obj({ entry: int<EntryId>({ min: 1 }), cost: num({ min: 0 }) }), nul(), lit("unknown")]),
+		}),
+	),
+});
+
+/** What the session spent: `SessionSpend.spend`'s value once known (see `SpendSchema`). */
+export type Spend = Static<typeof SpendSchema>;
+
+/**
+ * What session `session` spent, served on its worker from what it already follows of each conversation (the
+ * reporter's one observer per conversation), so a page shows the session's total without holding every subagent's
+ * transcript: `spend` (`Spend`), `null` until every conversation the session names was observed once (a worker just
+ * started), then live: a new response or tool spend, a subagent added or renamed changes it. Its tick is named like the
+ * agent thing's Read (`admitBySessionAccess`), which every holder has.
+ */
+export const SessionSpend = sessionsPlugin.remote("session-spend", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: { spend: union([SpendSchema, nul()]) },
+	ticks: { read: { gives: ["spend"] } },
 });
 
 /**

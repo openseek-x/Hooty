@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 把 Pi 某个正式版本里我们用到的部分，原样记到本地的 upstream 分支。
+# 把 Pi 正式版里用到的部分记到本地 upstream，排除上游自己的 OAuth 凭据。
 # 用法：scripts/upstream.sh v1.11.0
 # 只更新 upstream 分支，不碰当前分支和工作区。之后自己合并：git merge upstream
 set -euo pipefail
@@ -24,6 +24,14 @@ put() { pi update-index --add --cacheinfo "100644,$(pi rev-parse "$tag:$1"),$2";
 put LICENSE apps/LICENSE
 put .gitattributes apps/.gitattributes
 put tsconfig.base.json tsconfig.base.json
+# 分支项目使用各自的 Google 客户端。导入时就清空上游的固定值，避免凭据进入提交历史。
+providers=apps/roam/src/api/v1/shared/providers.ts
+if pi cat-file -e "$tag:$providers" 2>/dev/null; then
+  clean=$(pi show "$tag:$providers" |
+    sed -E '/^const GOOGLE_AI_ULTRA_CLIENT: /,/^};/s/^([[:space:]]+client(Id|Secret): )"[^"]+"/\1""/' |
+    pi hash-object -w --stdin)
+  pi update-index --cacheinfo "100644,$clean,$providers"
+fi
 tree=$(pi write-tree)
 unset GIT_INDEX_FILE
 

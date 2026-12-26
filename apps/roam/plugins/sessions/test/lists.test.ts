@@ -154,26 +154,33 @@ describe("a session's row", () => {
 	it("carries its facts and summary, live: a report moves it up; no list starts a worker", async () => {
 		const leo = await s.n.person("Leo", team);
 		const [a, b] = [await s.session("A", {}, project), await s.session("B", {}, project)];
-		await report(a, { lastMessageAt: 100, answeredAt: 100 });
-		await report(b, { lastMessageAt: 200, answeredAt: 200 });
+		// Reports must be newer than both sessions. Copied history cannot move a row before its creation.
+		const start = Date.now();
+		await report(a, { lastMessageAt: start + 100, answeredAt: start + 100 });
+		await report(b, { lastMessageAt: start + 200, answeredAt: start + 200 });
 		const starts = s.starts.length;
 		await as(leo, async (ctx) => {
 			const here = await selection(ctx, ProjectSessions, project);
 			const level = await children(ctx, project);
 			assert.deepEqual(rowKeys(await rowsOf(here, (rows) => rows.length === 2, ctx)), [b, a]);
-			await report(a, { lastMessageAt: 300, answeredAt: 200, run: { kind: "busy" }, busy: 1 });
+			await report(a, { lastMessageAt: start + 300, answeredAt: start + 200, run: { kind: "busy" }, busy: 1 });
 			const [top] = await rowsOf(here, (rows) => rows[0]?.row === a, ctx, "A on top");
 			assert.deepEqual(
 				[top?.touchedAt, top?.attention, top?.summary],
-				[300, "working", { run: "busy", busy: 1, answeredAt: 200, main: "1" }],
+				[start + 300, "working", { run: "busy", busy: 1, answeredAt: start + 200, main: "1" }],
 			);
 			const child = presence(
-				await childOf(level, a, (row) => row?.presence.kind === "present" && row.presence.touchedAt === 300, ctx),
+				await childOf(
+					level,
+					a,
+					(row) => row?.presence.kind === "present" && row.presence.touchedAt === start + 300,
+					ctx,
+				),
 			);
 			assert.equal(child.attention, "working");
 			await report(a, {
-				lastMessageAt: 310,
-				answeredAt: 310,
+				lastMessageAt: start + 310,
+				answeredAt: start + 310,
 				run: { kind: "failed", reason: "model_error", detail: "the words" },
 			});
 			const [failed] = await rowsOf(here, (rows) => rows[0]?.attention === "failed", ctx, "A failed");
@@ -182,7 +189,7 @@ describe("a session's row", () => {
 				run: "failed",
 				reason: "model_error",
 				busy: 0,
-				answeredAt: 310,
+				answeredAt: start + 310,
 				main: "1",
 			});
 		});
@@ -333,9 +340,11 @@ describe("archived sessions", () => {
 	it("leave every live list with their workspace and come back restored with their facts and marks", async () => {
 		const leo = await s.n.person("Leo", team);
 		const notes = await s.session("Release notes", {}, project);
-		await report(notes, { lastMessageAt: 900, answeredAt: 900 });
+		const readAt = Date.now();
+		const answer = readAt + 100;
+		await report(notes, { lastMessageAt: answer, answeredAt: answer });
 		await as(leo, async (ctx) => {
-			await read(ctx, notes, 800);
+			await read(ctx, notes, readAt);
 			const active = await selection(ctx, ActiveSessions, team);
 			const here = await selection(ctx, ProjectSessions, project);
 			await rowsOf(active, (rows) => rows.length === 1, ctx, "unread");
@@ -352,13 +361,16 @@ describe("archived sessions", () => {
 			);
 			await s.n.things.setArchived({ parent: project, workspace: notes, archived: false }, context);
 			const [back] = await rowsOf(active, (rows) => rows.length === 1, ctx, "restored");
-			assert.deepEqual([back?.touchedAt, back?.summary?.answeredAt, back?.marks[ReadAt.name]], [900, 900, 800]);
+			assert.deepEqual(
+				[back?.touchedAt, back?.summary?.answeredAt, back?.marks[ReadAt.name]],
+				[answer, answer, readAt],
+			);
 			// Its project archived: the session leaves with it, and comes back with it.
 			await s.n.things.setArchived({ parent: team, workspace: project, archived: true }, context);
 			await rowsOf(active, (rows) => rows.length === 0, ctx, "project archived");
 			await s.n.things.setArchived({ parent: team, workspace: project, archived: false }, context);
 			const [again] = await rowsOf(active, (rows) => rows.length === 1, ctx, "project restored");
-			assert.deepEqual([again?.row, again?.marks[ReadAt.name]], [notes, 800]);
+			assert.deepEqual([again?.row, again?.marks[ReadAt.name]], [notes, readAt]);
 		});
 	});
 });

@@ -17,6 +17,7 @@ import chat from "./chat.module.css";
 import { StartHint } from "./hint.tsx";
 import { Mark, Working } from "./marks.tsx";
 import { messages } from "./messages.ts";
+import { ModePicker } from "./mode-picker.tsx";
 import { Notifier, NotifyNudge } from "./notify.tsx";
 import "./pages.module.css";
 import { hooty } from "./plugin.ts";
@@ -53,6 +54,7 @@ export default defineFacet((_host, self) => {
 	approvals(self);
 	searchCards(self);
 	publishCards(self);
+	composerPart(self, { slot: "footer", part: hooty.id("mode"), component: ModePicker });
 	composerPart(self, { slot: "below", part: hooty.id("start-hint"), component: StartHint });
 	composerPart(self, { slot: "below", part: hooty.id("notify-nudge"), component: NotifyNudge });
 });

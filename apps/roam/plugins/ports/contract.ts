@@ -159,23 +159,14 @@ export type PortsSwitch = Static<typeof PortsSwitch>;
 /** The switches off. */
 const Disabled = arr(PortsSwitch);
 
-/**
- * Port forwards: one seeded in Pi, an `override` kind (as the coding tools: the nearest in effect at a place applies;
- * people at Editor and agents at Admin make one nearer, Override here), one of the agent tools. Its ticks say who sees
- * the forwards of the machines at a place and the tools' switches (Read: `disabled`, and a flag `ForwardsOn` admits
- * by), who opens, makes public and closes them in Settings (Manage: people, an Admin's, and only an owner's, as the
- * forwards go through the owner's relay), whether the agents have the tools (Use: forwarding a port of the machine
- * their conversation works on, each tool while its switch is on; an owner takes the agents' Use away to keep them from
- * forwarding) and who switches the tools (Edit: people at Editor, agents at Admin, as it changes what agents may do).
- * The switches are a value per thing of the plugin's (`ports-kind.ts`). Every forwarding method names the machine,
- * checked for the caller where the thing is held (the machine rule: a person's Use, the agents' Work).
- */
-export const PortsKind = portsPlugin.thing("forwards", {
+/** Hooty v1 includes timed shares. Keep its original contract for existing installations. */
+const PortsKindV1 = portsPlugin.thing("forwards", {
 	// One of the agent tools, under their heading in Settings; implementing it at version 1 keeps the kind's fingerprint.
 	implements: AgentTools,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: { disabled: Disabled },
 	methods: {
@@ -235,7 +226,7 @@ export const PortsKind = portsPlugin.thing("forwards", {
 		switchTool: method(obj({ tool: PortsSwitch, on: bool() }), Disabled),
 	},
 	ticks: {
-		// The switches, and a flag `ForwardsOn` admits a person by.
+		// Version 1 checked this tick before listing forwards.
 		read: { label: messages.message("tickRead"), gives: ["disabled"], atLeast: viewer },
 		use: {
 			label: messages.message("tickUse"),
@@ -257,23 +248,80 @@ export const PortsKind = portsPlugin.thing("forwards", {
 	},
 	// The switches off (a make's), left out all on.
 	input: obj({ disabled: opt(Disabled) }),
-	seed: { name: "Port forwards", input: {} },
+	seed: { name: "Port forward tools", input: {} },
 });
+
+/**
+ * Port forward tools: one seeded in Pi, an `override` kind (as the coding tools: the nearest in effect at a place
+ * applies; people at Editor and agents at Admin make one nearer, Override here), one of the agent tools. They are the
+ * agents' alone: what people see and change of a machine's forwards is its Settings' (`ForwardsOn`), whatever tools a
+ * place has. Its ticks say who sees the tools' switches (Read: `disabled`), whether the agents have the tools (Use:
+ * forwarding a port of the machine their conversation works on, each tool while its switch is on; an owner takes the
+ * agents' Use away to keep them from forwarding) and who switches the tools (Edit: people at Editor, agents at Admin, as
+ * it changes what agents may do). The switches are a value per thing of the plugin's (`ports-kind.ts`). Every
+ * forwarding method names the machine, checked for the agents where the thing is held (the machine rule: their Work).
+ */
+export const PortsKind = PortsKindV1.evolve((e) =>
+	e
+		.removeTick("manage")
+		.removeMethod("open")
+		.removeMethod("setPublic")
+		.removeMethod("close")
+		.removeMethod("share")
+		.removeMethod("changeShare")
+		.removeMethod("stopShare"),
+);
 
 /** A port forwards thing's id. */
 export type PortsId = IdOf<typeof PortsKind>;
 export const PortsId = str<PortsId>();
 
 /**
- * Machine `machine`'s forwards, live, for a person at `workspace` with Read on port forwards `forwards` there who sees
- * the machine there: whether it can forward now (`status`) and its forwards, a whole list by port (a forward opened,
- * made public or closed tells its row alone). Its admission carries the machine's kind.
+ * Machine `machine`'s forwards, live, for a person who sees the machine at `workspace` (the machine rule: Use or Read on
+ * it there), whatever port forward tools the place has: whether it can forward now (`status`) and its forwards, a whole
+ * list by port (a forward opened, made public or closed tells its row alone). An owner with Use on the machine opens,
+ * makes public and closes them, as the forwards go through the owner's relay (checked in the methods: a policy no
+ * rung expresses). Its admission carries the machine's kind.
  */
 export const ForwardsOn = portsPlugin.remote("forwards-on", {
-	version: 1,
-	params: { workspace: WorkspaceId, forwards: PortsId, machine: MachineId },
+	version: 2,
+	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
-	// Hooty：`owner` 决定看不看得到分享的网址。
 	admission: obj({ kind: KindName, owner: bool() }),
 	state: { status: ForwardStatus, forwards: listOf(Forward) },
+	methods: {
+		/** Forwards `port` as the calling person; answers the forward (one per port). */
+		open: method(obj({ port: Port, name: opt(ForwardName), public: opt(bool()) }), Forward),
+		/** Makes `forward` public or private. */
+		setPublic: method(obj({ forward: ForwardId, public: bool() }), Forward),
+		/** Closes `forward`; nothing happens for one gone. */
+		close: method(obj({ forward: ForwardId })),
+		/**
+		 * Hooty：开一个对外分享。`port` 是主人确认时看到的端口，对不上就不开；已经有一个在分享时，要在 `replaces` 里写明顶掉哪个。
+		 */
+		share: method(
+			obj({
+				forward: ForwardId,
+				port: Port,
+				mode: ShareMode,
+				password: opt(str({ max: PASSWORD_MAX })),
+				until: ShareUntil,
+				replaces: opt(str({ max: 64 })),
+			}),
+			Share,
+		),
+		/** 改期限或者重设密码，网址不变。`version` 是主人看到的那一版。 */
+		changeShare: method(
+			obj({
+				forward: ForwardId,
+				share: str({ max: 64 }),
+				version: int(),
+				password: opt(str({ max: PASSWORD_MAX })),
+				until: opt(ShareUntil),
+			}),
+			Share,
+		),
+		/** 停掉分享，网址马上失效；本来就停了也没事。 */
+		stopShare: method(obj({ forward: ForwardId, share: str({ max: 64 }) })),
+	},
 });

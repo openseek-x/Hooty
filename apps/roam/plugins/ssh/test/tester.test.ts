@@ -10,9 +10,12 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import dns from "node:dns/promises";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir, userInfo } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { MessageData } from "@earendil-works/pi-roam/v1";
@@ -21,6 +24,8 @@ import { eventually } from "../../../test/until.ts";
 import { AskpassBroker } from "../askpass.ts";
 import { fingerprintOf } from "../fingerprint.ts";
 import type { TestRun } from "../own.ts";
+import { SOCKET_BYTES } from "../runtime.ts";
+import { socketFolder } from "../socket-folder.ts";
 import { runTest, type TestPlan, type TestSignIn } from "../tester.ts";
 import { freePort, SSHD_SKIP, type Sshd, startSshd } from "./sshd.ts";
 
@@ -33,7 +38,9 @@ let locked: { readonly key: string; readonly publicKey: string };
 before(async () => {
 	if (SSHD_SKIP !== false) return;
 	sshd = await startSshd();
-	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-tester-"));
+	// The runtime's folder in the server: a socket folder, or the master's and the agents' socket paths would not fit.
+	dir = await socketFolder(`pi-ssh-tester-${randomBytes(4).toString("hex")}`, SOCKET_BYTES);
+	await mkdir(dir, { mode: 0o700 });
 	broker = await AskpassBroker.start(dir);
 	plain = newKey("");
 	locked = newKey("open sesame");
@@ -168,7 +175,7 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 		assert.equal(run.status, "passed");
 	});
 
-	it("reach: tells a refused port and a host that doesn't exist", async () => {
+	it("reach: tells a refused port and a host that doesn't exist", async (t) => {
 		const closed = await freePort();
 		const refused = await test({ address: { ...local(), port: closed }, signIn: withKey(plain) });
 		assert.deepEqual(
@@ -176,7 +183,19 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 			["failed", "refused"],
 		);
 		assert.equal(stepOf(refused, "hostKey").status, "skipped", "nothing after a failed step runs");
+		// A wildcard resolver may return a proxy address even for .invalid. Only the missing-host lookup is synthetic.
+		const lookup = dns.lookup;
+		const missingLookup = t.mock.method(dns, "lookup", async (host: string, ...args: unknown[]) => {
+			if (host !== "no-such-host.invalid") return Reflect.apply(lookup, dns, [host, ...args]);
+			throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+		});
+		syncBuiltinESMExports();
+		t.after(() => {
+			missingLookup.mock.restore();
+			syncBuiltinESMExports();
+		});
 		const missing = await test({ address: { host: "no-such-host.invalid" }, signIn: withKey(plain) });
+		assert.equal(missingLookup.mock.callCount(), 1);
 		assert.equal(keyOf(stepOf(missing, "reach").message), "noSuchHost", "a host that doesn't exist");
 	});
 

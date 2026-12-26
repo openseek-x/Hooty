@@ -38,7 +38,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import { Bare, Box, type TestCarrier } from "../../../test/plugins/ports-carrier/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { type Forward, type PortsId, PortsKind, type PortsSwitch } from "../contract.ts";
+import { type Forward, ForwardsOn, type PortsId, PortsKind, type PortsSwitch } from "../contract.ts";
 
 const PORTS = fileURLToPath(new URL("../", import.meta.url));
 
@@ -178,6 +178,34 @@ describe("the forward tools", () => {
 		assert.deepEqual(result.listed.forwards, [result.opened]);
 		assert.deepEqual(result.closed.closed, result.opened);
 		assert.deepEqual(result.after.forwards, []);
+		assert.deepEqual([harness.errors, t.errors], [[], []]);
+	});
+
+	it("keeps the owner's timed share URL out of every agent tool result", async () => {
+		const { harness, machine } = await workingOn(Box.name);
+		await usable(harness);
+		const me = await machineOwner(t, context);
+		const made = await t.host.root(
+			async (ctx) => {
+				const ports = await ctx.get(ForwardsOn, { workspace: things.pi, machine });
+				const { forward } = await ports.open({ port: 5173 }, ctx);
+				return ports.share({ forward, port: 5173, mode: "public", until: { seconds: 3600 } }, ctx);
+			},
+			context,
+			{ principal: me },
+		);
+		assert.ok(made.url);
+		const result = await script(
+			harness,
+			`
+			const listed = await tools.pi__ports__forwards__list({});
+			const opened = await tools.pi__ports__forwards__open({ port: 5173 });
+			const { closed } = await tools.pi__ports__forwards__close({ port: 5173 });
+			return { shares: [listed.forwards[0].share, opened.share, closed.share] };
+		`,
+		);
+		const hidden = { ...made, url: null };
+		assert.deepEqual(result, { shares: [hidden, hidden, hidden] });
 		assert.deepEqual([harness.errors, t.errors], [[], []]);
 	});
 

@@ -60,7 +60,6 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { BranchPicker } from "./branches.tsx";
 import { ChatPending, DecideChatMode, useChatMode, useOtherSender } from "./chat-mode.tsx";
 import { compactAsked } from "./compact-command.ts";
 import { ComposerFooterImpl } from "./composer-footer.tsx";
@@ -75,12 +74,13 @@ import {
 } from "./contract.web.ts";
 import { useConversationHold } from "./conversation-hold.ts";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
-import { conversationDraft } from "./draft.ts";
+import { conversationDraft, draftStoreOf } from "./draft.ts";
 import { ConversationFigures } from "./figures.tsx";
 import { handedOut } from "./handed-sends.tsx";
 import { type Compacting, useCompactContext, useStopRun } from "./menu-commands.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
+import { useEditing } from "./revision.ts";
 import { useTakenBack } from "./taken-back.ts";
 import { useTouch } from "./touch.ts";
 import { useSliceSubscribe } from "./transcript-context.ts";
@@ -198,7 +198,7 @@ function Wired(
 		() => (
 			<ComposerFooterView
 				BuiltIn={ComposerFooterImpl}
-				figures={<ConversationFigures model={model} size={size} />}
+				figures={<ConversationFigures conversation={conversation} model={model} session={session} size={size} />}
 				location={<SessionLocation conversation={conversation} look="icon" session={session} />}
 				pickers={
 					<FooterPicker
@@ -228,6 +228,7 @@ function Wired(
 	// The reader's own queued messages a Stop withdrew come back into this draft.
 	const draft = conversationDraft(session, conversation);
 	useTakenBack(session, conversation, sender, person, draft);
+	const { slot, editing, editDraft } = useEditing(person, draft);
 	// Chat mode, the reader's own: in the main conversation only (a subagent's has a name), where people talk.
 	const mode = useChatMode(session, person);
 	const main = known !== undefined && known.name === null;
@@ -240,6 +241,19 @@ function Wired(
 		async (parts: readonly SendPart[], { whenBusy, to }: SendHow, ctx: Context) => {
 			// A replacement Composer may submit even while the built-in one disables Send.
 			if (pending) throw new Error(t("loading"));
+			if (editing) {
+				if (!compactor || slot.read() !== editing || editing.pending) throw new Error(t("composerUnavailable"));
+				slot.set({ ...editing, pending: true });
+				try {
+					const { entry, through, requestId } = editing;
+					await compactor.revise({ entry, through, requestId, parts: [...parts] }, ctx);
+					slot.remove();
+				} catch (error) {
+					slot.set(editing);
+					throw error;
+				}
+				return;
+			}
 			// Without Configure the text goes to the agent as typed.
 			const asked = compactAsked(parts);
 			if (asked !== undefined && compact !== undefined) {
@@ -255,7 +269,7 @@ function Wired(
 			// The send's request id (the worker drops a repeat of it), no stored id.
 			return sender.submit({ parts: [...parts], whenBusy, to, requestId: uuidv7() }, ctx);
 		},
-		[sender, restore, conversation, compact, host, session, pending, t],
+		[sender, restore, conversation, compact, host, session, pending, t, editing, slot, compactor],
 	);
 	const mentions = useHeld(Mentions, { session, conversation }, NO_READ);
 	// Send's `check`: the reference's own method, one function while Send stays.
@@ -297,27 +311,44 @@ function Wired(
 			{configure === undefined ? null : (
 				<LocationCommand conversation={conversation} kind="conversation" session={session} />
 			)}
-			{main && configure && compactor ? (
-				<BranchPicker
-					key={conversation}
-					worker={compactor}
-					configure={configure}
-					conversation={conversation}
-					busy={busy}
-				/>
-			) : null}
-			<ChatPending value={pending}>
+			<ChatPending value={pending || (!!editing && (busy || editing.pending))}>
 				<Composer
-					draft={draft}
+					key={editing?.requestId ?? draft}
+					draft={editDraft}
 					where={where}
 					send={send}
 					check={check}
 					stop={busy ? stop : undefined}
 					footer={footer}
 					notice={notice}
-					placeholder={pending ? t("loading") : chat?.on === true ? t("placeholderChat") : placeholder}
-					chat={chat}
-					header={header}
+					placeholder={pending ? t("loading") : !editing && chat?.on === true ? t("placeholderChat") : placeholder}
+					chat={editing ? undefined : chat}
+					header={
+						editing ? (
+							<>
+								{header}
+								<StateNotice
+									live
+									text={t("editingMessage")}
+									action={
+										<Notice.Action
+											data-cancel-edit=""
+											disabled={editing.pending}
+											onClick={() => {
+												if (!person || slot.read()?.pending) return;
+												slot.remove();
+												draftStoreOf(host, person, editDraft).sent();
+											}}
+										>
+											{t("cancelEdit")}
+										</Notice.Action>
+									}
+								/>
+							</>
+						) : (
+							header
+						)
+					}
 					ref={onField}
 				/>
 			</ChatPending>

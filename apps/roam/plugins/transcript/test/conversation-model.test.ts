@@ -76,6 +76,43 @@ const now = (flush: () => void) => {
 	return () => {};
 };
 
+it("keeps superseded messages out of earlier pages and direct links even outside the marker window", async () => {
+	const source = feed(140);
+	source.state.value = {
+		...view(121, 140),
+		revisions: {
+			ranges: [
+				{ from: 3, through: 28 },
+				{ from: 52, through: 116 },
+			],
+		},
+	};
+	const model = new ConversationModel(source.ref, now);
+	const stop = model.follow(actionOverlap);
+	try {
+		await eventually(
+			() => model.state(),
+			(value) => value === "ready",
+		);
+		for (const target of ["more", "start"]) {
+			model.loadEarlier(actionOverlap);
+			await eventually(
+				() => model.earlier(),
+				(state) => state === target,
+			);
+		}
+		const held = model.items().flatMap((item) => (item.kind === "entry" ? [item.entry.id] : []));
+		assert.deepEqual(
+			held,
+			Array.from({ length: 140 }, (_, i) => i + 1).filter((id) => id < 3 || (id > 28 && id < 52) || id > 116),
+		);
+		assert.equal(await model.reveal(ids.entry(80), BACKGROUND_CONTEXT), false);
+		assert.equal(await model.reveal(ids.entry(29), BACKGROUND_CONTEXT), true);
+	} finally {
+		stop();
+	}
+});
+
 it("reaches an old sparse entry in two bounded reads and leaves the tail and ordinary paging available", async () => {
 	const idsInHistory = Array.from({ length: 5_000 }, (_, i) => 3 * i + 1);
 	const known = feed(0);

@@ -17,7 +17,7 @@
 // on its line restoring it and opening it, its list kept across navigation; a session's row starting with its name and ending with its time, then its mark (an idle one's
 // box empty), the marks and the times in columns, ⋯ in the time's place on hover, the mark staying; a click on a mark
 // that has no tooltip (any but a failed one's) opening the row.
-// The rest is page stand-ins' (`rail-view.stand-ins.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
+// The rest in component tests (`rail-view.component.test.tsx`, `rail-rename.test.tsx`, `rail-pinned.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -86,8 +86,8 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`[...document.querySelectorAll("[data-coding-level='${w.pi}'] [data-coding-item-of='session']")].filter((e) => e.parentElement.closest("[data-coding-level]").dataset.codingLevel === "${w.pi}").map((e) => e.dataset.codingItem).join() === "${w.loose},${later}"`,
 			);
-			// The sessions first, then the places.
-			assert.deepEqual(await browser.evaluate(itemsAt(w.pi)), [w.loose, later, alpha, w.p3]);
+			// Hooty：项目在前，会话在后。
+			assert.deepEqual(await browser.evaluate(itemsAt(w.pi)), [alpha, w.p3, w.loose, later]);
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
 			// One step: the row's arrival address pushed, replaced in place by the app's full address once it is located.
@@ -197,7 +197,7 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 			const at = (ms: number) => epochPlus(epochNow(), ms);
 			const busy = { run: "busy", busy: 1, answeredAt: 0, main: ROOT_MAIN } as const;
 			const loose = { touchedAt: at(-23 * 3_600_000), attention: "working", summary: busy } as const;
-			const fix = { touchedAt: at(0), attention: "failed", summary: { ...busy, reason: REASON } } as const;
+			const fix = { touchedAt: at(0), attention: "failed", summary: { ...busy, reason: "no_model" } } as const;
 			await setRowFacts(things, SessionWorkspace, { row: w.loose, ...loose }, ctx);
 			await setRowFacts(things, SessionWorkspace, { row: w.deployFix, ...fix }, ctx);
 			const old = { touchedAt: at(-120 * 86_400_000), attention: "none" } as const;
@@ -206,7 +206,8 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 		}, context);
 	}
 
-	const REASON = "The model refused the request.";
+	/** What a person reads of the reason the worker reports ("no_model"). */
+	const REASON = "No model available";
 	const status = (session: string) => `[data-coding-item='${session}'] [data-coding-status]`;
 	const time = (session: string) => `[data-coding-item='${session}'] [data-coding-session-time]`;
 	/** An element's box edge (`left`, `right`) or centre, by its selector. */

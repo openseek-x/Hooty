@@ -12,12 +12,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { ReactNode } from "react";
 import styles from "./approval.module.css";
-import { CommandApproval } from "./guard.ts";
-import type { Risk } from "./guard-rules.ts";
+import { CommandApproval, ToolApproval } from "./guard.ts";
+import { type Risk, reviewLine } from "./guard-rules.ts";
 import { messages } from "./messages.ts";
 import { DAYS, PublishApproval } from "./publishing.ts";
 
 type Command = Static<typeof CommandApproval.input>;
+type Tool = Static<typeof ToolApproval.input>;
 type Publish = Static<typeof PublishApproval.input>;
 type Props<Input> = RequestFormProps<Input, { allow: boolean }>;
 
@@ -34,6 +35,7 @@ const WORDS = {
 	data: "riskData",
 	app: "riskApp",
 	self: "riskSelf",
+	review: "riskReview",
 	any: "riskAny",
 } as const satisfies Record<Risk, string>;
 
@@ -44,6 +46,12 @@ export function approvals(self: FacetSelf): void {
 		description: Why,
 		keepDraft: true,
 	});
+	requestForm(self, ToolApproval, ToolForm, {
+		title: messages.message("askTitle"),
+		icon: TerminalIcon,
+		description: ToolWhy,
+		keepDraft: true,
+	});
 	requestForm(self, PublishApproval, PublishForm, {
 		title: messages.message("askTitle"),
 		icon: PublicIcon,
@@ -52,14 +60,56 @@ export function approvals(self: FacetSelf): void {
 	});
 }
 
+function ToolWhy({ input }: { readonly input: Tool }) {
+	const { t } = useMessages(messages);
+	return t(input.tool === "write" ? "toolWrite" : input.tool === "edit" ? "toolEdit" : "toolUse");
+}
+
+function ToolForm(props: Props<Tool>) {
+	const { tool, args } = props.input;
+	const file = tool === "write" || tool === "edit" ? filePreview(tool, args) : undefined;
+	return (
+		<Approval {...props}>
+			<Text>{file?.path ?? tool}</Text>
+			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: 键盘滚动查看完整工具参数。 */}
+			<pre className={styles.command} data-hooty-tool={tool} tabIndex={0}>
+				{file?.content ?? <CodeText code={args} language="json" />}
+			</pre>
+		</Approval>
+	);
+}
+
+function filePreview(tool: "write" | "edit", args: string) {
+	try {
+		const file = JSON.parse(args);
+		if (typeof file?.path === "string")
+			return {
+				path: file.path,
+				content: tool === "write" && typeof file.content === "string" ? file.content : undefined,
+			};
+	} catch {
+		// 不能还原成文件操作时仍展示完整原始参数。
+	}
+	return undefined;
+}
+
 function Why({ input }: { readonly input: Command }) {
 	const { t } = useMessages(messages);
 	return t(WORDS[input.risk]);
 }
 
 function CommandForm(props: Props<Command>) {
+	const { t } = useMessages(messages);
+	const line = props.input.risk === "review" ? reviewLine(props.input.command) : undefined;
 	return (
 		<Approval {...props}>
+			{props.input.risk === "review" && <Text>{t("reviewCode")}</Text>}
+			{line && (
+				<div className={styles.evidence} data-hooty-review-line={line.line}>
+					<Text>{t("reviewLine", line.line)}</Text>
+					<code>{line.text}</code>
+				</div>
+			)}
 			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: 命令长了要能用键盘滚动。 */}
 			<pre className={styles.command} data-hooty-command="" tabIndex={0}>
 				<CodeText code={props.input.command} language="bash" />
