@@ -43,17 +43,20 @@
 }
 
 /*
- * Where the browser has no scroll anchoring (Safari before 27), the scroller stands on its end: its scroll position
+ * Where the browser has no reliable scroll anchoring, the scroller stands on its end: its scroll position
  * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
  * (`edges.ts`).
  */
 .scroller[data-reversed] {
 	display: flex;
 	flex-direction: column-reverse;
+	overflow-anchor: none;
 }
 
 .scroller[data-reversed] > .content {
 	flex: none;
+	/* Short conversations still start at the top of the viewport. */
+	min-block-size: 100%;
 }
 
 /*

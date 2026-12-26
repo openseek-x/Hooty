@@ -1,4 +1,4 @@
-// The list's fallback where the browser has no scroll anchoring (Safari before 27; `plain-list.tsx`): the reader's
+// The list's fallback where the browser has no reliable scroll anchoring (`plain-list.tsx`): the reader's
 // first visible row, and the one scroll position that puts it back where it was once rows around it changed. The
 // scroller stands on its end there, so only rows below the reader (an answer streaming) move it. Only ever written at
 // rest: iOS undoes a position written under a finger or a fling and stops the fling, and macOS draws it for a frame
@@ -39,5 +39,6 @@ export function keptAt(scroller: HTMLElement, kept: readonly KeptRow[]): number 
 	const row = kept.find((each) => each.element.isConnected && each.element.dataset.scrollAnchor === each.anchor);
 	if (row === undefined) return undefined;
 	const moved = row.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - row.top;
-	return Math.abs(moved) < 0.5 ? undefined : scroller.scrollTop + moved;
+	// WebKit truncates fractional writes. Rounding keeps successive prepends from drifting in the same direction.
+	return Math.abs(moved) < 0.5 ? undefined : Math.round(scroller.scrollTop + moved);
 }

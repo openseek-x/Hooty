@@ -49,16 +49,16 @@ describe("the fallback keeping the reader's row", () => {
 			"the first visible rows and their tops",
 		);
 		assert.equal(keptAt(scroller, kept), undefined, "nothing moved: no write");
-		// A page of 300 px arrives below the edge: the reader's row goes down by it, the position follows.
-		add("p1", 300, rowsBox.children[1]);
-		assert.equal(keptAt(scroller, kept), 450);
+		// Round a fractional page height before WebKit can truncate it.
+		add("p1", 300.75, rowsBox.children[1]);
+		assert.equal(keptAt(scroller, kept), 451);
 		// The reader's row's element holds another row now (a run's row keyed after the row before it): the next one is
 		// put back.
 		kept[0]!.element.dataset.scrollAnchor = "r0";
-		assert.equal(keptAt(scroller, kept), 450);
+		assert.equal(keptAt(scroller, kept), 451);
 		// The next one left (a gap filled, 100 px less above the one after it): the one after it.
 		kept[1]!.element.remove();
-		assert.equal(keptAt(scroller, kept), 350);
+		assert.equal(keptAt(scroller, kept), 351);
 	});
 
 	it("never keeps the top edge: at the top the first row below it is the reader's", async () => {

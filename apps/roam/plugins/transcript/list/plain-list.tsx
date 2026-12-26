@@ -19,17 +19,16 @@
 // would be carried page by page to the conversation's start. Chromium keeps no row at the scroller's first pixel at
 // all, so there no earlier page is asked for: the list steps a pixel down first (once no finger is down).
 //
-// Where the browser has no scroll anchoring (Safari before 27), nothing keeps the reader's row on its own, and Safari
+// Where the browser has no reliable scroll anchoring, nothing keeps the reader's row on its own, and Safari
 // drops a write while its scroll moves (iOS stops the fling, macOS draws it for a frame and goes on from where it was).
-// So the scroller stands on the side that doesn't change (`edges.ts`): on its end while nothing grows there
+// So the scroller stands on its end (`edges.ts`) while following it or while nothing grows there
 // (`flex-direction: column-reverse`: rows coming or changing above the reader, an earlier page, rows drawn again, a
-// message folding, move nothing, with no write, also during a flick), on its top while a run goes on (an answer growing
-// below the reader moves nothing; rows above are drawn only at rest then). It turns at rest, with one write. What still
+// message folding, move nothing, with no write, also during a flick), on its top while reading during a run (an answer
+// growing below the reader moves nothing; rows above wait for rest). It turns at rest, with one write. What still
 // moves the reader is put back at rest by a small fallback (`keep-row.ts`), with one write.
 //
-// WebKit has scroll anchoring from Safari 27 on, but keeps no row while a flick glides (`GLIDE_KEEPS_ROW`): rows drawn
-// above then throw the reader up by their height, still near the top, so the next ones follow at once, to the
-// conversation's start within a second. There rows above are drawn at rest only, further ahead.
+// WebKit can report scroll anchoring yet lose the row even after a flick rests. Each prepend then leaves the list
+// near the top and triggers another. Use the same fallback there, still drawing rows above only at rest.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
@@ -45,19 +44,9 @@ import styles from "./plain-list.module.css";
 import { RowIndex } from "./row-index.ts";
 import { RowsAbove } from "./rows-above.ts";
 
-/**
- * Whether the browser keeps the reader's row by itself (scroll anchoring). Where it doesn't (Safari before 27), the
- * scroller stands on its end (`edges.ts`), so rows coming or changing above the reader move nothing with no write; a
- * small fallback (`keep-row.ts`) puts the reader's row back at rest when rows below it change (Safari drops a write
- * while its scroll moves: iOS stops the fling, macOS draws it for a frame and goes on from where it was).
- */
-const ANCHORS = typeof CSS === "undefined" || CSS.supports("overflow-anchor", "auto");
-
-/**
- * Whether the browser's scroll anchoring also keeps the reader's row while a flick glides. WebKit's doesn't (27, iOS and
- * macOS), and no feature of the anchoring says so: WebKit is told by a font only it has.
- */
-const GLIDE_KEEPS_ROW = typeof CSS === "undefined" || !CSS.supports("font", "-apple-system-body");
+/** The CSS feature test alone can't tell whether an earlier page will keep the reader's row in WebKit. */
+const HAS_ANCHORING = typeof CSS === "undefined" || CSS.supports("overflow-anchor", "auto");
+const WEBKIT = typeof CSS !== "undefined" && CSS.supports("font", "-apple-system-body");
 
 /** Rows drawn as a conversation opens at its end, and what stays drawn back at the end and at rest. */
 export const KEEP_ROWS = 30;
@@ -74,7 +63,7 @@ const AHEAD_ROWS = 3 * STEP_ROWS;
  * Within this many viewports of the top, rows let go of are drawn again, or earlier entries load. More where that waits
  * for the list's rest, so a flick seldom reaches the top of the drawn rows.
  */
-const EARLIER_WITHIN = GLIDE_KEEPS_ROW ? 3 : 10;
+const EARLIER_WITHIN = WEBKIT ? 10 : 3;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
@@ -199,7 +188,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		edge: true,
 		start: 1,
 		first: undefined as string | undefined,
-		/** Whether the browser keeps no row (no scroll anchoring): the list's fallback (`keep-row.ts`) does. */
+		/** Whether the list keeps the row itself (`edges.ts`, `keep-row.ts`). */
 		fallback: false,
 		/** The reader's first visible rows as read at rest, for the fallback. */
 		kept: [] as readonly KeptRow[],
@@ -375,9 +364,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			// Standing on its top, rows drawn above would move the reader while they scroll: they wait for rest.
 			if (top >= EARLIER_WITHIN * view || (s.fallback && !reversed(element) && gestured())) return;
-			const waits = !s.fallback && !GLIDE_KEEPS_ROW && gestured();
+			const waits = WEBKIT && HAS_ANCHORING && gestured();
 			// No browser keeps a row at the first pixel: a step down first. A scroller standing on its end needs none.
-			if (top < 1 && !s.fallback && !waits) {
+			if (top < 1 && !s.fallback) {
 				// At the first pixel a flick has ended (it ran into the top): only a finger still down holds the step back.
 				if (room >= 1 && s.gesture?.pressed !== true && (above || latest.current.earlier)) write(1);
 			} else if (above) {
@@ -497,18 +486,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, [own]);
 
 	/**
-	 * Moves the position by whoever owns it, after a layout or the chrome's mark changed (`fromChrome`: its restore starts
-	 * or ends); then draws or lets go of rows, and answers the chrome.
-	 */
-	/**
-	 * Where the browser keeps no row, the scroller stands on its end, or on its top while rows at the end may grow (see
-	 * the file's head). It turns only at rest, keeping what the reader sees with one write.
+	 * Open at the end even during a run: WebKit can undo the opening pin as the composer appears. Switch to the
+	 * top for a growing answer only once the reader is away from the end and the gesture has settled.
 	 */
 	const turn = useCallback(() => {
 		const element = scroller.current;
 		const s = state.current;
 		if (element === null || !s.fallback || s.hidden || gestured()) return;
-		const onEnd = !latest.current.growing;
+		const onEnd = !latest.current.growing || s.owner.kind === "end";
 		if (reversed(element) === onEnd) return;
 		const fromTop = element.scrollTop - startTop(element);
 		if (onEnd) element.dataset.reversed = "";
@@ -517,6 +502,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		readKept();
 	}, [gestured, readKept, write]);
 
+	/**
+	 * Moves the position by whoever owns it, after a layout or the chrome's mark changed (`fromChrome`: its restore starts
+	 * or ends); then draws or lets go of rows, and answers the chrome.
+	 */
 	const afterLayout = useCallback(
 		(fromChrome = false) => {
 			const s = state.current;
@@ -679,9 +668,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const s = state.current;
 			// A pane hidden from its start: its observer reports no first size of 0, only the size it shows at.
 			s.hidden = element.clientHeight === 0;
-			s.fallback = !ANCHORS;
-			// It starts on its end unless rows at the end grow already (`turn`).
-			if (s.fallback && !latest.current.growing) element.dataset.reversed = "";
+			s.fallback = !HAS_ANCHORING || WEBKIT;
+			if (s.fallback) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
 			const gesture = new ScrollGesture(settled, () => element.scrollTop !== s.lastTop, {
 				frame: (callback) => {

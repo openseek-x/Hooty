@@ -54,6 +54,12 @@ const it = inParts(each);
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 
+// WebKit advertises anchoring but may not keep the row even once scrolling stops.
+const WEBKIT = `(() => {
+	const supports = CSS.supports.bind(CSS);
+	CSS.supports = (property, value) => value === "-apple-system-body" ? true : value === undefined ? supports(property) : supports(property, value);
+})()`;
+
 /** Who makes the sessions: the test. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
@@ -2040,14 +2046,45 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// WebKit 27 has scroll anchoring, but keeps no row while a flick glides: rows drawn above threw the reader up by
-			// their height, still near the top, so the next ones followed at once, to the conversation's start within a second
-			// (seen on iOS and macOS). Chromium keeps the row, so what is checked is the rule: no row drawn above meanwhile.
+			// A page of long tool runs collapses to a few rows. The first small wheel turn is already close enough
+			// to the top to load more. A lost anchor used to keep loading pages until the conversation's start.
+			for (const busy of [false, true]) {
+				it(`the first wheel turn from the end moves only by its own distance as history loads (${busy ? "running" : "idle"})`, async () => {
+					const webkit = await beforeLoad(w.page.browser, WEBKIT);
+					try {
+						const long = await w.session("First wheel");
+						await w.writer(long, async (probe) => {
+							await probe.seed({ from: w.reader, count: 600, callsPerTurn: 10 }, context);
+							if (busy) await probe.busy({ on: true }, context);
+						});
+						await w.show(long);
+						await settled(w);
+						const before = await scrolled(w.page.browser);
+						assert.ok(before.atEnd, "opened at the end");
+						assert.equal(before.top, 0, "the end is the origin even when opening a running conversation");
+						const reading = before.rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+						await read(w, `document.querySelector("[data-transcript-scroller]").style.overflowAnchor = "none"`);
+						await wheel(w.page.browser, -100);
+						await w.page.browser.wait(
+							`document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length > ${before.rows.length}`,
+						);
+						await settled(w);
+						const after = (await scrolled(w.page.browser)).rows.find((row) => row.key === reading.key);
+						assert.ok(
+							after !== undefined && Math.abs(after.top - reading.top - 100) <= 1,
+							`one wheel turn moved the row by 100 px (${reading.top} to ${after?.top})`,
+						);
+						await w.page.browser.click(TO_END);
+						await w.page.browser.wait(`!(${TO_END_SHOWN})`);
+						assert.ok((await rested(w)).atEnd, "back at the end");
+					} finally {
+						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+					}
+				});
+			}
+
 			it("where a glide keeps no row, draws rows above only once the reader's scroll rests, their row in place", async () => {
-				const webkit = await beforeLoad(
-					w.page.browser,
-					`(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (property, value) => value === "-apple-system-body" ? true : value === undefined ? supports(property) : supports(property, value); })()`,
-				);
+				const webkit = await beforeLoad(w.page.browser, WEBKIT);
 				try {
 					const long = await w.session("Glide keeps no row");
 					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
@@ -2057,7 +2094,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					// A finger down (its glide counts the same), the list near the top of its drawn rows.
 					await read(
 						w,
-						`(() => { const s = document.querySelector("[data-transcript-scroller]"); s.dispatchEvent(new Event("touchstart")); s.scrollTop = 600; return true; })()`,
+						`(() => {
+							const s = document.querySelector("[data-transcript-scroller]");
+							s.style.overflowAnchor = "none";
+							s.dispatchEvent(new Event("touchstart"));
+							s.scrollTop -= s.scrollHeight - s.clientHeight - 600;
+							return true;
+						})()`,
 					);
 					await w.page.browser.wait(TO_END_SHOWN);
 					await frames(w.page.browser, 5);
