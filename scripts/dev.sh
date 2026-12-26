@@ -38,7 +38,7 @@ case "${1:-}" in
     base=$(git log -1 --format=%H --grep='^上游 Pi ' HEAD)
     [[ -n $base ]] || base=$(git rev-parse --verify --quiet upstream) || { echo '找不到上游原版的提交，没法列出改动（是不是只下载了部分历史？）' >&2; exit 1; }
     changed=()
-    while IFS= read -r file; do changed+=("${file#apps/roam/}"); done < <(git diff --name-only --diff-filter=d "$base" -- apps/roam)
+    while IFS= read -r -d '' file; do changed+=("${file#apps/roam/}"); done < <(git diff --name-only -z --diff-filter=d "$base" -- apps/roam)
     if ((${#changed[@]})); then
       (cd apps/roam && ../../node_modules/.bin/biome check --error-on-warnings --no-errors-on-unmatched "${changed[@]}") || failed=1
     fi
