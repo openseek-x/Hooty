@@ -189,8 +189,7 @@ export async function conversationStandIn(
 								return at >= 0;
 							}, ctx);
 						},
-						branches: async () => [params.conversation],
-						fork: answer("fork"),
+						revise: answer("revise"),
 						compact: answer("compact"),
 						cancelCompaction: answer("cancelCompaction"),
 						abort: (ctx: Context) =>

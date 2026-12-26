@@ -237,10 +237,6 @@
 		--semantic-number-opacity-message-pending: 0.88;
 	}
 
-	[data-transcript-action="fork"] svg {
-		transform: rotate(90deg);
-	}
-
 	/* 没有操作栏的消息，时间仍浮在气泡左边。 */
 	[data-transcript-user="own"] > :first-child > :last-child:has(> time) {
 		position: absolute;

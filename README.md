@@ -29,7 +29,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 | 文件（`apps/roam/` 下） | 改了什么 | 为什么不用插件 |
 |---|---|---|
-| `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant`、`test/conversation-stand-in.ts` | 消息下方支持复制、分支、回退和编辑；分支选择器在输入框上方。回退和编辑从发送前分支，保留原对话与草稿，不回滚文件 | 消息行没有操作扩展点，分支需要在会话进程里读取真实历史 |
+| `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant`、`test/conversation-stand-in.ts` | 消息下方支持编辑、回到这里和复制。编辑发送后在当前对话替换该条及后续内容，保留原草稿，不回滚文件 | 消息行没有操作扩展点，`plugins/harness/` 和会话进程在同一事务中更新模型上下文与可见记录 |
 | `plugins/home/server.ts` | 全新安装默认打开新会话 | 上游只允许在没设置过时占位，插件抢不过自带首页 |
 | `plugins/coding/rail-sections.tsx` | 侧边栏先列项目，再列会话 | 列表顺序写死，用样式调会和键盘顺序对不上 |
 | `plugins/coding/rail-new.tsx` | 按钮写“新会话”，不写“新建” | 没有替换点，上游另有现成的词 |

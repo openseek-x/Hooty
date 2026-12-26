@@ -329,20 +329,3 @@
 	block-size: auto;
 	margin-inline-start: var(--semantic-dimension-space-gap-medium);
 }
-
-.branches {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.branches select {
-	color: inherit;
-	font: inherit;
-	background: transparent;
-	border: 0;
-	cursor: pointer;
-	min-block-size: var(--semantic-dimension-size-medium);
-}

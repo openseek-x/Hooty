@@ -127,9 +127,8 @@ function feed(admit: Admit<typeof AgentConversation, PiRoamPrincipal>): StandIn 
 						calls.answer({ contract: AgentConversation.name, params, method: "withdraw", args }, ctx),
 					take: (args, ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "take", args }, ctx),
-					branches: async () => [params.conversation],
-					fork: (args, ctx) =>
-						calls.answer({ contract: AgentConversation.name, params, method: "fork", args }, ctx),
+					revise: (args, ctx) =>
+						calls.answer({ contract: AgentConversation.name, params, method: "revise", args }, ctx),
 					compact: (args, ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "compact", args }, ctx),
 					cancelCompaction: (args, ctx) =>

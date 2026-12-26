@@ -341,7 +341,7 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
 		// Hooty：别的机器要用会话自己的身份去连。调用的人没带上时在这里补，不然提前读那边的 AGENTS.md 会失败，第一次回答就看不到它。
 		env: (location, context) => opened.value.parts.env(location, withChordHost(runtime.value.host, context)),
 		ready,
-		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat }, context) => {
+		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat, admit }, context) => {
 			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))
 				throw invalid("args", `harness: ${entry.kind} is an entry kind the transcript draws itself`);
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
@@ -359,6 +359,7 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
 			const draft = inputDraft(author, expanded.text, placed, entry, chat);
+			if (admit) return admit(target, { ...draft, requestId, whenBusy });
 			return (await target.submit({ ...draft, requestId, whenBusy }, context)).id;
 		},
 	};

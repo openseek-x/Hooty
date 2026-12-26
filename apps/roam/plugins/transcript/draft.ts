@@ -89,7 +89,7 @@ export function useDraftStore(person: PersonId | undefined, draft: string): Draf
 export function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
 	// A person's id (a UUID) holds no `:`; the draft's key, the placing view's text, comes last.
 	const part = `${person}:${draft}`;
-	const words = slotOf(host, DraftWords, part);
+	const words = slotOf(host, draft.endsWith("/revision") ? RevisionWords : DraftWords, part);
 	let store = stores.get(words);
 	if (store === undefined) {
 		store = draftStore(words, slotOf(host, Drafts, part));
@@ -99,6 +99,8 @@ export function draftStoreOf(host: Host, person: PersonId, draft: string): Draft
 }
 
 const EMPTY: Message = [];
+// An edit is a separate, temporary field. Never overwrite or persist it as the normal draft.
+const RevisionWords = transcriptWeb.pageSlot<Message>("revision-words", { initial: EMPTY });
 
 /**
  * Every draft's words (its upload chips left out), by person and draft key: stored per person and device, given up last
@@ -149,7 +151,7 @@ type Restored = { readonly send: number; readonly message: Message };
  */
 function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): DraftStore {
 	const focusers = new Set<(why: FocusAsked) => void>();
-	// Editing on a fresh branch fills the draft before its composer mounts.
+	// Editing a sent message fills the draft before its composer mounts.
 	let focusEdit = false;
 	let shown: { readonly words: Message; readonly state: DraftState; readonly draft: Draft } | undefined;
 	const read = (): Draft => {

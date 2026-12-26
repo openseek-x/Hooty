@@ -1,18 +1,11 @@
 import { CopyButton, IconButton, Message, Tooltip } from "@earendil-works/elanor-react";
 import type { EntryId } from "@earendil-works/pi-durable";
-import {
-	CallSplitIcon,
-	ConfirmPopover,
-	EditIcon,
-	HistoryIcon,
-	useMessages,
-	useNarrowViewport,
-} from "@earendil-works/pi-roam/v1/web";
+import { ConfirmPopover, EditIcon, HistoryIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { type ReactElement, use } from "react";
-import { BranchContext } from "../branches.tsx";
 import { saidValue } from "../chips.tsx";
 import type { ShownMention } from "../content.ts";
 import { messages } from "../messages.ts";
+import { RevisionContext } from "../revision.ts";
 import styles from "./rows.module.css";
 
 /**
@@ -41,24 +34,6 @@ export function ActionTip({ label, children }: { readonly label: string; readonl
 	);
 }
 
-export function ForkButton({ entry }: { readonly entry: EntryId }) {
-	const branches = use(BranchContext);
-	const { t } = useMessages(messages);
-	if (!branches) return null;
-	return (
-		<ActionTip label={t("forkHere")}>
-			<IconButton
-				aria-label={t("forkHere")}
-				data-transcript-action="fork"
-				disabled={branches.disabled}
-				onClick={() => void branches.make(entry, "fork")}
-			>
-				<CallSplitIcon />
-			</IconButton>
-		</ActionTip>
-	);
-}
-
 /** Committed inputs only. Copy the original words, not the sender block or the expanded mentions. */
 export function SentActions({
 	entry,
@@ -69,24 +44,24 @@ export function SentActions({
 	readonly text: string;
 	readonly mentions: readonly ShownMention[];
 }) {
-	const branches = use(BranchContext);
+	const actions = use(RevisionContext);
 	const { t } = useMessages(messages);
 	return (
 		<Message.Actions className={styles.messageActions} data-transcript-actions="">
-			<ForkButton entry={entry} />
-			{branches && (
+			{actions && (
 				<>
 					<ConfirmPopover
+						key={actions.through}
 						title={t("rewindTitle")}
 						text={t("rewindText")}
 						act={t("rewindHere")}
-						onConfirm={() => branches.make(entry, "rewind")}
+						onConfirm={() => actions.rewind(entry)}
 						trigger={
 							<IconButton
 								aria-label={t("rewindHere")}
 								title={t("rewindHere")}
 								data-transcript-action="rewind"
-								disabled={branches.disabled}
+								disabled={actions.disabled}
 							>
 								<HistoryIcon />
 							</IconButton>
@@ -96,8 +71,8 @@ export function SentActions({
 						<IconButton
 							aria-label={t("editMessage")}
 							data-transcript-action="edit"
-							disabled={branches.disabled}
-							onClick={() => void branches.make(entry, saidValue(text, mentions))}
+							disabled={actions.disabled}
+							onClick={() => actions.edit(entry, saidValue(text, mentions))}
 						>
 							<EditIcon />
 						</IconButton>
