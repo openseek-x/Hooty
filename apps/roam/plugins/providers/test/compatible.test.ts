@@ -131,6 +131,73 @@ describe("a compatible endpoint's first model", () => {
 	});
 });
 
+describe("adaptive thinking on a compatible endpoint", () => {
+	it("loads the shipped thinking default for saved and newly added models without changing the configuration", async () => {
+		const { maker, ws, thing } = await made("Claude");
+		const opus = "claude-opus-5-5" as ModelId;
+		const sonnet = "claude-sonnet-5-5" as ModelId;
+		const config = {
+			...CONNECTION,
+			api: "anthropic-messages",
+			models: [{ id: opus, reasoning: true, compat: { supportsTemperature: false } }],
+		};
+		await holding(maker, ws, thing, (ref) =>
+			ref.replaceConfig!({ revision: ref.config!.value.revision, config }, context),
+		);
+		s = await s.restart();
+		const account = await s.host.get(
+			ModelProviderAccount,
+			{ provider: thing, providerType: COMPATIBLE_TYPE },
+			context,
+		);
+		const before = (await account.bound({ model: opus }, context))!;
+		const saved = before.definition as Model<Api>;
+		assert.deepEqual(saved.compat, { supportsTemperature: false, forceAdaptiveThinking: true });
+		assert.equal(saved.baseUrl, CONNECTION.baseUrl);
+		assert.equal((await account.bound({ model: opus }, context))?.revision, before.revision);
+		await holding(maker, ws, thing, async (ref) => {
+			assert.deepEqual(ref.config!.value.models, config.models);
+			const definition = { id: sonnet, reasoning: true };
+			await ref.setModel!({ model: sonnet, definition }, context);
+			const view = await ref.model!({ model: sonnet }, context);
+			assert.deepEqual(view.effective.compat, { forceAdaptiveThinking: true });
+		});
+		const added = (await account.definition({ model: sonnet }, context)) as Model<Api>;
+		assert.deepEqual(added.compat, { forceAdaptiveThinking: true });
+	});
+
+	it("respects explicit choices and leaves other APIs, unknown IDs and non-reasoning models alone", async () => {
+		const { maker, ws, thing } = await made("Overrides");
+		const disabled = { forceAdaptiveThinking: false };
+		const config = {
+			...CONNECTION,
+			api: "anthropic-messages",
+			models: [
+				{ id: "claude-opus-5-5", reasoning: true, compat: disabled },
+				{ id: "claude-sonnet-5-5", reasoning: true },
+				{ id: "claude-opus-5", reasoning: true, api: "openai-completions" },
+				{ id: "claude-opus-5-5-alias", reasoning: true },
+				{ id: "claude-sonnet-5", reasoning: false },
+				{ id: "claude-haiku-4-5", reasoning: true },
+			],
+			modelOverrides: { "claude-sonnet-5-5": { compat: disabled } },
+		};
+		await holding(maker, ws, thing, async (ref) => {
+			const saved = await ref.replaceConfig!({ revision: ref.config!.value.revision, config }, context);
+			for (const [index, { id }] of config.models.entries()) {
+				const view = await ref.model!({ model: id as ModelId }, context);
+				assert.deepEqual(view.effective.compat, index < 2 ? disabled : undefined, id);
+			}
+			const model = "claude-sonnet-5-5" as ModelId;
+			await ref.replaceConfig!(
+				{ revision: saved.revision, config: { ...config, compat: disabled, modelOverrides: {} } },
+				context,
+			);
+			assert.deepEqual((await ref.model!({ model }, context)).effective.compat, disabled);
+		});
+	});
+});
+
 describe("a compatible endpoint's added model naming its connection's API", () => {
 	// A reviewer's reproduction: a model naming the connection's own API was counted a new route, its key dropped.
 	it("keeps the endpoint signed in: the same API is no route of its own", async () => {
