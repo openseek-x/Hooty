@@ -8,11 +8,11 @@
 #     channel of PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, with Sparkle's other keys as App/Info.plist sets them;
 #   - hold the pinned Node (scripts/pins/pins.env), which, like Chromium, needs JIT entitlements;
 #   - hold native code (Mach-O, ELF, PE, found by content) only where it belongs: the app's executable, Sparkle's
-#     framework, the payload's code of scripts/pins/payload-code.txt (each of its one architecture), and pi-env's
+#     framework, the desktop plugin's one helper, the payload's code of scripts/pins/payload-code.txt, and pi-env's
 #     daemons for the other systems, which Pi Roam sends to the machines it reaches.
 #
 # Then it signs the payload's code (each with its identifier; Node and Chromium with scripts/pins/node.entitlements), writes the
-# payload's MANIFEST (each file's sha256 and size, which the app's copy checks), signs Sparkle's parts
+# payload's MANIFEST (each file's sha256 and size, which the app's copy checks), signs the helper, Sparkle's parts
 # (scripts/pins/sparkle-code.txt) and the app (App/Pi.entitlements), verifies the whole bundle, and checks each
 # signature: its identifier, its entitlements exactly as listed, and for a release the team, the hardened runtime and a
 # secure timestamp.
@@ -88,12 +88,52 @@ echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/nu
 # The manifest's lines cannot hold a newline, and shasum escapes a backslash.
 odd="$(find "$runtime" \( -name $'*\n*' -o -name '*\\*' \) -print -quit)"
 [ -z "$odd" ] || fail "a payload path holds a newline or a backslash: $odd"
+# The helper has its own TCC identity. It stays in the signed application, never in the mutable runtime copy.
+plugins="$runtime/pi-roam/node_modules/@earendil-works/pi-roam/plugins"
+computer="$plugins/hooty-computer"
+helper_path="Contents/Helpers/Hooty Computer.app"
+bridge_path="$helper_path/Contents/MacOS/ComputerBridge"
+helper="$app/$helper_path"
+if [ -e "$computer" ] || [ -e "$plugins/hooty-ui" ] || [ -e "$plugins/hooty-browser" ]; then
+	[ -f "$computer/plugin.json" ] && jq -e '.name == "hooty.computer"' "$computer/plugin.json" >/dev/null ||
+		fail "missing hooty.computer plugin"
+	[ -d "$helper" ] && [ ! -L "$app/Contents/Helpers" ] && [ ! -L "$helper" ] || fail "missing or linked $helper_path"
+	# Only the plist and the executable belong in this unsigned app. No links, profiles or Lab resources.
+	odd="$(cd "$helper" && find . \( -type l -o -type f -links +1 -o \
+		-type f ! -path ./Contents/Info.plist ! -path ./Contents/MacOS/ComputerBridge \) -print -quit)"
+	[ -z "$odd" ] || fail "unexpected file or link in $helper_path: $odd"
+	[ -x "$app/$bridge_path" ] && [ "$(lipo -archs "$app/$bridge_path" 2>/dev/null)" = arm64 ] ||
+		fail "$bridge_path is no arm64 executable"
+	plutil -convert json -o - "$helper/Contents/Info.plist" | jq -e --arg id "$bundle_id.computer" '
+		.CFBundleIdentifier == $id and .CFBundleExecutable == "ComputerBridge" and
+		.CFBundlePackageType == "APPL" and .CFBundleShortVersionString == "0.6.0" and
+		.LSMinimumSystemVersion == "26.2" and .LSUIElement == true and
+		(.NSAccessibilityUsageDescription | type == "string" and test("\\S"))
+	' >/dev/null || fail "invalid $helper_path metadata for $bundle_id.computer"
+else
+	[ ! -e "$helper" ] && [ ! -L "$helper" ] || fail "$helper_path without hooty.computer"
+	helper=""
+fi
 for entitlements in App/Pi.entitlements scripts/pins/node.entitlements; do
 	plutil -lint -s "$entitlements" || fail "$entitlements is no valid property list"
 done
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+# A profile is optional. Without one the helper gets no Keychain entitlement;
+# it cannot remember an application. Never sign an unverified copy of a profile.
+computer_rights=""
+if [ -n "${HOOTY_COMPUTER_PROFILE:-}" ]; then
+	[ -n "$helper" ] && [ "$identity" != "-" ] || fail "a Computer profile requires its Developer ID helper"
+	[[ "$HOOTY_COMPUTER_PROFILE" == /* && -f "$HOOTY_COMPUTER_PROFILE" && ! -L "$HOOTY_COMPUTER_PROFILE" ]] ||
+		fail "expected an absolute path to a Computer profile"
+	case "$HOOTY_COMPUTER_PROFILE" in *.provisionprofile | *.mobileprovision) ;; *) fail "expected a provisioning profile" ;; esac
+	physical="$(cd "$work" && pwd -P)"
+	staged="$physical/computer.provisionprofile"
+	computer_rights="$physical/computer.entitlements"
+	/usr/bin/install -m 600 "$HOOTY_COMPUTER_PROFILE" "$staged"
+	scripts/computer-entitlements.sh "$staged" "$DEVELOPMENT_TEAM" "$bundle_id.computer" "$computer_rights" "$identity"
+fi
 grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt >"$work/code"
 # Every native file of the bundle, `<kind>\t<path in the app>`, by its first bytes: a thin Mach-O file's magic in
 # either byte order; a universal one's 0xcafebabe or 0xcafebabf followed by 1 to 24 architectures (Java's class files
@@ -125,6 +165,7 @@ daemons="$payload/pi-roam/node_modules/@earendil-works/pi-env/bin"
 while IFS=$'\t' read -r kind path; do
 	case "$kind $path" in
 		"mach-o Contents/MacOS/$product_name" | "mach-o Contents/Frameworks/Sparkle.framework/"*) continue ;;
+		"mach-o $bridge_path") [ -n "$helper" ] && continue ;;
 		"mach-o $payload/"*) grep -qxF -- "${path#"$payload/"}" <(cut -f1 "$work/code") && continue ;;
 		"elf $daemons/pi-env-linux-"*/pi-env | "elf $daemons/pi-env-android-"*/pi-env) continue ;;
 		"pe $daemons/pi-env-windows-"*/pi-env.exe) continue ;;
@@ -158,6 +199,18 @@ done <"$work/code"
 paste -d' ' "$work/hashes" "$work/sizes" >"$runtime/MANIFEST"
 chmod 644 "$runtime/MANIFEST"
 
+# No borrowed parent or Node entitlements, JIT, shared groups or debug keys.
+if [ -n "$helper" ]; then
+	if [ -n "$computer_rights" ]; then
+		embedded="$helper/Contents/embedded.provisionprofile"
+		/usr/bin/install -m 644 "$staged" "$embedded"
+		cmp -s "$embedded" "$staged" || fail "embedded Computer profile changed"
+		"${sign[@]}" --entitlements "$computer_rights" "$helper"
+	else
+		"${sign[@]}" "$helper"
+	fi
+	scripts/bounded 60 codesign --verify --strict "$helper"
+fi
 grep -v -e '^#' -e '^$' scripts/pins/sparkle-code.txt >"$work/sparkle"
 while read -r part; do "${sign[@]}" "$sparkle/$part"; done <"$work/sparkle"
 "${sign[@]}" --entitlements App/Pi.entitlements "$app"
@@ -188,6 +241,7 @@ while IFS=$'\t' read -r path suffix _; do
 		signed_as "$runtime/$path" "$bundle_id.$suffix"
 	fi
 done <"$work/code"
+if [ -n "$helper" ]; then signed_as "$helper" "$bundle_id.computer" "$computer_rights"; fi
 while read -r part; do signed_as "$sparkle/$part" -; done <"$work/sparkle"
 signed_as "$app" "$bundle_id" App/Pi.entitlements
 echo "signed $app (${resolved#* })"

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds the app as it ships, unsigned (ERNDL-1375), in the variant PI_VARIANT names (scripts/variant.sh; dev by
 # default): a Release build without code signing, with the payload (scripts/payload.sh, which runs first: Node and this
-# commit's Pi Roam) in Contents/Resources/runtime. This is CI's build job, which holds no key (ERNDL-1089);
+# commit's Pi Roam) in Contents/Resources/runtime and Hooty Computer.app in Contents/Helpers for the desktop plugin.
+# This is CI's build job, which holds no key (ERNDL-1089);
 # scripts/sign-app.sh signs the result. The artifact travels as an archive that keeps file modes
 # (scripts/app-zip.sh), not as loose files.
 #
@@ -54,4 +55,7 @@ ditto build/runtime "$app/Contents/Resources/runtime"
 	echo "build-app: built application version differs from the requested version" >&2
 	exit 1
 }
+if [ -d "$app/Contents/Resources/runtime/pi-roam/node_modules/@earendil-works/pi-roam/plugins/hooty-computer" ]; then
+	./scripts/build-computer.sh "$app" >&2
+fi
 echo "$app"

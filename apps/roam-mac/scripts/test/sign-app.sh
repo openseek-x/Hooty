@@ -109,7 +109,7 @@ test_a_release_with_another_key_fails() {
 # architecture, and a pi-env daemon of Linux, by a copy of the scripts whose pins name that Node, after `$@` changed it
 # (run in the app's folder).
 sign_payload() {
-	local runtime="$scratch/Hooty Dev.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
+	local runtime="$scratch/Hooty Dev.app/Contents/Resources/runtime" tree="$scratch/tree/apps/roam-mac" path architecture
 	sparkle_app "$scratch/Hooty Dev.app"
 	cp /usr/bin/true "$scratch/Hooty Dev.app/Contents/MacOS/Hooty Dev"
 	echo 'int main(void) { return 0; }' >"$scratch/main.c"
@@ -140,6 +140,68 @@ test_a_payload_as_listed_is_signed_and_its_signatures_checked() {
 		fail "no MANIFEST line for Node"
 	codesign -d --entitlements - --xml "$scratch/Hooty Dev.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
 		grep -q com.apple.security.cs.allow-jit || fail "Node has not its entitlements"
+}
+
+# sign_payload runs this in a temporary app before the first signature. The SwiftPM stand-in builds a tiny Mach-O.
+computer_helper="Contents/Helpers/Hooty Computer.app"
+computer_plugin="Contents/Resources/runtime/pi-roam/node_modules/@earendil-works/pi-roam/plugins/hooty-computer"
+with_computer() {
+	mkdir -p "$computer_plugin"
+	echo '{"name":"hooty.computer"}' >"$computer_plugin/plugin.json"
+	stand_in_computer_build "$scratch/tree"
+	PATH="$scratch/bin:$PATH" "$scratch/tree/apps/roam-mac/scripts/build-computer.sh" "$PWD" >/dev/null
+	"$@"
+}
+
+test_the_computer_helper_is_signed_independently_without_entitlements() {
+	local app="$scratch/Hooty Dev.app" helper details manifest
+	helper="$app/$computer_helper"
+	manifest="$app/Contents/Resources/runtime/MANIFEST"
+	expect_success sign_payload with_computer true >/dev/null
+	codesign --verify --strict "$helper"
+	details="$(codesign -dvv "$helper" 2>&1)"
+	grep -Fxq 'Identifier=com.hooty.app.dev.computer' <<<"$details" || fail "wrong helper identity: $details"
+	grep -Fxq 'Signature=adhoc' <<<"$details" || fail "not ad hoc: $details"
+	[ -z "$(codesign -d --entitlements - --xml "$helper" 2>/dev/null)" ] || fail "unexpected helper entitlements"
+	grep -q '/hooty-computer/plugin.json$' "$manifest" || fail "no Computer Use plugin in the runtime"
+	if grep -q 'ComputerBridge' "$manifest"; then fail "helper shipped in mutable runtime"; fi
+	plutil -replace CFBundleVersion -string 2 "$helper/Contents/Info.plist"
+	if codesign --verify --strict "$helper" 2>/dev/null; then fail "tampered helper verified"; fi
+	if codesign --verify --deep --strict "$app" 2>/dev/null; then fail "tampered nested code verified"; fi
+}
+
+test_a_computer_plugin_without_a_helper_fails() {
+	expect_failure "missing or linked $computer_helper" sign_payload with_computer rm -r "$computer_helper"
+}
+
+test_a_helper_without_the_computer_plugin_fails() {
+	expect_failure "$computer_helper without hooty.computer" sign_payload with_computer rm -r "$computer_plugin"
+}
+
+test_a_computer_helper_of_a_different_variant_fails() {
+	expect_failure "invalid $computer_helper metadata" sign_payload with_computer \
+		plutil -replace CFBundleIdentifier -string com.hooty.app.computer "$computer_helper/Contents/Info.plist"
+}
+
+test_a_computer_helper_with_string_instead_of_boolean_fails() {
+	expect_failure "invalid $computer_helper metadata" sign_payload with_computer \
+		plutil -replace LSUIElement -string true "$computer_helper/Contents/Info.plist"
+}
+
+test_a_computer_helper_with_a_link_fails() {
+	expect_failure "unexpected file or link in $computer_helper" sign_payload with_computer \
+		ln -s ComputerBridge "$computer_helper/Contents/MacOS/link"
+}
+
+test_a_computer_helper_with_a_second_binary_fails() {
+	expect_failure "unexpected file or link in $computer_helper" sign_payload with_computer \
+		cp /usr/bin/true "$computer_helper/Contents/MacOS/extra"
+}
+
+test_a_computer_bridge_of_another_architecture_fails() {
+	expect_failure "ComputerBridge is no arm64 executable" sign_payload with_computer \
+		cp Contents/Resources/runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64/pi-env \
+		"$computer_helper/Contents/MacOS/ComputerBridge"
 }
 
 test_a_tampered_engine_is_not_signed() {
@@ -173,4 +235,9 @@ test_a_node_other_than_the_pinned_one_fails() {
 
 test_an_app_of_the_other_variant_fails() {
 	PI_VARIANT=public expect_failure "the app's bundle id is not com.hooty.app" sign_payload true
+}
+
+test_computer_profile_cannot_upgrade_adhoc_signing() {
+	HOOTY_COMPUTER_PROFILE="$scratch/missing.provisionprofile" expect_failure \
+		"a Computer profile requires its Developer ID helper" sign_payload with_computer true
 }

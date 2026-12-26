@@ -58,6 +58,7 @@ trap 'rm -rf "$work"' EXIT
 	printf 'path\tarchitectures\tidentifier\tteam\tentitlements\n'
 	{
 		echo .
+		if [ -d "$app/Contents/Helpers/Hooty Computer.app" ]; then echo "Contents/Helpers/Hooty Computer.app"; fi
 		grep -v -e '^#' -e '^$' scripts/pins/sparkle-code.txt | sed 's|^|Contents/Frameworks/Sparkle.framework/|'
 		grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt | cut -f1 | sed "s|^|$runtime/|"
 	} | while read -r path; do
@@ -76,6 +77,7 @@ part_of() {
 	awk -F '\t' -v runtime="$runtime/" -v modules="$modules/" 'NR > 1 {
 		part = "app"
 		if (index($1, "Contents/Frameworks/Sparkle.framework/") == 1) part = "sparkle"
+		else if (index($1, "Contents/Helpers/Hooty Computer.app/") == 1) part = "computer"
 		else if (index($1, runtime "node/") == 1) part = "node"
 		else if (index($1, modules "@earendil-works/pi-env/bin/") == 1) part = "daemons"
 		else if (index($1, modules "@earendil-works/") == 1) part = "earendil"

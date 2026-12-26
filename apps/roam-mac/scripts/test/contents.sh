@@ -58,6 +58,23 @@ test_a_report_lists_files_packages_and_code() {
 		fail "summary.md: $(cat "$scratch/out/summary.md")"
 }
 
+test_a_report_lists_the_independently_signed_computer_helper() {
+	local app="$scratch/Hooty Dev.app" mac="$scratch/tree/apps/roam-mac" dl="file://$scratch/offline"
+	contents_app "$app" 1.0.0
+	stand_in_computer_build "$scratch/tree"
+	mkdir -p "$mac/scripts" "$mac/Config"
+	cp scripts/build-computer.sh scripts/variant.sh "$mac/scripts/"
+	cp Config/App.xcconfig "$mac/Config/"
+	PATH="$scratch/bin:$PATH" "$mac/scripts/build-computer.sh" "$app" >/dev/null
+	codesign --force --sign - "$app/Contents/Helpers/Hooty Computer.app"
+	# No previous report; don't contact a channel.
+	printf '#!/bin/bash\nexit 1\n' >"$scratch/bin/curl"
+	chmod +x "$scratch/bin/curl"
+	expect_success report "$app" "$scratch/out" >/dev/null
+	grep -Fq $'Contents/Helpers/Hooty Computer.app\tarm64\tcom.hooty.app.dev.computer\t' "$scratch/out/code.tsv" ||
+		fail "code.tsv: $(cat "$scratch/out/code.tsv")"
+}
+
 test_the_diff_says_what_changed_since_the_run_that_published_the_channels_build() {
 	channel 7
 	contents_app "$scratch/before.app" 1.0.0

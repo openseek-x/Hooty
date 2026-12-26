@@ -141,6 +141,40 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 		fail "build.json: $(cat "$runtime/build.json")"
 }
 
+test_the_desktop_plugins_ship_together_or_not_at_all() {
+	local plugins="$scratch/pi-roam/node_modules/@earendil-works/pi-roam/plugins" plugin
+	parts
+	# No network or browser. Only a complete plugin set may even reach the Chromium bundling step.
+	mkdir -p "$scratch/bin"
+	cat >"$scratch/bin/node" <<-'NODE'
+		#!/bin/bash
+		[ "$1" = scripts/bundle-chromium.ts ] || exit 1
+		mkdir "$2/chromium"
+	NODE
+	chmod +x "$scratch/bin/node"
+	export PATH="$scratch/bin:$PATH"
+	for plugin in ui browser; do
+		mkdir -p "$plugins/hooty-$plugin"
+		echo "{\"name\":\"hooty.$plugin\"}" >"$plugins/hooty-$plugin/plugin.json"
+	done
+	pieces
+	expect_failure "expected hooty.computer" "$tree/scripts/payload.sh" "$build"
+	left ""
+	mkdir -p "$plugins/hooty-computer"
+	echo '{"name":"hooty.other"}' >"$plugins/hooty-computer/plugin.json"
+	pieces
+	expect_failure "expected hooty.computer" "$tree/scripts/payload.sh" "$build"
+	left ""
+	echo '{"name":"hooty.computer"}' >"$plugins/hooty-computer/plugin.json"
+	pieces
+	used
+	[ -d "$runtime/chromium" ] || fail "did not bundle the engine"
+	rm -r "$plugins/hooty-ui" "$plugins/hooty-browser"
+	pieces
+	expect_failure "expected hooty.ui" "$tree/scripts/payload.sh" "$build"
+	left ""
+}
+
 test_a_piece_whose_sha256_or_size_is_not_the_manifest_s_is_refused() {
 	parts
 	pieces

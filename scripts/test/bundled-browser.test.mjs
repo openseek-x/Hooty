@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { access, mkdtemp, open, readdir, readFile, rm } from "node:fs/promises";
+import {
+	access,
+	mkdir,
+	mkdtemp,
+	open,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { it } from "node:test";
@@ -11,7 +21,7 @@ import {
 	CHROMIUM_VERSION,
 } from "../../apps/roam-mac/scripts/pins/chromium.ts";
 
-it("ships the UI and complete browser facets in the app without any preview flag, tests or user plugins", async (t) => {
+it("ships all desktop plugins without preview flags, tests or user plugins", async (t) => {
 	const out = await mkdtemp(join(tmpdir(), "hooty-bundled-"));
 	t.after(() => rm(out, { recursive: true, force: true }));
 	await bundleHootyPlugins(
@@ -21,8 +31,18 @@ it("ships the UI and complete browser facets in the app without any preview flag
 	);
 	assert.deepEqual((await readdir(join(out, "plugins"))).sort(), [
 		"hooty-browser",
+		"hooty-computer",
 		"hooty-ui",
 	]);
+	const computer = join(out, "plugins", "hooty-computer");
+	assert.equal(
+		JSON.parse(await readFile(join(computer, "plugin.json"), "utf8")).name,
+		"hooty.computer",
+	);
+	for (const path of await readdir(computer, { recursive: true })) {
+		assert.match(path, /^(?:plugin\.json|web\.tsx|host|(?:host\/)?[^/]+\.ts)$/);
+		assert.doesNotMatch(path, /\.test\.ts$/);
+	}
 	const folder = join(out, "plugins", "hooty-browser");
 	const files = await readdir(folder, { recursive: true });
 	for (const name of ["web.tsx", "server.ts", "worker.ts", "plugin.json"])
@@ -37,6 +57,81 @@ it("ships the UI and complete browser facets in the app without any preview flag
 		(await readFile(join(folder, "host", "embedded.ts"), "utf8")).includes(
 			JSON.stringify(CHROMIUM_VERSION),
 		),
+	);
+});
+
+it("packs only top-level Computer Use facets and host sources, never Lab, tests, artifacts or links", async (t) => {
+	const repo = await mkdtemp(join(tmpdir(), "hooty-computer-"));
+	t.after(() => rm(repo, { recursive: true, force: true }));
+	const plugins = join(repo, "plugins");
+	for (const id of ["browser", "ui", "computer"]) {
+		const root = join(plugins, `hooty-${id}`);
+		await mkdir(join(root, "host"), { recursive: true });
+		await writeFile(
+			join(root, "plugin.json"),
+			JSON.stringify({ name: `hooty.${id}` }),
+		);
+	}
+	for (const name of ["server.ts", "worker.ts", "web.tsx", "host/embedded.ts"])
+		await writeFile(join(plugins, "hooty-browser", name), "");
+	const src = join(plugins, "hooty-computer");
+	const wanted = [
+		"plugin.ts",
+		"contract.ts",
+		"verbs.ts",
+		"server.ts",
+		"worker.ts",
+		"web.tsx",
+		"host/access.ts",
+		"host/apps.ts",
+		"host/bridge.ts",
+		"host/frame.ts",
+		"host/interrupt.ts",
+		"host/native.ts",
+		"host/surface.ts",
+		"host/surface-pipe.ts",
+		"host/desk.ts",
+		"host/runtime.ts",
+		"host/catalog.ts",
+		"host/desktop.ts",
+	];
+	for (const name of [
+		...wanted,
+		"new-facet.ts",
+		"host/sealed.ts",
+		"server.test.ts",
+		"host/api.test.ts",
+		"other.tsx",
+		"host/login.tsx",
+		"plugin.sh",
+		"Package.swift",
+	])
+		await writeFile(join(src, name), name);
+	for (const dir of [
+		"Lab",
+		"test",
+		"Sources",
+		".artifacts",
+		"host/private",
+		"fake.ts",
+	]) {
+		await mkdir(join(src, dir));
+		await writeFile(join(src, dir, "secret.ts"), "excluded");
+	}
+	await symlink("../Lab/secret.ts", join(src, "host", "link.ts"));
+	await symlink("Lab", join(src, "link.ts"));
+	const staged = join(repo, "staged");
+	await bundleHootyPlugins(repo, staged, CHROMIUM_VERSION);
+	const dest = join(staged, "plugins", "hooty-computer");
+	assert.deepEqual(
+		(await readdir(dest, { recursive: true })).sort(),
+		[...wanted, "plugin.json", "host"].sort(),
+	);
+	await rm(join(src, "server.ts"));
+	await symlink("Lab/secret.ts", join(src, "server.ts"));
+	await assert.rejects(
+		bundleHootyPlugins(repo, join(repo, "bad"), CHROMIUM_VERSION),
+		/server\.ts/,
 	);
 });
 

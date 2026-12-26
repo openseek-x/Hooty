@@ -71,7 +71,26 @@ feed=https://dl.earendil.com/pi-roam-mac-dev/nightly/appcast.xml
 key="$(head -c 32 /dev/zero | tr '\0' '\7' | base64)"
 
 # Ad hoc, whatever this Mac's .env says (an empty variable wins over the file).
-export DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY=""
+export DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY="" HOOTY_COMPUTER_PROFILE=""
+
+# A stand-in SwiftPM for a repository at $1. Only build a tiny arm64 fixture, never the live AX bridge.
+stand_in_computer_build() {
+	mkdir -p "$1/plugins/hooty-computer" "$scratch/bin"
+	cat >"$scratch/bin/swift" <<-'SWIFT'
+		#!/bin/bash
+		set -eu
+		[[ "$*" = 'build -c release --product ComputerBridge --jobs 4 --arch arm64 '* ]]
+		[[ "$*" = *' --scratch-path '*'/plugins/hooty-computer/.artifacts/packaging/build'* ]]
+		out="$(cd "$(dirname "$0")/.." && pwd)/test products"
+		if [[ "$*" = *' --show-bin-path' ]]; then
+			echo "$out"
+		else
+			mkdir -p "$out"
+			echo 'int main(void) { return 0; }' | cc -x c -arch arm64 - -o "$out/ComputerBridge"
+		fi
+	SWIFT
+	chmod +x "$scratch/bin/swift"
+}
 
 # A stand-in `sleep` on $scratch/bin, for a script run with $scratch/bin first on PATH: it records its argument in
 # $scratch/slept, a line each, and sleeps 0.1 s.

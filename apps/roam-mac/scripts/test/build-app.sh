@@ -6,14 +6,12 @@
 # machine's, and Hooty's version as its short version (a repository of its own, with one commit at the time given, and
 # a stand-in xcodebuild).
 
-# A copy of build-app.sh in $scratch/repo/apps/roam-mac, beside Config/App.xcconfig and an apps/roam/package.json of
-# version $1 (1.10.0 by default).
+# A copy of the build scripts with Hooty's version $1 (1.10.0 by default).
 tree() {
-	mkdir -p "$scratch/repo/apps/roam-mac/scripts" "$scratch/repo/apps/roam-mac/Config" "$scratch/repo/apps/roam"
-	cp scripts/build-app.sh scripts/variant.sh "$scratch/repo/apps/roam-mac/scripts/"
+	mkdir -p "$scratch/repo/apps/roam-mac/scripts" "$scratch/repo/apps/roam-mac/Config"
+	cp scripts/build-app.sh scripts/build-computer.sh scripts/variant.sh "$scratch/repo/apps/roam-mac/scripts/"
 	cp Config/App.xcconfig "$scratch/repo/apps/roam-mac/Config/"
-	echo "{ \"name\": \"@earendil-works/pi-roam\", \"version\": \"${1:-1.10.0}\" }" \
-		>"$scratch/repo/apps/roam/package.json"
+	echo "${1:-1.10.0}" >"$scratch/repo/apps/roam-mac/version.txt"
 }
 
 # What a copy of build-app.sh says with the environment given.
@@ -49,7 +47,13 @@ built() {
 		printf '%s\n' "$@" | grep -E '^(PI_VARIANT|CURRENT_PROJECT_VERSION|MARKETING_VERSION)=' >said
 		variant="$(sed -n 's/^PI_VARIANT=//p' said)"
 		name="$(sed -n "s/^PI_PRODUCT_NAME_$variant = //p" Config/App.xcconfig)"
-		mkdir -p "build/dd-$variant/Build/Products/Release/$name.app/Contents/MacOS"
+		contents="build/dd-$variant/Build/Products/Release/$name.app/Contents"
+		mkdir -p "$contents/MacOS"
+		plutil -create xml1 "$contents/Info.plist"
+		identifier="$(sed -n "s/^PI_BUNDLE_ID_$variant = //p" Config/App.xcconfig)"
+		plutil -insert CFBundleIdentifier -string "$identifier" "$contents/Info.plist"
+		plutil -insert CFBundleShortVersionString -string "$(sed -n 's/^MARKETING_VERSION=//p' said)" "$contents/Info.plist"
+		plutil -insert CFBundleVersion -string "$(sed -n 's/^CURRENT_PROJECT_VERSION=//p' said)" "$contents/Info.plist"
 	XCODEBUILD
 	chmod +x "$scratch/bin/xcodebuild"
 	expect_success env TZ=America/Los_Angeles PATH="$scratch/bin:$PATH" PI_FEED_URL= PI_SPARKLE_PUBLIC_KEY= \
@@ -75,6 +79,27 @@ test_the_public_variant_is_pi_roam_app() {
 	local said
 	said="$(built 2026-12-10T03:14:59Z 1.11.2 public "Hooty.app")"
 	[ "$said" = "PI_VARIANT=public CURRENT_PROJECT_VERSION=202612100314 MARKETING_VERSION=1.11.2 " ] || fail "$said"
+}
+
+test_the_computer_plugin_builds_a_separate_background_app_for_the_right_variant() {
+	local mac="$scratch/repo/apps/roam-mac" parent helper info
+	stand_in_computer_build "$scratch/repo"
+	mkdir -p "$mac/build/runtime/pi-roam/node_modules/@earendil-works/pi-roam/plugins/hooty-computer"
+	built 2026-12-10T03:14:59Z 1.11.2 public "Hooty.app" >/dev/null
+	parent="$mac/build/Hooty.app"
+	helper="$parent/Contents/Helpers/Hooty Computer.app"
+	info="$helper/Contents/Info.plist"
+	[ -x "$helper/Contents/MacOS/ComputerBridge" ] || fail "missing helper executable"
+	[ ! -e "$helper/Contents/_CodeSignature" ] || fail "build step signed the app"
+	plutil -convert json -o - "$info" | jq -e '
+		.CFBundleIdentifier == "com.hooty.app.computer" and .CFBundleExecutable == "ComputerBridge" and
+		.CFBundlePackageType == "APPL" and .CFBundleShortVersionString == "0.6.0" and
+		.LSUIElement == true and .LSMinimumSystemVersion == "26.2" and
+		(.NSAccessibilityUsageDescription | length > 0)
+	' >/dev/null || fail "unexpected Computer Use metadata"
+	expect_failure "refusing to replace" env PI_VARIANT=public PATH="$scratch/bin:$PATH" \
+		"$mac/scripts/build-computer.sh" "$parent"
+	[ -x "$helper/Contents/MacOS/ComputerBridge" ] || fail "overwrote helper"
 }
 
 test_a_pi_roam_version_of_another_form_fails() {
