@@ -15,6 +15,7 @@ import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { Settings } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
+import "../../../test/every-cloud-feature.ts";
 import { ORGANIZATION_NAME, USER } from "../../../test/radius-names.ts";
 import { BY, gone, present } from "../../../test/world-page.tsx";
 import { RadiusAccount } from "../contract.ts";

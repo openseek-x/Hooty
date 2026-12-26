@@ -1,5 +1,5 @@
 // 长会话压缩（Pi #13546）：pi-durable 1.11.0 把摘要的输出限制在 13,107 个 token，思考也算在内。思考强度高时摘要写不完，
-// 之后每条消息都失败。`fix-deps.mjs` 去掉这个上限，这里用装好的包检查效果。模型是模拟的，不联网。
+// 之后每条消息都失败。官方从 1.12.0 起修好了，这里用装好的包检查，免得以后又坏。模型是模拟的，不联网。
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

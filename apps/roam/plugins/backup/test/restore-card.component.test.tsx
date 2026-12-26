@@ -18,6 +18,7 @@ import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component
 import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { LocationPicker, type LocationPickerProps } from "@earendil-works/pi-roam/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
+import "../../../test/every-cloud-feature.ts";
 import { radiusSignedIn } from "../../../test/radius-case.node.ts";
 import { present, type Tree, worldPage } from "../../../test/world-page.tsx";
 import { BackupKind, type PiBackup } from "../contract.ts";

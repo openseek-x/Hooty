@@ -86,8 +86,8 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`[...document.querySelectorAll("[data-coding-level='${w.pi}'] [data-coding-item-of='session']")].filter((e) => e.parentElement.closest("[data-coding-level]").dataset.codingLevel === "${w.pi}").map((e) => e.dataset.codingItem).join() === "${w.loose},${later}"`,
 			);
-			// The sessions first, then the places.
-			assert.deepEqual(await browser.evaluate(itemsAt(w.pi)), [w.loose, later, alpha, w.p3]);
+			// Hooty：项目在前，会话在后。
+			assert.deepEqual(await browser.evaluate(itemsAt(w.pi)), [alpha, w.p3, w.loose, later]);
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
 			// One step: the row's arrival address pushed, replaced in place by the app's full address once it is located.

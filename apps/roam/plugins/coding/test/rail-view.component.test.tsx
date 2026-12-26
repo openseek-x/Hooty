@@ -229,9 +229,9 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.ok(absent(`${rail} [data-coding-search]`));
 			assert.ok(absent(`${rail} [data-coding-pinned-label]`), "no label without pins");
 			assert.ok(absent(`${rail} h3`), "no headings");
-			// The session once (no Active repeating it), before the place.
+			// 会话只出现一次（没有“进行中”再列一遍）；Hooty：项目在前，会话在后。
 			assert.equal(document.querySelectorAll(`${rail} ${row(loose)}`).length, 1);
-			assert.deepEqual(itemsAt(pi), [loose, p3]);
+			assert.deepEqual(itemsAt(pi), [p3, loose]);
 			// All things (the rail foot's switch): Pi's own things after its sessions and places.
 			const own = new Set<string | undefined>((await page.things.placesIn(pi)).map(({ thing }) => thing));
 			await page.user.click(await present(`${foot} [data-coding-things-switch='content']`));
@@ -239,7 +239,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await present(`${rail} [data-coding-level='${pi}'] [data-coding-thing]`);
 			await page.loaded();
 			const [first, second, ...things] = itemsAt(pi);
-			assert.deepEqual([first, second], [loose, p3]);
+			assert.deepEqual([first, second], [p3, loose]);
 			assert.ok(things.length > 5 && things.every((thing) => own.has(thing)), `Pi's own things: ${things}`);
 			assert.ok(absent(`${rail} [data-things-from]`), "no from");
 		});
@@ -364,14 +364,14 @@ describe("a level's sessions", () => {
 		return newer;
 	};
 
-	it("show every one, newest first, then the level's places: none folded away", async () => {
+	it("show every one, newest first, after the level's places: none folded away", async () => {
 		const { page, pi, p3, loose, newer } = await codingPage({}, async (tree) => {
 			const newer = await six(tree);
 			return { address: at([tree.pi]), newer };
 		});
 		await present(`[data-coding-item='${loose}']`);
 		await page.loaded();
-		assert.deepEqual(itemsAt(pi), [...newer, loose, p3]);
+		assert.deepEqual(itemsAt(pi), [p3, ...newer, loose]);
 	});
 
 	// Mario, 2026-12-18: on a phone the neighbour opened under the drawer, then its close went back to the archived one.

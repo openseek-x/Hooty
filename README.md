@@ -16,7 +16,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 ## 目录
 
-- `apps/roam/`：[Pi 官方仓库](https://github.com/earendil-works/pi)里的 Pi Roam，正式版本 `v1.11.0`（`968e93846beaa5c881d32ed95dd8b7be072e323f`），加了下面列的改动。它的底层包（`pi-durable`、`pi-ai`、`chord` 等）从 npm 安装，版本和它配套，不在本仓库里。
+- `apps/roam/`：[Pi 官方仓库](https://github.com/earendil-works/pi)里的 Pi Roam，正式版本 `v1.12.0`（`145f6b3a1f9239e82e587ad60a17290227ae1b55`），加了下面列的改动。它的底层包（`pi-durable`、`pi-ai`、`chord` 等）从 npm 安装，版本和它配套，不在本仓库里。
 - `apps/roam-mac/` 和 `apps/roam-windows/` 是同一版本的桌面外壳。macOS 开发版和正式版共用[深蓝夜枭图标](apps/roam-mac/App/AppIcon.icon)，轮廓和眼睛在 `Assets/Hooty.svg` 中绘制，底色在 `icon.json` 中配置。Windows 仍使用上游图标。
 - `apps/LICENSE`：上面三个目录的 MIT 许可证，版权归上游。
 - `plugins/hooty-ui/`：Hooty 的界面插件，每个文件管什么见它自己的 [README](plugins/hooty-ui/README.md)。`test/pages.test.ts`（布局）和 `test/settings.test.ts`（设置）在临时实例和真实浏览器里把电脑和手机各走一遍，不调用真实模型。
@@ -29,7 +29,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 | 文件（`apps/roam/` 下） | 改了什么 | 为什么不用插件 |
 |---|---|---|
-| `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant`、`test/conversation-stand-in.ts` | 消息下方支持复制、分支、回退和编辑；分支选择器在输入框上方。回退和编辑从发送前分支，保留原对话与草稿，不回滚文件 | 消息行没有操作扩展点，分支需要在会话进程里读取真实历史 |
+| `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 消息下方支持复制、分支、回退和编辑；分支选择器在输入框上方。回退和编辑从发送前分支，保留原对话与草稿，不回滚文件 | 消息行没有操作扩展点，分支需要在会话进程里读取真实历史 |
 | `plugins/home/server.ts` | 全新安装默认打开新会话 | 上游只允许在没设置过时占位，插件抢不过自带首页 |
 | `plugins/coding/rail-sections.tsx` | 侧边栏先列项目，再列会话 | 列表顺序写死，用样式调会和键盘顺序对不上 |
 | `plugins/coding/rail-new.tsx` | 按钮写“新会话”，不写“新建” | 没有替换点，上游另有现成的词 |
@@ -46,6 +46,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `plugins/radius/contract.server.ts` | 多给插件一个函数：从云端地址算出账号站地址 | “去管理”要用，上游没有公开 |
 | `plugins/radius/roster-hint.ts`（新）、`roster-sync.ts`、`remote-protocol.ts`、`remote-link.ts`、`remote.ts` | 团队里的人变了，马上重新拉名单，不用等 5 分钟 | 和云端的长连接在上游内部 |
 | `plugins/ports/`、`plugins/radius/forward-cloud.ts`、`forward-ports.ts`（新）、`device-*.ts`、`remote*.ts`、`relay-origins.ts` | 电脑上的网站可以限时分享：密码或公开、到期自动停、随时停；AI 不能替主人分享 | 上游只有“一直公开”的开关，转发和协议都在内部 |
+| `plugins/search/hooty-format.ts`（新）、`database.ts` | 旧版 Hooty 的中文搜索索引，打开时就地换成上游的写法 | 两边的格式版本号都是 2，上游看不出要换；重建会丢掉归档会话 |
 | `src/things/row-tokens.ts`、`plugins/things/rows.tsx` | 输入行可以填日期和时间 | 上游的输入行只收文字 |
 | `plugins/harness/runtime.ts` | 在别的机器上开的会话，第一次回答就能看到那边的 AGENTS.md | 上游的毛病：提前读的时候没带会话的身份，第一次读不到 |
 | `plugins/radius/relayed.ts` | 机器离线、被移除时，步骤里写清楚原因，不只给一个代号 | 这句话写死在代码里 |
@@ -71,12 +72,12 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 
 - 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
 - `upstream` 分支只放上游原版，不要在上面改东西。
-- `scripts/fix-deps.mjs` 里的压缩补丁（`uncapSummary`）只给 `pi-durable` 1.11.0 用。新版本带了官方修复（[Pi 的 773096070 提交](https://github.com/earendil-works/pi/commit/773096070b91e4218e9d767d0af71ea8a3a1b967)）就把它和 `scripts/test/fix-deps.test.mjs` 删掉，`compaction.test.mjs` 留着；没带的话安装会报错提醒。
-- 有 4 个官方修复等不及发版，已经提前合进来，内容和官方一致。升级时这几处有冲突，用官方的版本：
-  - [`da2844c89`](https://github.com/earendil-works/pi/commit/da2844c89)：远程连接握手失败时服务崩溃。
-  - [`b3db101f0`](https://github.com/earendil-works/pi/commit/b3db101f0)：主会话换模型并重启后，子代理没有模型。
-  - [`9df9d5dfa`](https://github.com/earendil-works/pi/commit/9df9d5dfa)：新会话的第一次请求漏掉技能。
-  - [`6458b2eb5`](https://github.com/earendil-works/pi/commit/6458b2eb5)：代码更新后没重启，新会话答不了话；现在提示重启。
+- 有 3 个官方改动还没发版，已经提前合进来，内容和官方一致。升级到包含它们的版本时，这几处有冲突就用官方的：
+  - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：能看会话的人不再收到系统提示词。
+  - [`c2e4c26cb`](https://github.com/earendil-works/pi/commit/c2e4c26cbe35fb019247e9bf0e651d6d8f353a9c)：AI 要有管理员权限才能删除、移走或停用工具集、设置和指令。关掉“继承”的地方不再收到上层的任何规则，包括智能体互通和插件自己的规则；要用就在那里单独显示。
+  - [`e91f707a7`](https://github.com/earendil-works/pi/commit/e91f707a7853839919cf697d57227419dd67a655)：消息下方的插件扩展点 `MessageFoot`，现在还没有用到。
+- 端口转发 v2（[`09062d6db`](https://github.com/earendil-works/pi/commit/09062d6db9f4ba47febe4885626e47c4ee970a6a)）等正式版再合：它前面还有一串没发布的改动，会改掉谁能看到和关闭转发，限时分享要跟着改。
+- 上游把组件测试换成了真实浏览器里的 `/v1/testing/component`，没有 `/v1/testing/page` 了。新写的组件测试都用新的。
 
 ## 在新机器上初始化
 
@@ -84,10 +85,7 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 npm run setup
 ```
 
-需要 Git、Bash、rsync、npm 和 Node >= 26.15.1，不需要 Cargo。脚本优先使用 macOS 已安装的 Pi Roam 自带的 Node（可用 `HOOTY_RUNTIME` 指定）。它按 `package-lock.json` 安装依赖，不运行第三方包的安装脚本，再跑一次 `scripts/fix-deps.mjs`，它修两处：
-
-- npm 上的 Pi 包写了源码入口却没带源码，不处理的话从源码启动会报找不到文件。
-- `pi-durable` 1.11.0 限制了压缩摘要的输出，思考强度高时长会话会压缩失败，之后每条消息都答不了。
+需要 Git、Bash、rsync、npm 和 Node >= 26.15.1，不需要 Cargo。脚本优先使用 macOS 已安装的 Pi Roam 自带的 Node（可用 `HOOTY_RUNTIME` 指定）。它按 `package-lock.json` 安装依赖，不运行第三方包的安装脚本，再跑一次 `scripts/fix-deps.mjs`：npm 上的 Pi 包写了源码入口却没带源码，不处理的话从源码启动会报找不到文件。
 
 依赖改过后，已经在运行的开发实例要 `npm run stop` 再 `npm run dev` 才会用上，`npm run apply` 不够。
 

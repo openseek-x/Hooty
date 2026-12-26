@@ -2,6 +2,7 @@
 // A finished sign-in's credential stays on the server; only its attempt id reaches a make.
 
 import {
+	admin,
 	arr,
 	type Brand,
 	bool,
@@ -430,6 +431,7 @@ export function builtInModelProvider(providerType: string) {
 		version: 2,
 		// A person signs in; an agent asks.
 		...(providerType !== "radius" || HOOTY_CLOUD.has.models ? { make: { atLeast: editor, for: "people" } } : {}),
+		placeAtLeast: { people: editor, agents: admin },
 		state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
 		methods: CONFIG_METHODS,
 		ticks: CONFIG_TICKS,
@@ -464,6 +466,7 @@ export const CompatibleKind = providersPlugin.thing("compatible", {
 	implements: ModelProvider,
 	version: 2,
 	make: { atLeast: editor, for: "people" },
+	placeAtLeast: { people: editor, agents: admin },
 	state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
 	methods: CONFIG_METHODS,
 	ticks: CONFIG_TICKS,

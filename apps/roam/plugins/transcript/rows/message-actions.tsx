@@ -1,3 +1,5 @@
+// 消息下方的操作：回答和自己发的消息都有分支、复制，自己发的还有回退和编辑。
+
 import { CopyButton, IconButton, Message, Tooltip } from "@earendil-works/elanor-react";
 import type { EntryId } from "@earendil-works/pi-durable";
 import {

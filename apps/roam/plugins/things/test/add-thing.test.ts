@@ -197,8 +197,9 @@ const SESSION = "pi.sessions.session";
 const PLACE = "pi.test-places.place";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
+// Hooty：云端不卖模型，所以没有 Radius。
 const FIRST_PROVIDERS = [
-	...PREFERRED_PROVIDER_IDS.map((id) => `pi.providers.${id}`),
+	...PREFERRED_PROVIDER_IDS.filter((id) => id !== "radius").map((id) => `pi.providers.${id}`),
 	"pi.providers.amazon-bedrock",
 	"pi.providers.ant-ling",
 	ANTHROPIC,

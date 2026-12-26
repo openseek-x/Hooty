@@ -62,7 +62,7 @@ describe("the rail's Pinned section", () => {
 			assert.ok(document.activeElement?.matches(`${item} [data-coding-row]`), "Pin focuses the moved row"),
 		);
 		await pick(item, "unpin");
-		await waitFor(() => assert.deepEqual(itemsAt(pi), [loose, p3], "unpinned: back in its level"));
+		await waitFor(() => assert.deepEqual(itemsAt(pi), [p3, loose], "unpinned: back in its level"));
 		assert.deepEqual(markWrites(page), [
 			{ ...mark, value: true },
 			{ ...mark, value: false },
@@ -86,7 +86,7 @@ describe("the rail's Pinned section", () => {
 		assert.match(error.textContent, /Pinned list down\./, "the failed list says why");
 		assert.equal((await present("[data-coding-pinned-label]")).textContent, "Pinned");
 		await present(`[data-coding-item='${deployFix}']`);
-		assert.deepEqual(itemsAt(pi), [loose, p3], "the root keeps its sessions");
+		assert.deepEqual(itemsAt(pi), [p3, loose], "the root keeps its sessions");
 		assert.deepEqual(itemsAt(p3), [deployFix], "the project keeps its sessions");
 	});
 
@@ -216,7 +216,7 @@ describe("the rail's Pinned section", () => {
 		const more = await present("[data-coding-pinned] button:not([data-coding-more])");
 		await present(`[data-coding-places] [data-coding-item='${loose}']`);
 		await page.loaded();
-		assert.deepEqual(itemsAt(pi), [loose, p3], "an unlisted pin stays in its level");
+		assert.deepEqual(itemsAt(pi), [p3, loose], "an unlisted pin stays in its level");
 		await page.user.click(more);
 		await present(inPinned(loose));
 		await waitFor(() => assert.deepEqual(itemsAt(pi), [p3], "only a listed pin leaves its level"));
