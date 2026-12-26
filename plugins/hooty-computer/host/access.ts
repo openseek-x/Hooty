@@ -12,6 +12,8 @@ export type Permission =
 				| "missing_system_permission"
 				| "permission_unavailable"
 				| "panel_not_visible"
+				| "catalog_changed"
+				| "permissionRevoked"
 				| "expired"
 				| "outOfScope"
 				| "locked";

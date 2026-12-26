@@ -81,10 +81,24 @@ export const AppCall = union([
 ]);
 export type AppCall = Static<typeof AppCall>;
 // General control API. All IDs are issued by the host, not bundle names or paths.
+export const Intent = oneOf(
+	"text",
+	"richText",
+	"spreadsheet",
+	"presentation",
+	"image",
+	"pdf",
+	"named",
+);
+export type Intent = Static<typeof Intent>;
 export const NativeRequest = union([
 	// Selecting a candidate is only meaningful as part of an actual open.
 	// No grant, approval method, executable identity or UI route on this wire.
-	obj({ op: lit("candidates"), query: opt(str({ min: 1, max: 80 })) }),
+	obj({
+		op: lit("candidates"),
+		intent: opt(Intent),
+		query: opt(str({ min: 1, max: 80 })),
+	}),
 	obj({
 		op: lit("open"),
 		candidate: Token,

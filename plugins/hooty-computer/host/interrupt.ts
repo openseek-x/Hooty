@@ -1,6 +1,13 @@
 // A checkpoint is a pointer to an enrolled identity, never an action, value,
 // window, reason, snapshot, native handle or reusable decision.
 const issues: Record<string, string> = {
+	foreground:
+		"目标应用正在前台，为避免干扰已停止。请切回其他应用后告诉我继续。",
+	permissionRevoked: "应用授权已失效，连接已关闭。没有自动重新申请。",
+	intent_required:
+		"请根据任务指定内容类型；若使用确切名称连接运行中的应用，使用 named 并提供应用名。",
+	catalog_changed: "应用身份或候选已变更，本次没有连接或操作目标。",
+
 	host_unavailable:
 		"尚未连接可验证身份的 Mac 操作宿主。没有读取或操作任何应用。",
 	connection_lost:
@@ -34,6 +41,9 @@ const issues: Record<string, string> = {
 };
 export const blocks = (status: string) =>
 	[
+		"catalog_changed",
+		"permissionRevoked",
+		"foreground",
 		"panel_not_visible",
 		"connection_lost",
 		"host_unavailable",
@@ -52,6 +62,7 @@ export const blocks = (status: string) =>
 	].includes(status);
 export const mayResume = (status: string) =>
 	[
+		"foreground",
 		"panel_not_visible",
 		"connection_lost",
 		"needs_user",

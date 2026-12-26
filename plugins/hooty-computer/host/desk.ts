@@ -1,3 +1,4 @@
+import type { Directory, Bookmark, Lookup } from "./catalog.ts";
 import type { Authorize } from "./access.ts";
 import { blocks, mayResume } from "./interrupt.ts";
 import { Surfaces, type SurfacePort } from "./surface.ts";
@@ -48,6 +49,83 @@ export class Desk {
 	private dir: string;
 	private apps: Applications;
 	private surfaces: Surfaces;
+	private directory?: Directory;
+	private lookup?: AbortController;
+	private keys = new Map<string, Bookmark>();
+	// The compiled desktop server provides one signed source. Never mix
+	// dynamic membership with the legacy fixture or any injectable registry.
+	bindDirectory(directory: Directory) {
+		if (
+			this.directory ||
+			this.mode ||
+			this.runs.size ||
+			installed(this.dir) ||
+			this.surfaces.active
+		)
+			throw Error("profile already bound");
+		this.directory = directory;
+	}
+	private async discover(
+		scope: string,
+		run: string,
+		filter: Lookup,
+		resume?: Bookmark,
+	): Promise<Answer> {
+		const source = this.directory;
+		if (!source) return { status: "host_unavailable" };
+		if (this.lookup || this.surfaces.pending) return { status: "busy" };
+		this.surfaces.reset();
+		this.keys.clear();
+		this.lastTarget.delete(scope);
+		const marker = (this.lookup = new AbortController());
+		const current = () =>
+			this.lookup === marker &&
+			!marker.signal.aborted &&
+			this.runs.get(scope) === run;
+		try {
+			const response = await source.lookup(filter, marker.signal);
+			if (!current()) return { status: "stopped" };
+			if (response.status !== "listed") return { status: response.status };
+			const results = response.entries.filter(
+				(row) => !resume || row.key.identity === resume.identity,
+			);
+			if (resume && results.length !== 1) return { status: "catalog_changed" };
+			if (!results.length) return { status: "not_found" };
+			for (const row of results) {
+				const app = this.surfaces.register(
+					row.name,
+					() => {
+						throw Error("a native connection is mandatory");
+					},
+					row.verify,
+					async (...args) => {
+						const choice = await row.authorize(...args);
+						return choice.status === "granted" && !choice.port
+							? { status: "permission_unavailable" }
+							: choice;
+					},
+				);
+				this.keys.set(app, row.key);
+			}
+			return this.surfaces.invoke(scope, run, { op: "candidates" }, () =>
+				this.notify(),
+			);
+		} catch {
+			if (!current()) return { status: "stopped" };
+			this.surfaces.reset();
+			this.keys.clear();
+			return { status: "host_unavailable" };
+		} finally {
+			if (this.lookup === marker) this.lookup = undefined;
+		}
+	}
+	private resetDirectory() {
+		if (!this.directory) return;
+		this.lookup?.abort();
+		this.lookup = undefined;
+		this.surfaces.reset();
+		this.keys.clear();
+	}
 	// Server-owned provisioning only. Never allow callers to supply a factory
 	// or to replace a running legacy profile with a different authority.
 	registerNative(
@@ -57,6 +135,7 @@ export class Desk {
 		authorize?: Authorize,
 	) {
 		if (
+			this.directory ||
 			this.mode ||
 			installed(this.dir) ||
 			(!this.surfaces.active && this.runs.size)
@@ -70,12 +149,19 @@ export class Desk {
 	private listeners = new Set<() => void>();
 	private allowed = false;
 	private lastTarget = new Map<string, string>();
-	private checkpoints = new Map<string, { app: string; until: number }>();
+	private checkpoints = new Map<
+		string,
+		{ app: string; until: number; key?: Bookmark }
+	>();
 	private interrupt(scope: string, run: string, status: string, app?: string) {
 		if (this.runs.get(scope) !== run) return;
 		this.checkpoints.delete(scope);
 		if (app && mayResume(status))
-			this.checkpoints.set(scope, { app, until: performance.now() + 600_000 });
+			this.checkpoints.set(scope, {
+				app,
+				key: this.keys.get(app),
+				until: performance.now() + 600_000,
+			});
 		this.end(scope, run);
 	}
 	private runs = new Map<string, string>();
@@ -135,7 +221,7 @@ export class Desk {
 		const b = this.book(scope),
 			w = this.writer,
 			ours = w?.scope === scope;
-		if (this.surfaces.active) {
+		if (this.directory || this.surfaces.active) {
 			const native = this.surfaces;
 			return {
 				available: true,
@@ -209,7 +295,8 @@ export class Desk {
 	}
 	// Only the worker's lifecycle creates run IDs. A tool cannot reopen a stopped request.
 	begin(scope: string, run: string) {
-		if (this.runs.has(scope)) return false;
+		if (this.runs.has(scope) || (this.directory && this.runs.size > 0))
+			return false;
 		this.runs.set(scope, run);
 		this.notify();
 		return true;
@@ -220,6 +307,7 @@ export class Desk {
 		this.lastTarget.delete(scope);
 		this.apps.end(scope, run);
 		this.surfaces.end(scope, run);
+		this.resetDirectory();
 		if (this.writer?.scope === scope) this.release();
 		this.notify();
 	}
@@ -227,6 +315,7 @@ export class Desk {
 		this.allowed = false;
 		this.apps.revoke();
 		this.surfaces.revoke();
+		this.resetDirectory();
 		this.dropPilot();
 		if (this.mode && this.mode !== "sandbox") {
 			for (const b of this.books.values()) {
@@ -245,11 +334,13 @@ export class Desk {
 		this.allowed = false;
 		this.apps.revoke();
 		this.surfaces.revoke();
+		this.resetDirectory();
 		this.dropPilot();
 		this.release();
 		this.runs.clear();
 		this.lastTarget.clear();
 		this.checkpoints.clear();
+		this.directory?.dispose();
 		this.books.clear();
 		this.listeners.clear();
 	}
@@ -268,7 +359,11 @@ export class Desk {
 			this.record(scope, action.op);
 			return "ok";
 		}
-		if (this.surfaces.active && action.op !== "stop" && action.op !== "revoke")
+		if (
+			(this.directory || this.surfaces.active) &&
+			action.op !== "stop" &&
+			action.op !== "revoke"
+		)
 			return "unsupported";
 		if (action.op === "grant_app" || action.op === "revoke_app") {
 			if (this.backend !== "apps") return "unsupported";
@@ -367,7 +462,7 @@ export class Desk {
 		return this.surfaces.authorize(scope, run, candidate, reason);
 	}
 	async invoke(scope: string, run: string, call: Call): Promise<Answer> {
-		if (call.op === "native" || this.surfaces.active) {
+		if (call.op === "native" || this.directory || this.surfaces.active) {
 			if (this.runs.get(scope) !== run) return { status: "stopped" };
 			if (call.op === "request_user") {
 				this.interrupt(scope, run, "needs_user", this.lastTarget.get(scope));
@@ -377,6 +472,36 @@ export class Desk {
 			if (call.op === "status")
 				return { status: this.surfaces.allowed ? "ready" : "needs_grant" };
 			if (call.op !== "native") return { status: "unsupported" };
+			if (this.directory) {
+				const q = call.request;
+				if (this.lookup) return { status: "busy" };
+				if (q.op === "candidates" || q.op === "resume") {
+					if (this.surfaces.pending) return { status: "busy" };
+					const mark = this.checkpoints.get(scope);
+					this.checkpoints.delete(scope);
+					const key =
+						q.op === "resume" && mark && performance.now() < mark.until
+							? mark.key
+							: undefined;
+					if (q.op === "resume" && !key) return { status: "no_checkpoint" };
+					const result = await this.discover(
+						scope,
+						run,
+						q.op === "candidates"
+							? {
+									intent: q.intent ?? (q.query ? "named" : "text"),
+									query: q.query,
+								}
+							: key!,
+						key,
+					);
+					if (blocks(result.status) || result.status === "ambiguous")
+						this.interrupt(scope, run, result.status);
+					this.record(scope, result.status);
+					return result;
+				}
+				if (!this.surfaces.active) return { status: "needs_grant" };
+			}
 			if (!this.surfaces.active) {
 				this.interrupt(scope, run, "host_unavailable");
 				return { status: "host_unavailable" };

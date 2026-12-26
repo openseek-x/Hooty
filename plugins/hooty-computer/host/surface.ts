@@ -169,6 +169,8 @@ export function surfaceView(x: unknown, window: string): x is View {
 	return true;
 }
 const refusals = new Set([
+	"foreground",
+	"permissionRevoked",
 	"stale",
 	"unsupported",
 	"stopped",
@@ -375,6 +377,11 @@ export class Surfaces {
 		for (const [scope, run] of affected) this.end(scope, run);
 		return affected;
 	}
+	reset() {
+		this.revoke();
+		this.targets.clear();
+		this.receipts.clear();
+	}
 	async invoke(
 		scope: string,
 		run: string,
@@ -520,7 +527,12 @@ export class Surfaces {
 					return { status: "interface_changed" };
 				if (answer.status === "missingSystemPermission")
 					return { status: "missing_system_permission" };
-				if (q.op === "open" && !["busy", "outOfScope"].includes(answer.status))
+				if (
+					q.op === "open" &&
+					!["busy", "outOfScope", "foreground", "permissionRevoked"].includes(
+						answer.status,
+					)
+				)
 					return { status: "unknown" };
 				return { status: answer.status };
 			}

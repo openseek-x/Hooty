@@ -1,3 +1,4 @@
+import type { Intent } from "../contract.ts";
 import { spawn } from "node:child_process";
 import type { SurfacePort } from "./surface.ts";
 // Private, single-request line channel for self tests and signed relays.
@@ -62,6 +63,7 @@ export function endpoint(binary: string, args: string[]) {
 		send(
 			cmd:
 				| Parameters<SurfacePort["send"]>[0]
+				| { op: "discover"; intent: Intent; query?: string; owner: string }
 				| { op: "connect" | "preflight"; slot: string }
 				| { op: "authorize"; slot: string; reason: string },
 		) {
