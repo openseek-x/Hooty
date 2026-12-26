@@ -1,6 +1,13 @@
 import { CopyButton, IconButton, Message, Tooltip } from "@earendil-works/elanor-react";
 import type { EntryId } from "@earendil-works/pi-durable";
-import { ConfirmPopover, EditIcon, HistoryIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+import {
+	CallSplitIcon,
+	ConfirmPopover,
+	EditIcon,
+	HistoryIcon,
+	useMessages,
+	useNarrowViewport,
+} from "@earendil-works/pi-roam/v1/web";
 import { type ReactElement, use } from "react";
 import { saidValue } from "../chips.tsx";
 import type { ShownMention } from "../content.ts";
@@ -34,6 +41,26 @@ export function ActionTip({ label, children }: { readonly label: string; readonl
 	);
 }
 
+/** Fork is distinct from clipboard Copy and in-place Edit: the new session includes this entry. */
+export function ForkButton({ entry }: { readonly entry: EntryId }) {
+	const actions = use(RevisionContext);
+	const { t } = useMessages(messages);
+	if (!actions?.fork) return null;
+	const fork = actions.fork;
+	return (
+		<ActionTip label={t("forkHere")}>
+			<IconButton
+				aria-label={t("forkHere")}
+				data-transcript-action="fork"
+				disabled={actions.disabled}
+				onClick={() => void fork(entry)}
+			>
+				<CallSplitIcon />
+			</IconButton>
+		</ActionTip>
+	);
+}
+
 /** Committed inputs only. Copy the original words, not the sender block or the expanded mentions. */
 export function SentActions({
 	entry,
@@ -48,6 +75,7 @@ export function SentActions({
 	const { t } = useMessages(messages);
 	return (
 		<Message.Actions className={styles.messageActions} data-transcript-actions="">
+			<ForkButton entry={entry} />
 			{actions && (
 				<>
 					<ConfirmPopover

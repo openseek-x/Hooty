@@ -30,6 +30,7 @@ export const catalog = {
 		tooManyMentions: (max: number) => `一則訊息最多只能提及 ${formatNumber(max)} 個使用者與項目。`,
 		nothingToCompact: "目前還沒有可壓縮的內容。",
 		compactionFailed: (error: string) => `壓縮 Context：${error}`,
+		forkBusy: "請等目前的工作完成後再複製對話。",
 		revisionBusy: "請等目前的工作完成後再操作。",
 		revisionChanged: "對話已更新，請重新選擇要修改的訊息。",
 		compactionRunning: "壓縮已在進行中。",

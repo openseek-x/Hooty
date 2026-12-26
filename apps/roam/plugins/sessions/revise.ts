@@ -17,7 +17,7 @@ import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 // The view is windowed: a direct link or a page of older entries may not include the revision marker.
-const Revisions = defineDoc<{ ranges: RevisedRange[] }>({
+export const Revisions = defineDoc<{ ranges: RevisedRange[] }>({
 	kind: sessionsPlugin.id("revisions"),
 	version: 1,
 	scope: "conversation",

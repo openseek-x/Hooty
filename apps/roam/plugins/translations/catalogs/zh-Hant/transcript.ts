@@ -70,6 +70,8 @@ export const catalog = {
 		earlierFailed: "無法載入較早的訊息。",
 		gapFailed: "無法載入這些訊息。",
 		toEnd: "捲動到最下方",
+		forkHere: "從這裡分支到新對話",
+		forkName: (name: string) => `分支 · ${name}`,
 		copyMessage: "複製訊息",
 		editMessage: "編輯訊息",
 		rewindHere: "回到這裡",

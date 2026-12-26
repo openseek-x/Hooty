@@ -60,6 +60,8 @@ export const messages = transcriptPlugin.messages({
 		earlierFailed: "Couldn't load earlier messages.",
 		gapFailed: "Couldn't load these messages.",
 		toEnd: "Scroll to the end",
+		forkHere: "Branch in a new session from here",
+		forkName: (name: string) => `Branch of ${name}`,
 		copyMessage: "Copy message",
 		editMessage: "Edit message",
 		rewindHere: "Rewind to here",

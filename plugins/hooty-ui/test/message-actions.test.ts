@@ -9,7 +9,7 @@ import {
 import { has, open, q, START } from "./open.ts";
 
 const field = "[data-coding-session] [data-message]";
-const removed = "[data-transcript-branches], [data-transcript-action=fork]";
+const removed = "[data-transcript-branches], [data-hooty-fork]";
 const own = "[data-transcript-user=own]";
 const answer = "[data-transcript-answer-foot]";
 const edit = `${own} [data-transcript-action=edit]:not(:disabled)`;
@@ -21,7 +21,7 @@ for (const size of [DESKTOP, PHONE]) {
 		async () => {
 			const page = await open(size, ["first answer", "second answer"]);
 			const b = page.browser;
-			const ready = `${has(answer)} && ${has(edit)}`;
+			const ready = `${has(answer)} && ${has(edit)} && ${has(`${answer} [data-transcript-action=fork]`)}`;
 			const draft = `${q(field)}?.textContent === 'draft'`;
 			try {
 				await page.open("/");
@@ -34,7 +34,7 @@ for (const size of [DESKTOP, PHONE]) {
 					await b.evaluate(
 						`Array.from(${q(own)}.querySelectorAll('[data-transcript-action]'), e=>e.dataset.transcriptAction)`,
 					),
-					["rewind", "edit", "copy"],
+					["fork", "rewind", "edit", "copy"],
 				);
 				await b.call("Browser.grantPermissions", {
 					browserContextId: b.context,

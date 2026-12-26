@@ -408,6 +408,20 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	summary: SessionSummary,
 });
 
+/** Copy the main conversation through the selected message (inclusive) to a new sibling session. The page never handles the raw history. */
+export const SessionFork = sessionsPlugin.remote("fork-session", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		copy: method(
+			obj({ conversation: ConversationKey, entry: int<EntryId>({ min: 1 }), name: str({ min: 1, max: 200 }) }),
+			obj({ session: SessionId }),
+		),
+	},
+});
+
 /** What a session mention names: a session, by id. */
 export const SessionSubject = obj({ session: SessionId });
 

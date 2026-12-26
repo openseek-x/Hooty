@@ -71,6 +71,8 @@ export const catalog = {
 		earlierFailed: "无法加载更早的消息。",
 		gapFailed: "无法加载这些消息。",
 		toEnd: "滚动到底部",
+		forkHere: "从这里分叉到新会话",
+		forkName: (name: string) => `分支 · ${name}`,
 		copyMessage: "复制消息",
 		editMessage: "编辑消息",
 		rewindHere: "回到这里",

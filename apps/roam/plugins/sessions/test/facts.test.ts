@@ -35,6 +35,7 @@ const ROW = {
 describe("the facts of a row", () => {
 	it("are last active at the newest message, else at the making", () => {
 		assert.equal(factsOf(ROW).touchedAt, 10);
+		assert.equal(factsOf({ ...ROW, lastMessageAt: ids.epochMs(5) }).touchedAt, 10, "copied history");
 		assert.equal(factsOf({ ...ROW, lastMessageAt: ids.epochMs(30) }).touchedAt, 30);
 	});
 
@@ -152,9 +153,10 @@ describe("the start pass", () => {
 		// The first pass publishes every session's first facts; a second finds nothing stale.
 		await healFacts(s.store, things, publish, context);
 		assert.equal(await healFacts(s.store, things, publish, context), 0);
+		const created = (await facts(robot))?.touchedAt;
 		await committedBusy(robot);
 		assert.equal(await healFacts(s.store, things, publish, context), 1);
-		assert.deepEqual([(await facts(robot))?.touchedAt, (await facts(robot))?.attention], [50, "working"]);
+		assert.deepEqual([(await facts(robot))?.touchedAt, (await facts(robot))?.attention], [created, "working"]);
 		assert.equal((await facts(other))?.attention, "none");
 		const runs = s.n.count("chord.query.runs");
 		await things.factsOf({ rows: [robot, other] }, context);
