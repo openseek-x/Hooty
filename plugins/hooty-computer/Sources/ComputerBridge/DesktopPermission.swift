@@ -41,17 +41,15 @@ import ComputerCore
                 return !Task.isCancelled
             },
             confirm: {
-                let available = self.store.available()
-                // Never silently restore a previous grant after obtaining new
-                // system access. A broken record cannot be used as permission.
-                if available && !renewed {
-                    do {
-                        if let generation = try self.store.current(self.identity) {
-                            remembered = generation
-                            return .granted
-                        }
-                    } catch { return .outOfScope }
-                }
+                let available: Bool
+                do {
+                    switch try self.store.decision(self.identity, renewed: renewed) {
+                    case .reuse(let generation):
+                        remembered = generation
+                        return .granted
+                    case .prompt(let canRemember): available = canRemember
+                    }
+                } catch { return .outOfScope }
                 guard self.online,
                     let panel = try? PermissionFlow.application(
                         name: self.pin.name, identifier: self.pin.applicationID, reason: reason,

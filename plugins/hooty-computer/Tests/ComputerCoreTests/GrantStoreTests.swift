@@ -226,3 +226,27 @@ private func grant(_ name: String = "测试编辑器", host: String = "a", owner
     try store.revokeAll()
     #expect(try store.entries().isEmpty)
 }
+
+@MainActor @Test func grantRenewingMacPermissionMustForgetTheOldChoiceEvenIfTheNewOneIsDeclined() throws {
+    let memory = MemoryGrants()
+    let identity = try grant()
+    let other = try grant(target: "d")
+    let store = memory.store()
+    #expect(try store.decision(identity, renewed: false) == .prompt(canRemember: true))
+    let original = try store.save(identity)
+    let untouched = try store.save(other)
+    #expect(try memory.store().decision(identity, renewed: false) == .reuse(original))
+    #expect(try memory.store().decision(identity, renewed: true) == .prompt(canRemember: true))
+    // The person may decline, or authorize this connection only. Neither
+    // choice writes a new generation, and neither resurrects the old one.
+    #expect(try memory.store().decision(identity, renewed: false) == .prompt(canRemember: true))
+    #expect(try memory.store().current(other) == untouched)
+    #expect(throws: Refusal.permissionRevoked) {
+        try GrantLease.remembered(original).check(evidence: .broad) { try store.current(identity) }
+    }
+    memory.failure = errSecInteractionNotAllowed
+    #expect(throws: GrantFailure.unavailable) { try store.decision(other, renewed: true) }
+    #expect(throws: GrantFailure.unavailable) { try store.decision(other, renewed: false) }
+    let absent = GrantStore(scope: { throw GrantFailure.unavailable }, keychain: memory)
+    #expect(try absent.decision(other, renewed: false) == .prompt(canRemember: false))
+}

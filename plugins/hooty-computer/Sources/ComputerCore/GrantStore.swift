@@ -55,6 +55,23 @@ package struct GrantIdentity: Equatable, Sendable {
         } catch { return false }
     }
 
+    /// A one-connection choice after renewing macOS permission must not
+    /// silently revive a previous persistent grant on the next task. A host
+    /// without a protected group can only offer the one-connection choice.
+    package enum Decision: Equatable {
+        case prompt(canRemember: Bool)
+        case reuse(UUID)
+    }
+    package func decision(_ identity: GrantIdentity, renewed: Bool) throws -> Decision {
+        guard (try? scope()) != nil else { return .prompt(canRemember: false) }
+        if renewed {
+            try revoke(identity)
+        } else if let generation = try current(identity) {
+            return .reuse(generation)
+        }
+        return .prompt(canRemember: available())
+    }
+
     /// Compare this generation again before each use. A new decision for the
     /// same identity must not restore an old connection's authorization.
     package func current(_ identity: GrantIdentity) throws -> UUID? {
