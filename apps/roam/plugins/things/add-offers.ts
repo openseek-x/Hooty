@@ -72,6 +72,8 @@ export function offersFrom(
 	titleOf: (kind: KindName) => string,
 ): readonly Offer[] {
 	return makes.flatMap((name): Offer[] => {
+		// Hooty 尚未获准接入 Google AI Ultra，暂时只隐藏新增入口，保留已有连接。
+		if (name === "pi.providers.google-ai-ultra") return [];
 		const kind = read.kinds[name];
 		const workspaceKind = read.workspaceKinds[name];
 		const face = kind?.implements ?? NO_KIND;

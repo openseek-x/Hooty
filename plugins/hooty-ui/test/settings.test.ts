@@ -58,6 +58,14 @@ it("电脑：齿轮打开弹窗，各栏都在，说明写了就存、只有一�
 			],
 		);
 
+		// Ultra 暂不开放，普通 Google 和 Vertex 仍可添加。
+		await b.click(`${shown("models")} [data-hooty-add]`);
+		await b.wait(has('[data-things-make="pi.providers.google"]'));
+		assert.ok(await b.evaluate(has('[data-things-make="pi.providers.google-vertex"]')));
+		assert.equal(await b.evaluate(has('[data-things-make="pi.providers.google-ai-ultra"]')), false);
+		await b.escape();
+		await b.wait(`!${has("[data-things-add-thing]")}`);
+
 		// 模型服务在原地点开，返回还在“模型”。
 		await b.click(`${shown("models")} [data-hooty-thing]`);
 		await b.wait(`${has(BACK)} && ${q(BACK)}===document.activeElement && ${has("[data-things-thing-settings]")}`);
