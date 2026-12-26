@@ -28,16 +28,43 @@ package struct MacInterface: Equatable, Sendable {
         if let query, !safeComponent(query) || excluded(query) { throw Refusal.outOfScope }
         if intent == .named {
             guard let query else { throw Refusal.outOfScope }
-            return try resolve(for: intent, query: query) { _ in
-                NSWorkspace.shared.runningApplications.compactMap { app in
-                    guard !app.isTerminated, app.activationPolicy == .regular,
-                        let path = app.bundleURL, sameName(path, query)
-                    else { return nil }
-                    return path
-                }
+            let running = NSWorkspace.shared.runningApplications.compactMap { app -> URL? in
+                guard !app.isTerminated, app.activationPolicy == .regular, let path = app.bundleURL,
+                    sameName(path, query)
+                else { return nil }
+                return path
+            }
+            // Probe only the exact bundle name. No recursive scan, recent-item
+            // query, launch, or enumeration of the Applications directories.
+            let roots = FileManager.default.urls(
+                for: .applicationDirectory, in: [.systemDomainMask, .localDomainMask, .userDomainMask])
+            let matches = try namedBundles(query, in: roots)
+            let candidates = try resolve(for: intent, query: query) { _ in running + matches }
+            return candidates.filter { candidate in
+                candidate.mayStart || running.contains { $0.path == candidate.location.path }
             }
         }
         return try resolve(for: intent, query: query) { NSWorkspace.shared.urlsForApplications(toOpen: $0) }
+    }
+    static func namedBundles(_ name: String, in roots: [URL]) throws -> [URL] {
+        guard safeComponent(name), !excluded(name) else { throw Refusal.outOfScope }
+        return roots.compactMap { folder in
+            let file = folder.appendingPathComponent(name + ".app", isDirectory: true)
+            guard admissibleLocation(file), let checked = try? MacCatalog.one([file]),
+                let spelling = try? checked.resourceValues(forKeys: [.nameKey]).name
+            else { return nil }
+            let actual = folder.appendingPathComponent(spelling, isDirectory: true)
+            guard sameName(actual, name), admissibleLocation(actual) else { return nil }
+            return actual
+        }
+    }
+    static func mayLaunch(_ info: [String: Any]) -> Bool {
+        if let docs = info["CFBundleDocumentTypes"] as? [[String: Any]],
+            docs.contains(where: { $0["CFBundleTypeRole"] as? String == "Editor" })
+        {
+            return true
+        }
+        return info["LSApplicationCategoryType"] as? String == "public.app-category.productivity"
     }
     static func sameName(_ url: URL, _ name: String) -> Bool {
         url.deletingPathExtension().lastPathComponent.compare(
@@ -50,8 +77,8 @@ package struct MacInterface: Equatable, Sendable {
         var identities = [Self]()
         var ids = Set<String>()
         var names = Set<String>()
-        var seen = Set<URL>()
-        for url in results where seen.insert(url).inserted {
+        var seen = Set<String>()
+        for url in results where seen.insert(url.path).inserted {
             guard let target = try? inspect(url, editor: intent != .named) else { continue }
             let key = target.name.folding(
                 options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
@@ -68,10 +95,10 @@ package struct MacInterface: Equatable, Sendable {
     private let identifier: String
     private let team: String?
     private let hash: Data
-    private let editor: Bool
+    private let editor, mayStart: Bool
     package var applicationID: String { identifier }
     package var location: URL { bundle }
-    package var launchable: Bool { editor }
+    package var launchable: Bool { mayStart }
     // Never an authority. Both signatures and inode/device are rechecked
     // after any user wait and against the actual live code object.
     package var identity: String {
@@ -189,7 +216,7 @@ package struct MacInterface: Equatable, Sendable {
         else { throw Refusal.outOfScope }
         return Self(
             name: name, bundle: url, identifier: signed.identifier, team: team, hash: signed.hash,
-            editor: editor, device: st.st_dev, inode: st.st_ino)
+            editor: editor, mayStart: mayLaunch(signed.plist), device: st.st_dev, inode: st.st_ino)
     }
     package func verifyRunning(_ pid: pid_t) throws {
         try MacCatalog.validateRunning(bundle: bundle, hash: hash, pid: pid)

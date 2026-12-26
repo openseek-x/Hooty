@@ -24,7 +24,7 @@ import Testing
     let normal = try #require(MacInterface.resolve(for: .text, query: "TextEdit") { _ in [one] }.first)
     let connected = try #require(MacInterface.resolve(for: .named, query: "textedit") { _ in [one] }.first)
     #expect(normal.identity.count == 64 && normal.identity == connected.identity)
-    #expect(normal.launchable && !connected.launchable)
+    #expect(normal.launchable && connected.launchable)
     #expect(try MacInterface.resolve(for: .text, query: "Unrelated") { _ in [one] }.isEmpty)
     for unsafe in [
         "/bin/true", "\u{202e}Editor", "Hooty", "Safari", "Terminal", "System Settings", "1Password",
@@ -49,4 +49,23 @@ import Testing
     #expect(pin.applicationID == "com.apple.TextEdit")
     try pin.revalidate()
     #expect(throws: Refusal.outOfScope) { try MacInterface.discover(for: .named) }
+}
+
+@Test func namedLookupIsExactMetadataOnlyAndNeverAnArbitraryPath() throws {
+    let roots = FileManager.default.urls(for: .applicationDirectory, in: .systemDomainMask).filter {
+        $0.path == "/System/Applications"
+    }
+    let match = try MacInterface.namedBundles("TextEdit", in: roots)
+    #expect(match.map(\.lastPathComponent) == ["TextEdit.app"])
+    let item = try #require(MacInterface.resolve(for: .named, query: "TextEdit") { _ in match }.first)
+    #expect(item.launchable && item.applicationID == "com.apple.TextEdit")
+    #expect(!MacInterface.mayLaunch([:]))
+    #expect(!MacInterface.mayLaunch(["CFBundleDocumentTypes": [["CFBundleTypeRole": "Viewer"]]]))
+    #expect(MacInterface.mayLaunch(["LSApplicationCategoryType": "public.app-category.productivity"]))
+    for bad in [
+        "com.apple.TextEdit", "/bin/sh", "../TextEdit", "SecurityAgent", "System Settings", "Hooty", "Safari",
+        "Terminal", "App.app",
+    ] {
+        #expect(throws: Refusal.outOfScope) { try MacInterface.namedBundles(bad, in: roots) }
+    }
 }
