@@ -79,7 +79,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./coding.module.css";
-import type { StartComposerProps } from "./contract.web.ts";
+import { type PrepareSession, type StartComposerProps, StartSessionSetup } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
 import { useRailRoot, useStartPlace } from "./rail-data.tsx";
@@ -150,6 +150,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const screen = useScreen();
 	const host = useHost();
 	const links = useLinks();
+	const [setup] = useState(() => new Set<PrepareSession>());
 	const start = startState(held, makes, nearest, offered, t("cantStartHere"), {
 		where,
 		model: shownModel,
@@ -161,6 +162,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const send = async (_parts: readonly SendPart[], _how: SendHow, context: Context, handOver?: HandOver) => {
 		// The place of this send, as the person saw it when sending; the screen it was sent from.
 		const asked = where;
+		const prepare = [...setup];
 		const closing = screen.current.signal;
 		// Closing the screen ends the wait (nothing was made yet): the message goes back with why.
 		const known = await whenKnown(withAbortSignal(closing, context)).catch((error: unknown) => {
@@ -194,6 +196,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		);
 		// The message goes into it whether the screen still shows or not; the session opens only while it does.
 		const session = sessionOf(workspace);
+		for (const apply of prepare) await apply(session, context);
 		handOver?.(session);
 		if (closing.aborted) return;
 		if (onStarted === undefined) {
@@ -272,14 +275,16 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 							<FirstLogin workspace={where} />
 						</div>
 					) : null}
-					<Composer
-						draft={`start/${place}`}
-						footer={footer}
-						location={shownFolder}
-						ref={composer}
-						send={send}
-						where={writes}
-					/>
+					<StartSessionSetup.Provider value={setup}>
+						<Composer
+							draft={`start/${place}`}
+							footer={footer}
+							location={shownFolder}
+							ref={composer}
+							send={send}
+							where={writes}
+						/>
+					</StartSessionSetup.Provider>
 				</div>
 			</TranscriptColumn>
 		</AttachDrop>

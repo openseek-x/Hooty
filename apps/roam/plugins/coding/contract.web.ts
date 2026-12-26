@@ -14,7 +14,7 @@ import type {
 	ThingId,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type Links, type PreHold, plugin, type Target } from "@earendil-works/pi-roam/v1/web";
+import { type Links, namedContext, type PreHold, plugin, type Target } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailFootModel } from "./rail-foot.tsx";
@@ -225,6 +225,13 @@ export type StartComposerProps = {
  * The coding app leaves the full width to the start layout both directly and in a hosted view.
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
+
+/** Footer choices captured at submit, applied after creation and before the first message is handed over. */
+export type PrepareSession = (session: SessionId, context: Context) => Promise<void>;
+export const StartSessionSetup = namedContext<Set<PrepareSession> | undefined>(
+	codingPlugin.id("start-session-setup"),
+	undefined,
+);
 
 /** What `SessionFrame` takes: the session it shows. */
 export type SessionFrameProps = { readonly session: SessionId };

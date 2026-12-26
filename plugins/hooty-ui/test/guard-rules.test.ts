@@ -1,7 +1,7 @@
 // 哪些命令要问、哪些不问。
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { commandRisk } from "../guard-rules.ts";
+import { commandRisk, reviewLine } from "../guard-rules.ts";
 
 const ASKS = {
 	delete: [
@@ -83,4 +83,17 @@ for (const [risk, commands] of Object.entries(ASKS))
 
 it("runs ordinary commands without asking", () => {
 	for (const command of QUIET) assert.equal(commandRisk(command), undefined, command);
+});
+
+it("区分写入的测试代码、后续执行步骤和实际删除命令", () => {
+	const file = "cat > test.ts <<'EOF'\nt.after(() => rm(dir,{recursive:true,force:true}));\nEOF";
+	assert.equal(commandRisk(file), undefined);
+	assert.equal(commandRisk(file + "\nnode --test test.ts"), "review");
+	assert.deepEqual(reviewLine(file + "\nnode --test test.ts"), { line: 2, text: file.split("\n")[1] });
+	assert.equal(commandRisk(file + "\nrm build.log"), "delete");
+	assert.equal(commandRisk(file + "\ngit push origin dev"), "send");
+	assert.equal(commandRisk('cat <<"EOF" > a.ts\nawait rm(dir)\nEOF'), undefined);
+	assert.equal(commandRisk("cat > a <<EOF\n$(rm real)\nEOF"), "delete");
+	assert.equal(commandRisk("cat > a <<'EOF'\nrm real"), "delete");
+	assert.equal(commandRisk("node <<'EOF'\nfs.rmSync('a')\nEOF"), "delete");
 });

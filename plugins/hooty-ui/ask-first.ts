@@ -1,5 +1,5 @@
 // 会话进程里的那道关：AI 要做的事，先看是不是要问人；要问就停在那一步等答复。
-// 装在每个会话、每个 AI（子 AI 也算）身上，不靠设置里放没放东西。读不到设置时按默认的那一档。
+// 装在每个会话、每个 AI（子 AI 也算）身上。读不到设置时只允许受控读取。
 // 写法照上游的例子 `docs/recipes/rc-approvals/worker.ts`。要问哪些事在 `ask-command.ts` 和 `ask-publish.ts`。
 
 import {
@@ -13,13 +13,13 @@ import {
 import {
 	chord,
 	hook,
+	raiseAsAgents,
 	RequestSettled,
 	type RequestSettledValue,
-	type raiseAsAgents,
 	ToolTask,
 	withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
-import { CommandMode, DEFAULT_MODE, type Mode } from "./guard.ts";
+import { COMMAND_MAX, type Mode, SessionMode, ToolApproval } from "./guard.ts";
 import { hooty } from "./plugin.ts";
 
 type Args = Readonly<Record<string, unknown>>;
@@ -45,22 +45,32 @@ const ASKED = hooty.id("asked");
 export function askFirst(session: SessionId, steps: readonly ((name: string, args: Args) => Step | undefined)[]) {
 	return hook(ToolTask, {
 		beforeTool: async (call, api, context) => {
+			// read 是内置的文件读取工具。只读模式不猜测脚本、插件或终端是否有副作用。
+			if (call.name === "read") return undefined;
+			const mode = await modeNow(session, context);
 			let step: Step | undefined;
 			for (const each of steps) step ??= each(call.name, call.arguments);
+			const asked = await api.memo<Asked>(ASKED, context);
+			if (mode === "read-only") {
+				if (asked) await withdraw(session, asked.request, context);
+				return { block: "Read-only mode allows only the read tool. Do not run commands or make changes." };
+			}
+			// codemode 内部实际调用的每个工具都会再进一次这里。
+			if (!step && call.name !== "codemode" && (mode === "all" || asked)) step = toolStep(call.name, call.arguments);
 			if (step === undefined) return undefined;
 			const { what, words } = step;
-			const asked = await api.memo<Asked>(ASKED, context);
 			if (asked !== undefined && asked.command !== what) return { block: words.changed };
-			const question = await step.look(await modeNow(context), context);
+			const settled = asked === undefined ? undefined : await api.readSignal(RequestSettled, asked.request, context);
+			if (settled?.kind === "value" && !approved(settled.value))
+				return { block: refusal(words, settled.value.status) };
+			const question = await step.look(mode, context);
 			if (question === undefined) {
 				// 等的时候设置改松了：不用再问，把问题撤回。
 				if (asked !== undefined) await withdraw(session, asked.request, context);
 				return undefined;
 			}
 			if ("block" in question) return question;
-			const settled = asked === undefined ? undefined : await api.readSignal(RequestSettled, asked.request, context);
-			if (settled?.kind === "value")
-				return approved(settled.value) ? undefined : { block: refusal(words, settled.value.status) };
+			if (settled?.kind === "value") return undefined;
 			const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
 			let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
 			try {
@@ -80,13 +90,31 @@ export function askFirst(session: SessionId, steps: readonly ((name: string, arg
 	});
 }
 
-async function modeNow(context: Context): Promise<Mode> {
+function toolStep(tool: string, input: Args): Step {
+	const args = JSON.stringify(input, null, 2);
+	return {
+		what: JSON.stringify([tool, args]),
+		words: {
+			changed: "The tool call changed after it was shown for approval.",
+			expired: "The tool approval expired. Nothing ran.",
+			closed: "The tool approval was closed. Nothing ran.",
+			declined: "The person declined this tool call. Do not retry it another way.",
+		},
+		look: async (mode) => {
+			if (mode !== "all") return undefined;
+			if (args.length > COMMAND_MAX) return { block: "The tool arguments are too long to review. Split the work." };
+			return { raise: (ctx) => raiseAsAgents(ToolApproval, { input: { tool, args }, why: "" }, ctx) };
+		},
+	};
+}
+
+async function modeNow(session: SessionId, context: Context): Promise<Mode> {
 	try {
-		return await chord(async (ctx) => (await ctx.get(CommandMode, {})).mode.value, context);
+		return await chord(async (ctx) => (await ctx.get(SessionMode, { session })).mode.value, context);
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
-		reportError("hooty: the command mode can't be read; the default is used", error, context);
-		return DEFAULT_MODE;
+		reportError("hooty: approval mode unavailable, restricting tool calls to reads", error, context);
+		return "read-only";
 	}
 }
 
