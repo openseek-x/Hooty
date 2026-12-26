@@ -60,19 +60,22 @@ enum ChildProcess {
 	/// Runs `executable` with `arguments` to its end, at most `deadline`: in `environment` (the app's own when nil), in
 	/// `directory`, with no input; its standard output read only if `keepOutput`, else to `/dev/null`.
 	///
+	/// Only the Mac app's start gives `computer`: it opens a socket, closed here at spawn, not at the child's end.
 	/// Throws when it cannot start. Off the caller's actor (`@concurrent`): the spawn and the pipes are system calls
 	/// the main actor need not wait for.
 	@concurrent static func run(
 		_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, directory: URL? = nil,
-		keepOutput: Bool = false, deadline: Duration
+		keepOutput: Bool = false, deadline: Duration, computer: (@Sendable () -> FileHandle?)? = nil
 	) async throws -> ChildOutcome {
 		let output = keepOutput ? try Collected() : nil
 		let errors = try Collected()
 		let pid: pid_t
 		do {
+			let socket = computer?()
+			defer { try? socket?.close() }
 			pid = try spawn(
 				executable.path(percentEncoded: false), arguments, leading: .group, environment: environment,
-				directory: directory, output: output?.writer, errors: errors.writer)
+				directory: directory, output: output?.writer, errors: errors.writer, computer: socket?.fileDescriptor)
 		} catch {
 			output?.abandon()
 			errors.abandon()
@@ -122,51 +125,66 @@ enum ChildProcess {
 	}
 
 	/// Spawns `path` with `arguments` as the leader of what `leading` says, its signals as a fresh process has them, no
-	/// file of the app's open but its standard streams: no input, `output` and `errors` (each `/dev/null` when nil); in
-	/// `environment` (the app's own when nil), in `directory`.
+	/// file of the app's open but its standard streams and the optional `computer` socket on 4.
+	///
+	/// No input, `output` and `errors` (each `/dev/null` when nil); in `environment` (the app's own when nil), in
+	/// `directory`.
 	static func spawn(
 		_ path: String, _ arguments: [String], leading: Leading, environment: [String: String]? = nil,
-		directory: URL? = nil, output: Int32? = nil, errors: Int32? = nil
+		directory: URL? = nil, output: Int32? = nil, errors: Int32? = nil, computer: Int32? = nil
 	) throws -> pid_t {
+		func check(_ code: Int32) throws {
+			guard code == 0 else { throw ChildStartError(code: code) }
+		}
 		var attributes: posix_spawnattr_t?
-		posix_spawnattr_init(&attributes)
+		try check(posix_spawnattr_init(&attributes))
 		defer { posix_spawnattr_destroy(&attributes) }
 		let lead =
 			switch leading {
 			case .group: POSIX_SPAWN_SETPGROUP
 			case .session: POSIX_SPAWN_SETSID
 			}
-		posix_spawnattr_setflags(
-			&attributes, Int16(lead | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
-		if case .group = leading { posix_spawnattr_setpgroup(&attributes, 0) }
+		let flags = lead | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
+		try check(posix_spawnattr_setflags(&attributes, Int16(flags)))
+		if case .group = leading { try check(posix_spawnattr_setpgroup(&attributes, 0)) }
 		// The app ignores SIGPIPE, which a child would inherit: every signal as it is by default, none blocked.
 		var all = sigset_t()
 		sigfillset(&all)
-		posix_spawnattr_setsigdefault(&attributes, &all)
+		try check(posix_spawnattr_setsigdefault(&attributes, &all))
 		var none = sigset_t()
 		sigemptyset(&none)
-		posix_spawnattr_setsigmask(&attributes, &none)
+		try check(posix_spawnattr_setsigmask(&attributes, &none))
 		var actions: posix_spawn_file_actions_t?
-		posix_spawn_file_actions_init(&actions)
+		try check(posix_spawn_file_actions_init(&actions))
 		defer { posix_spawn_file_actions_destroy(&actions) }
-		posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
-		for (stream, descriptor) in [(output, Int32(1)), (errors, Int32(2))] {
-			if let stream {
-				posix_spawn_file_actions_adddup2(&actions, stream, descriptor)
-			} else {
-				posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", O_WRONLY, 0)
+		try check(posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0))
+		var moved: [Int32] = []
+		defer { for fd in moved { close(fd) } }
+		for (stream, descriptor) in [(output, Int32(1)), (errors, Int32(2)), (computer, Int32(4))] {
+			if var stream {
+				// An action may overwrite a later one's source. Also avoid dup2(4, 4) on a CLOEXEC socket.
+				if stream <= 4 {
+					stream = fcntl(stream, F_DUPFD_CLOEXEC, 5)
+					guard stream >= 0 else { throw ChildStartError(code: errno) }
+					moved.append(stream)
+				}
+				try check(posix_spawn_file_actions_adddup2(&actions, stream, descriptor))
+			} else if descriptor != 4 {
+				try check(posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", O_WRONLY, 0))
 			}
 		}
-		if let directory { posix_spawn_file_actions_addchdir(&actions, directory.path(percentEncoded: false)) }
+		if let directory {
+			try check(posix_spawn_file_actions_addchdir(&actions, directory.path(percentEncoded: false)))
+		}
 		let argv = ([path] + arguments).map { strdup($0) } + [nil]
 		defer { for argument in argv { free(argument) } }
-		let envp = environment.map { $0.map { strdup("\($0.key)=\($0.value)") } + [nil] }
-		defer { for entry in envp ?? [] { free(entry) } }
+		var environment = environment ?? ProcessInfo.processInfo.environment
+		environment["HOOTY_COMPUTER_FD"] = computer == nil ? nil : "4"
+		if computer != nil { environment["NODE_DISABLE_COMPILE_CACHE"] = "1" }
+		let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+		defer { for entry in envp { free(entry) } }
 		var pid = pid_t()
-		let result =
-			envp.map { posix_spawn(&pid, path, &actions, &attributes, argv, $0) }
-			?? posix_spawn(&pid, path, &actions, &attributes, argv, environ)
-		guard result == 0 else { throw ChildStartError(code: result) }
+		try check(posix_spawn(&pid, path, &actions, &attributes, argv, envp))
 		return pid
 	}
 }

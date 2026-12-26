@@ -182,7 +182,10 @@ final class LocalPi {
 			}
 		case .warm(let copy):
 			Task {
-				let ended = (try? await ChildProcess.run(copy.node, ["--version"], deadline: Self.warmDeadline))?.end
+				let environment = ComputerLaunch.environment(ProcessInfo.processInfo.environment)
+				let ended =
+					(try? await ChildProcess.run(
+						copy.node, ["--version"], environment: environment, deadline: Self.warmDeadline))?.end
 				if ended == .exited(0) { return apply(.warmed) }
 				Logger.localPi.error(
 					"local Pi: Node did not run: \(ended.map { "\($0)" } ?? "no start", privacy: .public)")
@@ -228,10 +231,17 @@ final class LocalPi {
 		_ copy: RuntimeCopy, by command: String, _ flags: [String], _ environment: [String: String], deadline: Duration
 	) async -> LocalPiMachine.Event {
 		let outcome: ChildOutcome
+		let (payload, root) = (machine.payload, copies.root)
 		do {
 			outcome = try await ChildProcess.run(
-				copy.node, Self.arguments(copy, name, command) + flags, environment: piRoamEnvironment(environment),
-				directory: .homeDirectory, deadline: deadline)
+				copy.node, Self.arguments(copy, name, command) + flags,
+				environment: piRoamEnvironment(ComputerLaunch.environment(environment)), directory: .homeDirectory,
+				deadline: deadline,
+				computer: {
+					// A restart can hand over to another process: never give it the socket.
+					guard command == "start" else { return nil }
+					return ComputerLaunch.witness(for: copy, payload: payload, root: root)
+				})
 		} catch {
 			Logger.localPi.error("local Pi: pi-roam did not start: \(String(describing: error), privacy: .public)")
 			return .failed(.notSpawned)
@@ -257,7 +267,8 @@ final class LocalPi {
 			let copy = try await copies.copy(of: payload)
 			let outcome = try await ChildProcess.run(
 				copy.node, Self.arguments(copy, name, "stop"),
-				environment: piRoamEnvironment(ProcessInfo.processInfo.environment), directory: .homeDirectory,
+				environment: piRoamEnvironment(ComputerLaunch.environment(ProcessInfo.processInfo.environment)),
+				directory: .homeDirectory,
 				deadline: Self.stopDeadline)
 			Logger.localPi.info(
 				"local Pi \(name, privacy: .public): pi-roam stop ended \(String(describing: outcome.end), privacy: .public)"

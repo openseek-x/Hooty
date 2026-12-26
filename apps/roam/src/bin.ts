@@ -4,7 +4,6 @@
 
 // First: a Node too old for Pi Roam ends here, before any other module runs.
 import "./minimum-node.ts";
-import { spawn } from "node:child_process";
 import { closeSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -32,6 +31,7 @@ import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { hostNameOf } from "./api/v1/shared/host-name.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
+import { ComputerLaunch } from "./computer-launch.ts";
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
 import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
 import { configPlaces, NO_ADMIN } from "./config/places.ts";
@@ -304,6 +304,7 @@ type Flags = {
 /** Where a start listens, as its flags say: `--port`, `--host`, `--public-host`, each only when given. */
 type StartListen = { readonly port?: number; readonly host?: ListenHost; readonly publicHost?: string };
 
+const computer = new ComputerLaunch("command", COMMAND);
 const { values, positionals } = commandLine();
 if (values.help === true) console.log(USAGE);
 else if (values.version === true) console.log(version());
@@ -552,9 +553,12 @@ async function serve(resolved: PiDirs, listen: StartListen): Promise<void> {
 	// then does a restart start it again.
 	const supervised = process.send !== undefined;
 	let server: RunningServer;
+	if (!supervised || !INSTALLED) computer.close();
 	try {
 		server = await startedServer(resolved, listen, supervised, end);
+		computer.listening();
 	} catch (error) {
+		computer.close();
 		return refused(error);
 	}
 	started.resolve(server);
@@ -610,6 +614,7 @@ async function startedServer(
 			worker: WORKER,
 			onStop: (why) => end(exitCodeOf(why)),
 			supervised,
+			...(computer.server === undefined ? {} : { computer }),
 			failedStarts: failedStarts(),
 			modelCatalogOrigin: configuredCatalog(),
 			onError: (error) =>
@@ -997,18 +1002,16 @@ async function startedOn(
 			...(listen.host === undefined ? [] : ["--host", listen.host]),
 			...(listen.publicHost === undefined ? [] : ["--public-host", listen.publicHost]),
 		];
-		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dirs.state, ...command], {
-			env: { ...process.env, [PINNED_DIRS]: JSON.stringify(dirs) },
-			detached: true,
-			stdio: "ignore",
-			windowsHide: true,
+		const supervisor = computer.spawn([...SUPERVISOR, dataDir, dirs.state, ...command], {
+			...process.env,
+			[PINNED_DIRS]: JSON.stringify(dirs),
 		});
 		supervised = true;
 		supervisor.once("exit", () => {
 			supervised = false;
 		});
 		supervisor.unref();
-	}
+	} else computer.close();
 	const running = await untilRunning(dirs, () => supervised);
 	const differs = listenDiffers(listen, running);
 	if (differs !== undefined) throw new Error(`pi-roam: the Pi on ${dataDir} runs already ${differs}`);

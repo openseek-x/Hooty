@@ -107,6 +107,7 @@ import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { baseRoutes } from "./base-routes.ts";
 import { sweepCache } from "./cache-sweep.ts";
+import type { ComputerLaunch } from "./computer-launch.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
 import { type Listening, PiConfigFile } from "./config/pi-config.ts";
@@ -234,6 +235,8 @@ export type ServerOptions = {
 	 * builds every facet (Chord's decision "A facet build cache for test harnesses").
 	 */
 	readonly facetCache?: FacetCache;
+	/** The bundled Mac app's first server only: build and compile without external caches. */
+	readonly computer?: ComputerLaunch;
 	/** The server facets' compiled code, shared by a test run. Without one, this Pi's own, as for its workers. */
 	readonly codeCache?: CodeCache;
 	/**
@@ -576,16 +579,18 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 						options.fixedBuiltIns === undefined
 							? roots
 							: roots.map((root) => (root.path === options.fixedBuiltIns ? { ...root, installed: true } : root)),
-					select: hook.select,
 					api: options.api ?? PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
-					...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
+					...(options.computer?.uncached(hook.select) ?? {
+						select: hook.select,
+						...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
+						codeCache: options.codeCache ?? new CodeCache(join(dirs.cache, "v8")),
+					}),
 					// The API modules answer their names (bundling `/v1/server` to read them took about 260 ms, `/v1/worker` about
 					// 180 ms at the first worker start); `/v1/worker` is loaded for this alone (about 8 MB, once).
 					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS, NAMED_MODULES),
-					codeCache: options.codeCache ?? new CodeCache(join(dirs.cache, "v8")),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,
@@ -685,6 +690,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				failures,
 				pageErrors,
 				prepare: async (ctx) => {
+					// Both Apply and targeted rollouts pass here before any build or reload, even a built-in's.
+					options.computer?.close();
 					await reader.reconcile(ctx);
 					await checkPluginRoots(ownRoots);
 				},
@@ -810,8 +817,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// not be read: …"). A first judgement or load that fails with the device policy's provisional copies linked marks
 		// them failed to load: the next start serves their earlier copies (design step 9).
 		const loaded = await (async () => {
-			await plugins.scripts("server", context);
+			const scripts = await plugins.scripts("server", context);
 			startStep("loading the plugins");
+			options.computer?.offer(scripts);
 			return plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
 		})().catch(async (error: unknown) => {
 			await sources.markLoadFailed();

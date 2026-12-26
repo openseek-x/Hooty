@@ -22,10 +22,11 @@
 // it gave up, and removes it once a start listens.
 
 import "./minimum-node.ts";
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { writeSync } from "node:fs";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { epochNow } from "./api/v1/shared/ids.ts";
+import { ComputerLaunch } from "./computer-launch.ts";
 import { FAILED_STARTS, type FailedStart, openServerLog, RESTART_EXIT } from "./files.ts";
 import { isHandOver, startHelper } from "./hand-over.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
@@ -54,6 +55,7 @@ export async function supervise(
 	command: readonly string[],
 	firstDelayMs: number,
 ): Promise<void> {
+	const computer = new ComputerLaunch("supervisor", command);
 	let stopping = false;
 	let child: ChildProcess | undefined;
 	let wake: (() => void) | undefined;
@@ -96,8 +98,7 @@ export async function supervise(
 	let code = 0;
 	while (!stopping) {
 		const started = Date.now();
-		const env = starts.env();
-		child = spawn(process.execPath, command, { stdio: ["ignore", out, out, "ipc"], env, windowsHide: true });
+		child = computer.spawn(command, starts.env(), out);
 		say(`the server starts (pid ${child.pid})`);
 		const ended = await runOnce(child, say, () => void diagnostics.forget());
 		child = undefined;
@@ -231,7 +232,9 @@ class Starts {
 async function handOver(helper: unknown, log: Log | undefined): Promise<SupervisorAnswer> {
 	if (log === undefined || !isHandOver(helper)) return { kind: "invalid" };
 	try {
-		const pid = await startHelper(helper, log.out);
+		const env = { ...helper.env };
+		delete env.HOOTY_COMPUTER_FD;
+		const pid = await startHelper({ ...helper, env }, log.out);
 		log.say(`a restart is asked: its helper runs (pid ${pid})`);
 		return { kind: "handed-over", pid };
 	} catch (error) {
