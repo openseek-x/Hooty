@@ -20,7 +20,7 @@ const ENGLISH: Words = {
 	path: ["Global → Radius connection", "Settings → Hooty Cloud"],
 	about: "Sign in to Hooty Cloud to open this computer from your phone anywhere, work on other machines from here and let AI publish links to files.",
 	rewritten: {
-		"pi.home": { heroLabel: (line) => `Hooty: ${line}` },
+		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Allow remote access to Hooty" },
 		"pi.onboarding": {
 			anywhereText:
 				"Sign in to Hooty Cloud to go on with your sessions in the browser of your phone or another computer.",
@@ -52,7 +52,7 @@ const GERMAN: Words = {
 	path: ["Global → Radius-Verbindung", "Einstellungen → Hooty Cloud"],
 	about: "Melde dich bei Hooty Cloud an, um diesen Computer von überall mit dem Handy zu öffnen, von hier aus auf anderen Rechnern zu arbeiten und die KI Links zu Dateien veröffentlichen zu lassen.",
 	rewritten: {
-		"pi.home": { heroLabel: (line) => `Hooty: ${line}` },
+		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Fernzugriff auf Hooty erlauben" },
 		"pi.onboarding": {
 			anywhereText:
 				"Melde dich bei Hooty Cloud an, um deine Sitzungen im Browser auf dem Handy oder einem anderen Computer fortzusetzen.",
@@ -82,7 +82,7 @@ const JAPANESE: Words = {
 	path: ["グローバル → Radius接続", "設定 → Hooty Cloud"],
 	about: "Hooty Cloudにサインインすると、スマートフォンでどこからでもこのコンピューターを開いたり、ここから別のマシンで作業したり、AIにファイルのリンクを公開させたりできます。",
 	rewritten: {
-		"pi.home": { heroLabel: (line) => `Hooty：${line}` },
+		"pi.home": { heroLabel: (line) => `Hooty：${line}`, openAnywhere: "Hooty へのリモートアクセスを許可" },
 		"pi.onboarding": {
 			anywhereText:
 				"Hooty Cloudにサインインすると、スマートフォンや別のコンピューターのブラウザーでセッションの続きができます。",
@@ -112,7 +112,7 @@ const KOREAN: Words = {
 	path: ["전역 → Radius 연결", "설정 → Hooty Cloud"],
 	about: "Hooty Cloud에 로그인하면 어디서든 휴대폰으로 이 컴퓨터를 열고, 여기서 다른 머신으로 작업하고, AI가 파일 링크를 게시하게 할 수 있습니다.",
 	rewritten: {
-		"pi.home": { heroLabel: (line) => `Hooty: ${line}` },
+		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Hooty 원격 접근 허용" },
 		"pi.onboarding": {
 			// “Pi Roam”以辅音结尾，“Hooty”以元音结尾，助词要跟着变。
 			craftTitle: "Hooty로 무엇이든 만들 수 있습니다",
@@ -142,7 +142,7 @@ const SPANISH: Words = {
 	path: ["Global → Conexión con Radius", "Ajustes → Hooty Cloud"],
 	about: "Inicia sesión en Hooty Cloud para abrir este equipo desde el teléfono en cualquier lugar, trabajar aquí con otros equipos y dejar que la IA publique enlaces a archivos.",
 	rewritten: {
-		"pi.home": { heroLabel: (line) => `Hooty: ${line}` },
+		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Permitir el acceso remoto a Hooty" },
 		"pi.onboarding": {
 			anywhereText:
 				"Inicia sesión en Hooty Cloud para continuar tus sesiones en el navegador del teléfono o de otro equipo.",
@@ -172,7 +172,7 @@ const FRENCH: Words = {
 	path: ["Global → Connexion Radius", "Paramètres → Hooty Cloud"],
 	about: "Connectez-vous à Hooty Cloud pour ouvrir cet ordinateur depuis votre téléphone où que vous soyez, travailler ici sur d’autres machines et laisser l’IA publier des liens vers des fichiers.",
 	rewritten: {
-		"pi.home": { heroLabel: (line) => `Hooty\u00a0: ${line}` },
+		"pi.home": { heroLabel: (line) => `Hooty\u00a0: ${line}`, openAnywhere: "Autoriser l’accès à distance à Hooty" },
 		"pi.onboarding": {
 			anywhereText:
 				"Connectez-vous à Hooty Cloud pour poursuivre vos sessions dans le navigateur de votre téléphone ou d’un autre ordinateur.",

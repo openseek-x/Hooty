@@ -1,5 +1,58 @@
-/* 设置、菜单、弹窗和看文件。:root:root 的用处见 shell.module.css。 */
+/* 主页、设置、菜单、弹窗和看文件。:root:root 的用处见 shell.module.css。 */
 :root:root {
+	/* 首次主页和导览共用字标。保留原来的测量节点，标语布局和淡入仍交给主页。 */
+	[data-home-hero] [data-symbol] {
+		grid-column: 1 / -1;
+		background: var(--hooty-logo) center / contain no-repeat;
+	}
+
+	[data-home-hero] [data-symbol] i,
+	[data-home-hero] [data-wordmark] path {
+		opacity: 0;
+	}
+
+	/* 打开应用时图标会复制到卡片外，直接按图标上的应用名匹配。保留第三方应用自己的像素图。 */
+	[data-glyph="coding"] {
+		background-image: url("./coding.svg");
+	}
+
+	[data-glyph="pi.onboarding.show-around"] {
+		background-image: url("./compass.svg");
+	}
+
+	:is([data-glyph="coding"], [data-glyph="pi.onboarding.show-around"]) {
+		display: block;
+		inline-size: 2.5rem;
+		block-size: 2.5rem;
+		box-sizing: content-box;
+		background-repeat: no-repeat;
+		background-size: contain;
+		background-origin: content-box;
+		transition: opacity 200ms, filter 200ms;
+	}
+
+	:is([data-glyph="coding"], [data-glyph="pi.onboarding.show-around"]) > i,
+	[data-radius-symbol] > path {
+		display: none;
+	}
+
+	[data-app-tile="coding"][data-state="rest"]:not(:hover, :focus-visible) [data-glyph] {
+		filter: grayscale(1);
+		opacity: 0.45;
+	}
+
+	[data-app-tile="coding"][data-state="asking"] [data-glyph] {
+		opacity: 0.75;
+	}
+
+	[data-radius-symbol] {
+		background: var(--hooty-owl) center / contain no-repeat;
+	}
+
+	[data-home-radius] [data-provider-mark] {
+		inline-size: 1.625rem;
+	}
+
 	/* ---------- 看文件：标题不要大到像海报 ---------- */
 	[data-text-context="prose"] :is(h1, h2, h3, h4) {
 		font-family: var(--semantic-font-family-ui);

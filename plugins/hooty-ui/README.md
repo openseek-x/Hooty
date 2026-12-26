@@ -38,10 +38,10 @@
 | `schedule-server.ts` | 定时任务的两张表和调度循环：占住计划时间、到点发消息、错过和跳过 |
 | `back-in.ts` | 手机远程打开时，浏览器清了数据后自己重新登录、回到原来的页面 |
 | `messages.ts` | 上面这些的中英文 |
-| `theme.module.css` | 颜色、字、圆角（浅色、深色、跟随系统） |
+| `theme.module.css` | 颜色、字、圆角和猫头鹰、字标的深浅色切换。字标 `logo-day.svg`、`logo-night.svg` 来自 `branding/Hooty-Logo.svg` 和 `branding/Hooty-Logo-Dark.svg` |
 | `shell.module.css` | 侧边栏、顶上、手机标签和抽屉 |
 | `chat.module.css` | 新会话、对话、输入框 |
-| `pages.module.css` | 看文件、设置、菜单、弹窗、按钮、提问卡 |
+| `pages.module.css` | 主页和导览字标、编程和指南针图标、Hooty 云标志，以及看文件、设置、菜单、弹窗、按钮和提问卡 |
 
 ## 审批模式
 

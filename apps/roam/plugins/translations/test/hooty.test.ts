@@ -13,6 +13,22 @@ const of = (locale: string) => languages.find((language) => language.locale === 
 const messagesOf = (locale: string, namespace: string) =>
 	of(locale).catalogs.find((catalog) => catalog.namespace === namespace)!.messages as Record<string, unknown>;
 
+it("主页和导览使用 Hooty，保留用户名称和普通单词", () => {
+	for (const { catalogs } of [...languages, hootyEnglish]) {
+		const home = catalogs.find(({ namespace }) => namespace === "pi.home")!;
+		const tour = catalogs.find(({ namespace }) => namespace === "pi.onboarding")!;
+		assert.match(String(home.messages.openAnywhere), /Hooty/);
+		assert.match(String(tour.messages.configureYourPi), /Hooty/);
+		for (const [key, text] of said([home, tour])) assert.doesNotMatch(text, /\bPi\b/, key);
+	}
+	const welcome = messagesOf("zh-Hans", "pi.home").welcome as (name: string) => string;
+	assert.equal(welcome("Pi"), "欢迎，Pi");
+	assert.equal(
+		hootyEnglish.catalogs.find(({ namespace }) => namespace === "pi.home")!.messages.pickProvider,
+		undefined,
+	);
+});
+
 for (const [locale, cloud] of [
 	["zh-Hans", "Hooty 云"],
 	["zh-Hant", "Hooty 雲"],

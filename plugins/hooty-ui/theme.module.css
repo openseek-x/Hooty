@@ -100,6 +100,7 @@
 	--hooty-raised: #ffffff;
 	--hooty-lift: 0 1px 2px #1919370a, 0 8px 24px -12px #1919371f;
 	--hooty-owl: url("./owl-day.svg");
+	--hooty-logo: url("./logo-day.svg");
 	color-scheme: light;
 }
 :root[data-color-scheme="dark"] {
@@ -146,6 +147,7 @@
 	--hooty-raised: #1e1e38;
 	--hooty-lift: none;
 	--hooty-owl: url("./owl-night.svg");
+	--hooty-logo: url("./logo-night.svg");
 	color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -193,6 +195,7 @@
 	--hooty-raised: #1e1e38;
 	--hooty-lift: none;
 	--hooty-owl: url("./owl-night.svg");
+	--hooty-logo: url("./logo-night.svg");
 	color-scheme: dark;
 }
 }

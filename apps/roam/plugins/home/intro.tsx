@@ -48,7 +48,9 @@ export function RoamIntro({
 			return;
 		}
 		const scene: Scene = { root, canvas: element, ctx };
-		const plan = reducedMotion() ? stillPlan(scene) : fullPlan(scene);
+		// Hooty replaces the hero artwork. Fade it in directly instead of assembling Pi on the canvas first.
+		const branded = getComputedStyle(root).getPropertyValue("--hooty-logo") !== "";
+		const plan = branded || reducedMotion() ? stillPlan(scene) : fullPlan(scene);
 		let start: number | undefined;
 		let ended = false;
 		let frame = requestAnimationFrame(tick);

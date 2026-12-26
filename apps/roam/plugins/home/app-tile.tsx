@@ -68,7 +68,7 @@ export function AppTile({ glyph, title, state, onPress, readyNote, data }: AppTi
 			<span
 				aria-hidden="true"
 				className={styles.glyph}
-				data-glyph=""
+				data-glyph={data?.["data-app-tile"] ?? ""}
 				style={{ gridTemplateColumns: `repeat(${glyph.columns}, var(--cell))` }}
 			>
 				{glyph.cells.map(([row, column, color]) => (

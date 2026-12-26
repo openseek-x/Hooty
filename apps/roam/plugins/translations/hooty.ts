@@ -36,6 +36,8 @@ const SIMPLIFIED: Words = {
 	about: "登录 Hooty 云后，可以用手机从任何地方打开这台电脑，在这里操作别的机器，也可以让 AI 发布文件链接。",
 	rewritten: {
 		"pi.home": {
+			openAnywhere: "允许远程访问 Hooty",
+			openAnywhereHint: "通过 Hooty 云，可在其他设备的浏览器里继续会话。你可以随时关闭。",
 			fromRadius: (count) => `本设备 · ${formatNumber(count)} 台来自 Hooty 云`,
 			heroLabel: (line) => `Hooty：${line}`,
 		},
@@ -119,6 +121,8 @@ const TRADITIONAL: Words = {
 	about: "登入 Hooty 雲後，可以用手機從任何地方開啟這部電腦，在這裡操作別的機器，也可以讓 AI 發布檔案連結。",
 	rewritten: {
 		"pi.home": {
+			openAnywhere: "允許遠端存取 Hooty",
+			openAnywhereHint: "透過 Hooty 雲，可在其他裝置的瀏覽器中繼續對話。你可以隨時關閉。",
 			fromRadius: (count) => `這部裝置 · ${formatNumber(count)} 台來自 Hooty 雲`,
 			heroLabel: (line) => `Hooty：${line}`,
 		},
@@ -225,9 +229,11 @@ export function renamed(
 			const { namespace } = catalog;
 			const own = Object.hasOwn(rewritten, namespace) ? rewritten[namespace as keyof Rewritten] : {};
 			const messages = Object.entries(catalog.messages).map(([key, value]) => {
-				// 引导里说的是产品本身。别处的 Pi Roam 说的是上游的版本和文档，不换。
-				if (typeof value === "string")
-					return [key, say(namespace === "pi.onboarding" ? value.replaceAll("Pi Roam", "Hooty") : value)];
+				// 只替换主页和导览固定文案中的产品名，保留用户起的名字、上游版本和文档名称。
+				if (typeof value === "string") {
+					const product = namespace === "pi.home" || namespace === "pi.onboarding";
+					return [key, say(product ? value.replace(/\bPi(?: Roam)?\b/g, "Hooty") : value)];
+				}
 				// 登录的句子由登录那边把名字传进来（“登录 Radius 失败。”），名字正好是它时换掉。
 				const render = value as (...args: readonly unknown[]) => string;
 				if (WITH_VALUES[namespace]?.includes(key))

@@ -6,6 +6,28 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { css, has, open, q, START } from "./open.ts";
 
+it("主页和导览使用 Hooty 图标，打开导览仍保留字标", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(DESKTOP);
+	const b = page.browser;
+	try {
+		await page.open("/?app=pi.home.app");
+		for (const app of ["coding", "pi.onboarding.show-around"]) {
+			const glyph = `[data-glyph="${app}"]`;
+			await b.wait(has(glyph));
+			assert.notEqual(await b.evaluate(css(glyph, "backgroundImage")), "none");
+			assert.equal(await b.evaluate(css(`${glyph} i`, "display")), "none");
+		}
+		await b.click('[data-app-tile="pi.onboarding.show-around"]');
+		const hero = "[data-tour-frame] [data-home-hero]";
+		await b.wait(has(hero));
+		assert.notEqual(await b.evaluate(css(`${hero} [data-symbol]`, "backgroundImage")), "none");
+		assert.equal(await b.evaluate(css(`${hero} [data-wordmark] path`, "opacity")), "0");
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
 it("电脑：打开就是新会话，侧边栏、输入框、菜单和设置都在", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(DESKTOP);
 	const b = page.browser;
