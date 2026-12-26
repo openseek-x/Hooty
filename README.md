@@ -66,14 +66,15 @@ npm run stop     # 只停止 Hooty 开发实例
 只跟正式版本，整版合并，再去掉不要的；每次只挑几处合，以后会越来越难合。先停止开发实例并备份 `.local/dev/`，然后：
 
 ```sh
-npm run upstream -- <新版本标签>            # 把上游原版记到本地 upstream 分支，不碰当前文件
+npm run upstream -- <新版本标签>            # 更新本地 upstream 分支，不碰当前文件
 git merge upstream                          # 和我们的改动合并，有冲突就逐个处理
 npm install --ignore-scripts                # 底层包跟着换成配套版本，并更新 package-lock.json
 npm run setup && npm run check              # 重装、检查，最后看一遍页面
 ```
 
 - 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
-- `upstream` 分支只放上游原版，不要在上面改东西。
+- `upstream` 分支只保留上游内容，导入脚本会清空 Google AI Ultra 的两个上游 OAuth 固定值，避免它们进入历史。合并时保留 Hooty 从服务环境读取客户端配置的实现。
+- Google AI Ultra 模型登录需要为本应用配置已获准的 Google 桌面 OAuth 客户端。通过服务的密钥管理工具注入 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID` 和 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET`，重启服务后生效。两个值默认都为空，缺任一项时该模型登录会提示未配置。请勿写入代码、日志或版本库。更换客户端后需重新登录该模型。此配置与 Hooty 云账号登录分开。
 - 有 3 个官方改动还没发版，已经提前合进来，内容和官方一致。升级到包含它们的版本时，这几处有冲突就用官方的：
   - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：能看会话的人不再收到系统提示词。
   - [`c2e4c26cb`](https://github.com/earendil-works/pi/commit/c2e4c26cbe35fb019247e9bf0e651d6d8f353a9c)：AI 要有管理员权限才能删除、移走或停用工具集、设置和指令。关掉“继承”的地方不再收到上层的任何规则，包括智能体互通和插件自己的规则；要用就在那里单独显示。
@@ -88,7 +89,7 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 
 - 端口转发在 1.12.0 上单独适配 v2，沿用原有 AI 工具开关。用临时实例和本地模拟网关从 v1 升级，确认原有工具配置和分享地址保留，非所有者与 AI 收不到分享地址。停止分享后访客请求返回 404，重启后仍然失效。手机和桌面都验证了从 Hooty 云进入本设备设置再返回。
 - 消息操作在点击时读取当前进度，减少流式回答期间已发送消息的重复渲染。回退确认期间如果收到了新消息，原确认不会删除它。补测了忙碌禁用和重新确认。修正了已发送消息中 @ 名称过早截断的问题。
-- 本轮适配没有新增运行时配置或 SQL。新增的身份和云能力插件只供测试，`scripts/test-node.sh` 按版本建目录以保留测试进程名。整版升级仍需按上文备份数据并核对搜索索引。真实云账号、外部机器和 Windows 构建未在本轮验证。
+- 端口和消息适配没有新增运行时配置或 SQL。Google AI Ultra 的配置见上文。新增的身份和云能力插件只供测试，`scripts/test-node.sh` 按版本建目录以保留测试进程名。整版升级仍需按上文备份数据并核对搜索索引。真实云账号、外部机器和 Windows 构建未在本轮验证。
 - macOS 上 `npm run check` 通过。全量回归 13,153 项中 13,096 通过，46 跳过。首页测试缺少机器插件、密码框失焦及临时目录的权限和路径差异导致 11 项失败。修正测试和隔离目录后复跑所有受影响组，234 项全部通过。
 
 ## 在新机器上初始化

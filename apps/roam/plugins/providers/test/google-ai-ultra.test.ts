@@ -1,10 +1,9 @@
 // The Google AI Ultra plan's model provider on pi-ai's real sign-in, Google's token endpoint stubbed: it signs in with
-// pi's own Google client; the page gets Google's Unpaid Services notice with its link beside the address; it finishes by
+// the server's configured Google client; the page gets Google's Unpaid Services notice with its link beside the address; it finishes by
 // the browser's return to this machine, or by the address pasted from another device; its credential keeps the DPoP key
 // in the vault through a rotation, and the nonce a refresh brought goes with the next one.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { type Attempt, type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
@@ -26,7 +25,14 @@ let requests: TokenRequest[];
 /** The sign-in page's address the attempt told last: the ID token repeats its nonce. */
 let page: URL;
 
+const client = {
+	HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID: "test-client-id",
+	HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET: "test-client-secret",
+};
+const previous = new Map(Object.keys(client).map((name) => [name, process.env[name]]));
+
 beforeEach(async () => {
+	Object.assign(process.env, client);
 	requests = [];
 	globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		if (String(input instanceof Request ? input.url : input) !== TOKEN_URL) return real(input, init);
@@ -40,6 +46,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	globalThis.fetch = real;
+	for (const [name, value] of previous) {
+		if (value === undefined) delete process.env[name];
+		else process.env[name] = value;
+	}
 	await s.close();
 });
 
@@ -121,14 +131,28 @@ describe("signing in to the Google AI Ultra plan", () => {
 		assert.match(waiting.prompt.returnTo ?? "", /^http:\/\/127\.0\.0\.1:\d+\/oauth2callback$/);
 	});
 
-	it("finishes by the address pasted from another device, with the client bundled in Pi Roam", async () => {
+	it("finishes by the address pasted from another device, with the configured client", async () => {
 		await signIn("paste");
 		assert.equal(requests[0]?.form.get("code"), "4/code");
-		const pi = readFileSync(new URL("../../../src/api/v1/shared/providers.ts", import.meta.url), "utf8");
-		const id = /clientId: "([^"]+)"/.exec(pi)?.[1];
-		const secret = /clientSecret: "([^"]+)"/.exec(pi)?.[1];
-		assert.ok(id && id === page.searchParams.get("client_id") && id === requests[0]?.form.get("client_id"));
-		assert.ok(secret && secret === requests[0]?.form.get("client_secret"));
+		assert.equal(page.searchParams.get("client_id"), client.HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID);
+		assert.equal(requests[0]?.form.get("client_id"), client.HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID);
+		assert.ok(requests[0]?.form.get("client_secret") === client.HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET);
+	});
+
+	it("reports missing client settings before offering a sign-in URL or contacting Google", async () => {
+		delete process.env.HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET;
+		const person = await s.person("Ann");
+		await s.signInAs(person, async (sign, ctx) => {
+			const attempt = await sign.start({ flow: flowOf(Ultra), method: "oauth" }, ctx);
+			const ended = await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && (value.status !== "working" || value.prompt !== null),
+				within("a configuration error", context),
+			);
+			assert.ok(ended?.status === "ended");
+			assert.equal(ended.failure?.detail, "Google AI Ultra OAuth is not configured on this Hooty server.");
+			assert.equal(requests.length, 0);
+		});
 	});
 });
 

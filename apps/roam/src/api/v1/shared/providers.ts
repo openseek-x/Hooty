@@ -100,15 +100,21 @@ function withDefaultIssuer(provider: Provider): Provider {
 	};
 }
 
-/**
- * The Google OAuth client the Google AI Ultra plan's sign-in uses: pi's own (`PI_GOOGLE_AI_ULTRA_CLIENT`,
- * `packages/coding-agent/src/core/client-identity.ts`), copied because Pi Roam doesn't depend on the coding agent; a
- * test holds the two equal. Forks register their own client with Google. The secret is public by design: an installed
- * app can't keep one (RFC 8252 8.5).
- */
+// The provider list can be read without signing in. Require both settings before giving Google a client ID.
+function googleAiUltraClient(): GoogleAiUltraClient {
+	const clientId = process.env.HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID?.trim();
+	const clientSecret = process.env.HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET?.trim();
+	if (!clientId || !clientSecret) throw new Error("HOOTY_GOOGLE_AI_ULTRA_NOT_CONFIGURED");
+	return { clientId, clientSecret };
+}
+
 const GOOGLE_AI_ULTRA_CLIENT: GoogleAiUltraClient = {
-	clientId: "",
-	clientSecret: "",
+	get clientId() {
+		return googleAiUltraClient().clientId;
+	},
+	get clientSecret() {
+		return googleAiUltraClient().clientSecret;
+	},
 };
 
 /** Each built-in provider's module, by provider id (the module's name), and its factory. */

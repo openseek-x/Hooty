@@ -390,6 +390,12 @@ export function pastedOf(notes: readonly string[]): Pasted {
  * provider failing, with at most the status it held.
  */
 export function piAiFailure(said: string, pasted: Pasted): Failure {
+	if (said === "HOOTY_GOOGLE_AI_ULTRA_NOT_CONFIGURED")
+		return {
+			said: known("failedTo"),
+			detail: "Google AI Ultra OAuth is not configured on this Hooty server.",
+			retry: "choose",
+		};
 	return failureOf(publicText(said), pasted) ?? { said: known("failedTo"), retry: "choose" };
 }
 
