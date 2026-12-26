@@ -3,22 +3,17 @@
 // 换分享方式带着换掉的那个；改时间、换密码、停止各走各的；结束的原因、没连着、网站没启动都说出来；没有权限的什么都按不了。
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { PluginError } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, type StandInAnswers, standIn } from "@earendil-works/pi-roam/v1/testing/page";
-import { useThing } from "@earendil-works/pi-roam/v1/web";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { type Forward, type ForwardLink, PortsKind, type PortsSwitch, type Share } from "../contract.ts";
+import type { Forward, ForwardLink, Share } from "../contract.ts";
 import { ForwardSheet } from "../forward-sheet.tsx";
+import type { Managed } from "../forwards-settings.tsx";
 import { randomPassword } from "../share-part.tsx";
 
-const pi = ids.workspace("pi");
-const ports = ids.thing("ports", PortsKind);
 const machine = "machine-1" as MachineId;
-const ALL_ON: PortsSwitch[] = [];
-const NO_READ = [] as const;
 
 const ROW: Forward = {
 	forward: "web" as Forward["forward"],
@@ -45,78 +40,53 @@ function shareOf(more: Partial<Share> = {}): Share {
 	};
 }
 
-function Sheet({ row, link, can }: { readonly row: Forward; readonly link: ForwardLink; readonly can: boolean }) {
-	const hold = useThing(PortsKind, pi, ports, NO_READ);
-	const manage = hold.kind === "ready" ? hold.held.can.manage : undefined;
-	if (manage === undefined) return null;
-	return (
-		<ForwardSheet
-			link={link}
-			machine={machine}
-			manage={can ? manage : undefined}
-			name="This computer"
-			onClose={() => {}}
-			row={row}
-			section={{ current: null }}
-		/>
-	);
-}
+/** 页面发出的一次操作。 */
+type Call = { readonly method: string; readonly args: never };
 
 describe("对外分享", () => {
-	let page: PageStandIns | undefined;
+	let page: ComponentPage;
+	let log: Call[];
+	let manage: Managed;
 
-	afterEach(async () => {
-		const opened = page;
-		page = undefined;
-		try {
-			assert.deepEqual(opened?.errors ?? [], []);
-		} finally {
-			await opened?.close(context);
-		}
-	});
-
-	async function opened(answers?: StandInAnswers): Promise<PageStandIns> {
-		page = await pageStandIns(
-			{
-				as: { person: ids.person("olga"), name: "Olga", owner: true },
-				builtIns: ["things", "environments", "transcript", "preferences", "ports", "radius"],
-				tree: {
-					workspace: pi,
-					kind: ids.kind("pi.things.pi"),
-					name: "Pi",
-					things: [{ thing: ports, kind: PortsKind.name, name: "Port forwards", ticks: ["manage"] }],
-				},
-				serve: [
-					standIn(PortsKind, ({ answer }) => ({
-						open: (args, ctx) => answer("open", args, ctx),
-						setPublic: (args, ctx) => answer("setPublic", args, ctx),
-						share: (args, ctx) => answer("share", args, ctx),
-						changeShare: (args, ctx) => answer("changeShare", args, ctx),
-						stopShare: (args, ctx) => answer("stopShare", args, ctx),
-						close: (args, ctx) => answer("close", args, ctx),
-						forwardsOn: (args, ctx) => answer("forwardsOn", args, ctx),
-						forwardPort: (args, ctx) => answer("forwardPort", args, ctx),
-						closePort: (args, ctx) => answer("closePort", args, ctx),
-						disabled: () => constant(ALL_ON),
-						switchTool: (args, ctx) => answer("switchTool", args, ctx),
-					})),
-				],
-				...(answers === undefined ? {} : { answers }),
-			},
-			context,
-		);
-		return page;
+	/** 开一页；操作只记下来，不碰真的云端，回答由 `answers` 给。操作在服务端的规矩见 `server.test.ts`。 */
+	async function opened(answers: (call: Call) => unknown = () => undefined): Promise<void> {
+		page = await componentPage({
+			as: "owner",
+			builtIns: ["things", "environments", "transcript", "preferences", "ports", "radius"],
+		});
+		log = [];
+		const ask = (method: string) => async (args: never) => {
+			log.push({ method, args });
+			return answers({ method, args });
+		};
+		// SAFETY: 分享这一块只用这三个操作。
+		manage = {
+			share: ask("share"),
+			changeShare: ask("changeShare"),
+			stopShare: ask("stopShare"),
+		} as unknown as Managed;
 	}
 
-	const show = (row: Forward, link = ONLINE, can = true) => page!.render(<Sheet can={can} link={link} row={row} />);
-	const calls = () => page!.log.calls.map(({ method, args }) => ({ method, args }) as { method: string; args: never });
+	const show = (row: Forward, link = ONLINE, can = true) =>
+		page.render(
+			<ForwardSheet
+				link={link}
+				machine={machine}
+				manage={can ? manage : undefined}
+				name="This computer"
+				onClose={() => {}}
+				row={row}
+				section={{ current: null }}
+			/>,
+		);
+	const calls = () => log;
 	const find = <T extends HTMLElement = HTMLElement>(selector: string) =>
 		waitFor(() => {
 			const found = document.querySelector<T>(selector);
 			assert.ok(found !== null, `${selector} there`);
 			return found;
 		});
-	const press = async (selector: string) => page!.user.click(await find(selector));
+	const press = async (selector: string) => page.user.click(await find(selector));
 	const text = () => document.body.textContent ?? "";
 	const none = (selector: string) => assert.ok(document.querySelector(selector) === null, selector);
 
@@ -154,23 +124,24 @@ describe("对外分享", () => {
 		show({ ...ROW, share: shareOf() });
 		await find('[data-ports-share-mode="password"]');
 		none("[data-ports-share-password]");
-		assert.match(text(), /(?:2 hours|1 hour 59 minutes) left/);
+		// 数字和单位按设备的地区写，中文系统上是“2小时”。
+		assert.match(text(), /(?:2 ?(?:hours|小时)|1 ?(?:hour|小时) 59 ?(?:minutes|分钟)) left/);
 		await find(`[data-ports-share-ends]`);
 	});
 
 	it("密码太短、自选时间超出范围都不往下走，改对了才行", async () => {
-		await opened();
+		await opened(() => shareOf());
 		show(ROW);
 		await press("[data-ports-share-start]");
 		const input = await find<HTMLInputElement>("[data-ports-share-password-input]");
-		await page!.user.clear(input);
-		await page!.user.type(input, "short");
+		await page.user.clear(input);
+		await page.user.type(input, "short");
 		await press('[data-ports-share-act="next"]');
 		await find("[data-ports-share-form] [data-error-line]");
 		await press("[data-ports-share-generate]");
 		await waitFor(() => none("[data-ports-share-form] [data-error-line]"));
 		await press('[data-ports-share-term] [role="combobox"]');
-		await page!.user.click(await page!.screen.findByRole("option", { name: "At a time you pick" }));
+		await page.user.click(await page.screen.findByRole("option", { name: "At a time you pick" }));
 		const at = await find<HTMLInputElement>("[data-ports-share-at]");
 		assert.equal(at.type, "datetime-local");
 		fireEvent.change(at, { target: { value: "2020-01-01T10:00" } });

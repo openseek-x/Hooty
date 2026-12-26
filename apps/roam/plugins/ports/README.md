@@ -76,7 +76,9 @@ can use. A closed forward shows **Closed** without links.
   Disable here: "nobody here and below sees port forwards, and agents here and below get no port forward tools".
 - One forward per port per machine; reopening a port keeps how it was first opened.
 - This device forwards only while the Pi is signed in to Radius and remote access is on (Global → Radius connection); otherwise
-  its forwards are still listed, closed or made private, but none opens. This Pi's own port is never forwarded, and
+  its forwards are still listed, closed or made private, but none opens. While remote access is off, an owner turns it
+  on right there (Radius's offer, `RemoteAccessOffer`); anyone else, and everyone while signed out, gets the link to
+  Global → Radius connection. This Pi's own port is never forwarded, and
   This device holds at most 50 forwards.
 - Shares (Hooty). The cloud decides who opens one and until when, on its own clock; this Pi checks again that it stands.
   - At most one live share per forward. An ended share (expired, stopped, out of traffic, another program on the port)
