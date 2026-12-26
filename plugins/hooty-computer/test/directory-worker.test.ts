@@ -240,3 +240,167 @@ it("real Worker through the desktop directory: the local acknowledgement is term
 		await server.close(context);
 	}
 });
+
+it("real Worker: two indistinguishable existing windows, create then bind and write exclusively in the third", async () => {
+	const server = await testServer(
+		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
+		context,
+	);
+	try {
+		const desk = await until(
+			await server.host.registry(runtime, context),
+			(x) => !!x,
+			within("desktop", context),
+		);
+		assert.ok(desk);
+		const name = "Document Sample",
+			old = [randomUUID(), randomUUID()],
+			fresh = randomUUID(),
+			menu = randomUUID(),
+			command = randomUUID(),
+			snapshot = randomUUID(),
+			ref = randomUUID();
+		const steps: string[] = [];
+		let writes = 0;
+		desk.bindDirectory({
+			dispose() {},
+			async lookup({ intent }) {
+				assert.equal(intent, "text");
+				return {
+					status: "listed",
+					entries: [
+						{
+							name,
+							verify() {},
+							key: { intent, identity: "e".repeat(64), query: name },
+							async authorize() {
+								return {
+									status: "granted",
+									port: {
+										close() {},
+										async send(q) {
+											steps.push(q.op);
+											switch (q.op) {
+												case "windows":
+													return {
+														status: "listed",
+														windows: old.map((ref) => ({
+															ref,
+															width: 480,
+															height: 300,
+															minimized: false,
+														})),
+													};
+												case "menu":
+													return {
+														status: "menu",
+														snapshot: menu,
+														commands: [
+															{
+																ref: command,
+																operation: "newDocument",
+																label: "新建空白文稿",
+															},
+														],
+													};
+												case "newDocument":
+													assert.deepEqual(q, {
+														op: "newDocument",
+														ref: command,
+														snapshot: menu,
+													});
+													return { status: "verified", windowRef: fresh };
+												case "observe":
+													assert.equal(q.window, fresh);
+													return {
+														status: "observed",
+														view: {
+															window: fresh,
+															snapshot: writes ? randomUUID() : snapshot,
+															nodes: [
+																{ parent: -1, role: "window" },
+																{
+																	parent: 0,
+																	role: "textArea",
+																	enabled: true,
+																	...(writes
+																		? { empty: false }
+																		: { empty: true, ref, operation: "fill" }),
+																},
+															],
+														},
+													};
+												case "fill":
+													assert.deepEqual(q, {
+														op: "fill",
+														ref,
+														snapshot,
+														text: "离线草稿",
+													});
+													writes++;
+													return { status: "verified" };
+												default:
+													throw Error("unexpected target or command");
+											}
+										},
+									},
+								};
+							},
+						},
+					],
+				};
+			},
+		});
+		const h = await testHarness(server, { plugins: [plugin] }, context);
+		try {
+			const code = `${tool}
+    const list=await ask({op:'candidates',intent:'text'});
+    if(list.candidates?.length!==1)return list.status;
+    const opened=await ask({op:'open',candidate:list.candidates[0].candidate,reason:'在全新空白测试文稿中填写一句话。'});
+    const app=opened.targets?.[0]?.app;if(!app||opened.nativeWindows?.length!==2)return opened.status;
+    const offered=await ask({op:'menu',app});if(offered.commands?.length!==1)return offered.status;
+    const created=await ask({op:'newDocument',app,ref:offered.commands[0].ref,snapshot:offered.snapshot});
+    if(!created.windowRef||created.status!=='verified')return 'missing-window';
+    const window=created.windowRef;
+    const match=await ask({op:'find',window,app,role:'textArea',operation:'fill'});if(!match.match)return match.status;
+    const sent=await ask({op:'fill',app,ref:match.match.ref,snapshot:match.snapshot,text:'离线草稿'});if(sent.status!=='verified')return sent.status;
+    const view=await ask({op:'observe',window,app});return view.surface?.nodes.some(n=>n.role==='textArea'&&n.empty===false)?'new-window-verified':'unavailable';`;
+			h.respond([
+				fauxAssistantMessage([fauxToolCall("codemode", { code })], {
+					stopReason: "toolUse",
+				}),
+				fauxAssistantMessage("done"),
+			]);
+			assert.equal(
+				(
+					await h.ask(
+						"仅使用合成编辑器，在新文稿里输入离线草稿，不改两个原窗口。",
+						context,
+					)
+				).status,
+				"done",
+			);
+			const result = h.results().at(-1);
+			assert.ok(result);
+			assert.equal(result.isError, false, result.text.slice(0, 180));
+			assert.equal(
+				result.text.trimEnd().split("\n").at(-1),
+				"new-window-verified",
+			);
+			assert.deepEqual(steps, [
+				"windows",
+				"menu",
+				"newDocument",
+				"observe",
+				"fill",
+				"observe",
+			]);
+			assert.equal(writes, 1);
+			assert.deepEqual([h.errors, server.errors], [[], []]);
+		} finally {
+			await h.close(context);
+		}
+	} finally {
+		await server.close(context);
+	}
+});

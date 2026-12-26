@@ -721,7 +721,7 @@ export class Surfaces {
 				answer.commands.length <= 1
 			) {
 				const { commands, snapshot } = answer;
-				if (!commands.length) return { status: "menu", commands: [], snapshot };
+				if (!commands.length) return { status: "menuUnavailable" };
 				const entry: unknown = commands[0];
 				if (!menuEntry(entry) || entry.ref === snapshot)
 					throw Error("invalid document command");

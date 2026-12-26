@@ -551,16 +551,15 @@ it("no automatic retries after missing, denied, or uncertain File > New", async 
 		});
 		await grant(app);
 		await use({ op: "open", app });
-		await use({ op: "menu", app });
+		const before = await use({ op: "menu", app });
+		if (status === "empty")
+			assert.deepEqual(before, { status: "menuUnavailable" });
 		const create = () => use({ op: "newDocument", app, snapshot, ref });
 		assert.equal(
 			(await create()).status,
-			status === "empty" ? "stale" : status,
+			status === "empty" ? "stopped" : status,
 		);
-		assert.equal(
-			(await create()).status,
-			status === "empty" ? "stale" : "stopped",
-		);
+		assert.equal((await create()).status, "stopped");
 		assert.equal(sent, status === "empty" ? 0 : 1);
 	}
 });

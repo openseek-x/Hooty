@@ -31,6 +31,8 @@ const issues: Record<string, string> = {
 	declined: "你拒绝了这次访问，未打开应用。不会改用其他应用重试。",
 	expired: "授权请求已过期，未继续操作。",
 	locked: "Mac 当前无法进行交互。请解锁并回到本机后告诉我继续。",
+	menuUnavailable:
+		"当前应用没有可核验的新建空白文稿命令，或原窗口不能安全保留。没有执行新建。请检查目标界面，处理好后告诉我继续。",
 	labelUnavailable:
 		"应用没有返回可核验的控件标签，无法排除敏感字段。这一步未执行。请在 Mac 上检查或自行处理该界面，完成后告诉我继续。",
 	sensitiveField:
@@ -69,6 +71,7 @@ export const blocks = (status: string) =>
 		"locked",
 		"sensitiveField",
 		"labelUnavailable",
+		"menuUnavailable",
 		"unsupported",
 		"unavailable",
 		"outOfScope",
@@ -85,6 +88,7 @@ export const mayResume = (status: string) =>
 		"locked",
 		"sensitiveField",
 		"labelUnavailable",
+		"menuUnavailable",
 		"unsupported",
 		"unavailable",
 		"ambiguous",
