@@ -70,6 +70,7 @@ extension SurfaceSmoke {
         try rejected(.stopped) { _ = try surface.list() }
         for window in windows { window.orderOut(nil) }
         try await documentMenu()
+        try await nativeEffects()
         print(
             "Surface AX: shuffled form, twin windows, blank fill, toggle, ambiguity, changed sibling, expiry, replay, secure field and same-role replacement passed."
         )
@@ -293,6 +294,8 @@ extension SurfaceSmoke {
                 contentRect: NSMakeRect(-10000, -10000, 300, 180),
                 styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             window.title = "private-title"
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
             let editor = NSTextView(frame: NSMakeRect(0, 0, 280, 160))
             editor.setAccessibilityLabel("空白编辑区")
             window.contentView?.addSubview(editor)
@@ -402,5 +405,157 @@ extension SurfaceSmoke {
         print(
             "Surface AX: reviewed File > New, no tracking or recent items, one shot, stable old editors and extra-window stop passed."
         )
+    }
+}
+
+/// The only effect here is adding a label in this process. The test has
+/// neither a transport nor account, file or network access in its action.
+@MainActor private final class OfflineEffectForm: NSObject {
+    enum Decision { case decline, expire, mutate, approve }
+    let window = NSWindow(
+        contentRect: NSMakeRect(-10000, -10000, 420, 210), styleMask: [.titled, .closable, .resizable],
+        backing: .buffered, defer: false)
+    let object = NSTextField(string: "")
+    let body = NSTextField(string: "Synthetic message.")
+    let button = NSButton(title: "", target: nil, action: nil)
+    let feedback: String?
+    var presses = 0
+    var changes: [NativeEffect.Change] = []
+    var decision = Decision.decline
+    var clock = ContinuousClock.now
+    init(_ op: NativeEffect.Operation, acknowledge: Bool) {
+        let labels: (String, String, String, String, String, String)
+        switch op {
+        case .send: labels = ("发送消息", "发送", "收件人", "消息正文", "test@example.invalid", "已发送")
+        case .publish: labels = ("New Post", "Publish", "Audience", "Post body", "Public", "Published")
+        case .delete: labels = ("删除草稿", "删除", "草稿编号", "草稿内容", "D-42", "已删除")
+        }
+        feedback = acknowledge ? labels.5 : nil
+        super.init()
+        window.title = labels.0
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.animationBehavior = .none
+        object.stringValue = labels.4
+        for (field, label) in [(object, labels.2), (body, labels.3)] {
+            field.placeholderString = label
+            field.setAccessibilityLabel(label)
+        }
+        button.title = labels.1
+        button.target = self
+        button.action = #selector(record(_:))
+        for (i, view) in ([object, body, button] as [NSView]).shuffled().enumerated() {
+            view.frame = NSMakeRect(16, CGFloat(10 + i * 48), 380, 26)
+            window.contentView?.addSubview(view)
+        }
+        window.makeFirstResponder(window)
+        window.orderBack(nil)
+    }
+    @objc private func record(_ sender: NSButton) {
+        presses += 1
+        sender.isEnabled = false
+        if let feedback {
+            let status = NSTextField(labelWithString: feedback)
+            status.frame = NSMakeRect(16, 158, 360, 24)
+            window.contentView?.addSubview(status)
+        }
+    }
+}
+
+extension SurfaceSmoke {
+    private func nativeEffects() async throws {
+        for operation in [NativeEffect.Operation.send, .publish, .delete] {
+            try await exercise(operation, acknowledge: true)
+        }
+        try await exercise(.send, acknowledge: false)
+        print(
+            "Surface AX: isolated send, publish, delete, refusal, changed object and missing-receipt stop passed.")
+    }
+    private func exercise(_ op: NativeEffect.Operation, acknowledge: Bool) async throws {
+        let fixture = OfflineEffectForm(op, acknowledge: acknowledge)
+        defer { fixture.window.orderOut(nil) }
+        let driver = try AXSurface(
+            verify: { getpid() },
+            effectReview: { change in
+                fixture.changes.append(change)
+                switch fixture.decision {
+                case .decline: throw Refusal.actionDeclined
+                case .expire: fixture.clock += .seconds(31)
+                case .mutate: fixture.object.stringValue = "other@example.invalid"
+                case .approve: break
+                }
+            }, now: { fixture.clock })
+        defer { driver.stop() }
+        let windows = try driver.list()
+        guard windows.count == 1, let id = windows.first?.ref else { throw Refusal.unsupported }
+        func effect() throws -> NativeEffect.Offer { try driver.effect(window: id, operation: op) }
+        func commit(_ offer: NativeEffect.Offer) async throws -> NativeEffect.Feedback {
+            try await driver.commitEffect(snapshot: offer.snapshot, ref: offer.ref, operation: op)
+        }
+        func blocked(_ offer: NativeEffect.Offer, _ reason: Refusal) async throws {
+            do {
+                _ = try await commit(offer)
+                throw Refusal.unavailable
+            } catch let error as Refusal where error == reason {}
+        }
+        let original = fixture.object.stringValue
+        if op == .send, acknowledge {
+            let plain = try AXSurface()
+            guard let itsWindow = try plain.list().first?.ref else { throw Refusal.stale }
+            do {
+                _ = try plain.effect(window: itsWindow, operation: op)
+                throw Refusal.unavailable
+            } catch Refusal.unsupported {}
+            plain.stop()
+            let wrong = try effect()
+            do {
+                _ = try await driver.commitEffect(snapshot: wrong.snapshot, ref: wrong.ref, operation: .delete)
+                throw Refusal.unavailable
+            } catch Refusal.stale {}
+            try await blocked(wrong, .stale)
+            let replaced = try effect()
+            _ = try driver.observe(id)
+            try await blocked(replaced, .stale)
+            let declined = try effect()
+            try await blocked(declined, .actionDeclined)
+            try await blocked(declined, .stale)
+            fixture.decision = .expire
+            try await blocked(effect(), .stale)
+            fixture.decision = .mutate
+            try await blocked(effect(), .stale)
+            fixture.object.stringValue = original
+            guard fixture.changes.count == 3, fixture.presses == 0 else { throw Refusal.stale }
+            let extra = NSTextField(labelWithString: "additional content")
+            fixture.window.contentView?.addSubview(extra)
+            do {
+                _ = try effect()
+                throw Refusal.unavailable
+            } catch Refusal.unsupported {}
+            extra.removeFromSuperview()
+            fixture.object.stringValue = "a@example.invalid,b@example.invalid"
+            do {
+                _ = try effect()
+                throw Refusal.unavailable
+            } catch Refusal.unsupported {}
+            fixture.object.stringValue = original
+            fixture.body.setAccessibilityLabel("短信验证码")
+            do {
+                _ = try effect()
+                throw Refusal.unavailable
+            } catch Refusal.sensitiveField {}
+            fixture.body.setAccessibilityLabel(fixture.body.placeholderString)
+        }
+        fixture.decision = .approve
+        let offer = try effect()
+        let result = try await commit(offer)
+        guard result == (acknowledge ? .interfaceConfirmed : .unknown), fixture.presses == 1,
+            let change = fixture.changes.last, change.operation == op.rawValue,
+            change.button == fixture.button.title,
+            change.windowTitle == fixture.window.title, change.object == original,
+            change.content == fixture.body.stringValue,
+            !NSApp.isActive
+        else { throw Refusal.stale }
+        try await blocked(offer, .stopped)
+        guard fixture.presses == 1 else { throw Refusal.stale }
     }
 }

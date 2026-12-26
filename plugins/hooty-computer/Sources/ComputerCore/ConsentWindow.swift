@@ -14,6 +14,15 @@ import AppKit
     package var wantsPersistence: Bool { answer == .alertSecondButtonReturn && remember?.state == .on }
     private let isReview: Bool
     private var reviewScroll: NSScrollView?
+    // Never enable the affirmative action with the end of an exact review
+    // hidden below the fold. A scroll alone is not an approval.
+    package var endOfPreviewVisible: Bool {
+        guard let scroll = reviewScroll else { return !isReview }
+        guard let body = scroll.documentView, body.bounds.height > 0 else { return false }
+        let visible = scroll.documentVisibleRect
+        guard visible.height > 0, visible.width >= body.bounds.width - 1 else { return false }
+        return body.isFlipped ? visible.maxY >= body.bounds.maxY - 1 : visible.minY <= body.bounds.minY + 1
+    }
     private var visible: Bool {
         window.isVisible && window.isOnActiveSpace && window.occlusionState.contains(.visible)
     }
@@ -111,7 +120,9 @@ import AppKit
         if answer == nil, sender === buttons[0] { answer = .alertFirstButtonReturn }
     }
     @objc private func accept(_ sender: NSButton) {
-        guard buttons.count == 2, sender === buttons[1], sender.isEnabled, visible, answer == nil else { return }
+        guard buttons.count == 2, sender === buttons[1], sender.isEnabled, visible, endOfPreviewVisible,
+            answer == nil
+        else { return }
         answer = .alertSecondButtonReturn
     }
     package func present(for duration: Duration, valid: @MainActor () -> Bool) async -> NSApplication.ModalResponse
@@ -137,7 +148,8 @@ import AppKit
             // A click already in progress when the prompt appears must not
             // accidentally approve. Being visible never approves by itself.
             if buttons.count == 2 {
-                buttons[1].isEnabled = since.map { ContinuousClock.now - $0 >= .milliseconds(400) } ?? false
+                buttons[1].isEnabled =
+                    endOfPreviewVisible && (since.map { ContinuousClock.now - $0 >= .milliseconds(400) } ?? false)
             }
             if let answer {
                 if answer == .alertSecondButtonReturn && !visible { return .abort }

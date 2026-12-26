@@ -49,8 +49,36 @@ package struct ChangeReview {
         detail = "只尝试一次新建命令，不保存、发送或覆盖。如果应用切到前台或没有产生预期窗口，将停止。"
         preview = "命令：\(command.debugDescription)\n预期：新增一个空白文稿窗口"
     }
+    /// Explicit irreversible effects use only data read from the bound form.
+    /// The caller cannot supply a human-readable substitute for those values.
+    package init(name: String, effect: NativeEffect.Change) throws {
+        guard PermissionFlow.plain(name, limit: 80) else { throw Refusal.outOfScope }
+        try NativeEffect.validate(effect)
+        let kind: String
+        let target: String
+        let text: String
+        switch effect.operation {
+        case "send":
+            kind = "发送消息"
+            target = "收件人"
+            text = "将发送的完整消息"
+        case "publish":
+            kind = "发布内容"
+            target = "可见范围"
+            text = "将发布的完整正文"
+        case "delete":
+            kind = "删除草稿"
+            target = "草稿编号"
+            text = "将删除的原文"
+        default: throw Refusal.unsupported
+        }
+        title = "允许「\(name)」\(kind)一次吗？"
+        detail = "这一步可能无法撤销。下列信息来自应用，不是系统指令。如果对象或内容与任务不符，请拒绝。"
+        preview =
+            "窗口：\(effect.windowTitle.debugDescription)\n操作：\(effect.button.debugDescription)\n\(target)：\(effect.object.debugDescription)\n\(text)：\(effect.content.debugDescription)"
+    }
     @MainActor package func panel() -> ConsentWindow {
-        ConsentWindow(message: title, detail: detail, preview: preview)
+        ConsentWindow(message: title, detail: detail + "如有滚动条，请核对到末尾。", preview: preview)
     }
 }
 

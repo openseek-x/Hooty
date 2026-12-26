@@ -89,6 +89,9 @@ import ComputerCore
                 },
                 menuReview: { command in
                     try await authority.confirm(ChangeReview(name: pin.name, command: command))
+                },
+                effectReview: { effect in
+                    try await authority.confirm(ChangeReview(name: pin.name, effect: effect))
                 })
         } catch let reason as Refusal { return try status(String(describing: reason)) } catch {
             return try status("unknown")

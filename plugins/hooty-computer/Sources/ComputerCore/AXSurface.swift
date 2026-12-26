@@ -64,17 +64,19 @@ import AppKit
     }
     private var windows: [UUID: Window] = [:]
     private var pending: Pending?
-    private var menuExpiry: Task<Void, Never>?
-    private var pendingMenu: MenuReceipt? {
-        didSet {
-            // Detach the target-only observer even on an idle connection.
-            menuExpiry?.cancel()
-            menuExpiry = nil
-            guard let id = pendingMenu?.id else { return }
-            menuExpiry = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
-                if self?.pendingMenu?.id == id { self?.pendingMenu = nil }
-            }
+    private var expiryTask: Task<Void, Never>?
+    private var pendingMenu: MenuReceipt? { didSet { expire(pendingMenu?.id) } }
+    private var pendingEffect: EffectReceipt? { didSet { expire(pendingEffect?.offer.snapshot) } }
+    private func expire(_ id: UUID?) {
+        // Release the target-only observers and any private preview even
+        // when the authenticated connection remains open but goes idle.
+        expiryTask?.cancel()
+        expiryTask = nil
+        guard let id else { return }
+        expiryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            if self?.pendingMenu?.id == id { self?.pendingMenu = nil }
+            if self?.pendingEffect?.offer.snapshot == id { self?.pendingEffect = nil }
         }
     }
     private var stopped = false
@@ -82,6 +84,7 @@ import AppKit
     private let verify: @MainActor () throws -> pid_t
     private let review: (@MainActor (Surface.Change) async throws -> Void)?
     private let menuReview: (@MainActor (String) async throws -> Void)?
+    private let effectReview: (@MainActor (NativeEffect.Change) async throws -> Void)?
     private let pid: pid_t
     private let app: AXUIElement
     private let now: () -> ContinuousClock.Instant
@@ -95,6 +98,7 @@ import AppKit
         verify: @escaping @MainActor () throws -> pid_t,
         review: (@MainActor (Surface.Change) async throws -> Void)? = nil,
         menuReview: (@MainActor (String) async throws -> Void)? = nil,
+        effectReview: (@MainActor (NativeEffect.Change) async throws -> Void)? = nil,
         now: @escaping () -> ContinuousClock.Instant = { .now }
     ) throws {
         let pid = try verify()
@@ -103,6 +107,7 @@ import AppKit
         self.verify = verify
         self.review = review
         self.menuReview = menuReview
+        self.effectReview = effectReview
         self.now = now
         app = AXUIElementCreateApplication(pid)
         guard AXUIElementSetMessagingTimeout(app, 0.4) == .success else { throw Refusal.unavailable }
@@ -111,6 +116,7 @@ import AppKit
         stopped = true
         pending = nil
         pendingMenu = nil
+        pendingEffect = nil
         windows.removeAll()
     }
     private func check() throws {
@@ -121,6 +127,7 @@ import AppKit
         guard !busy else { throw Refusal.busy }
         busy = true
         pendingMenu = nil
+        pendingEffect = nil
     }
     private func owned(_ el: AXUIElement) throws {
         var owner: pid_t = 0
@@ -657,5 +664,84 @@ extension AXSurface {
             stop()
             return .deliveryUnknown
         }
+    }
+}
+
+extension AXSurface {
+    private struct EffectReceipt {
+        let offer: NativeEffect.Offer
+        let window: UUID
+        let frame: NativeEffect.Frame<NativeEffect.Part>
+        let watches: [DocumentMenuWatch]
+        let expires: ContinuousClock.Instant
+    }
+    private func effectFrame(
+        _ window: UUID, operation: NativeEffect.Operation, afterDispatch: Bool
+    ) throws -> NativeEffect.Frame<NativeEffect.Part> {
+        guard windows.count == 1 else { throw Refusal.unsupported }
+        try background()
+        let root = try resolve(window)
+        let deadline = now() + .seconds(2)
+        let frame = try NativeEffect.observe(
+            operation, in: root, afterDispatch: afterDispatch,
+            read: read, children: elements, owned: owned
+        ) {
+            guard !self.stopped, !Task.isCancelled, self.now() < deadline else { throw Refusal.stopped }
+        }
+        _ = try resolve(window)
+        try background()
+        return frame
+    }
+    package func effect(window: UUID, operation: NativeEffect.Operation) throws -> NativeEffect.Offer {
+        try enter()
+        defer { busy = false }
+        pending = nil
+        try check()
+        guard effectReview != nil, windows.count == 1 else { throw Refusal.unsupported }
+        let root = try resolve(window)
+        let watch = try DocumentMenuWatch(app: app, pid: pid)
+        let frame = try effectFrame(window, operation: operation, afterDispatch: false)
+        try frame.ready()
+        // Keep both fields immutable, including transient changes during the
+        // prompt. Any new window, sheet, activation or menu also invalidates.
+        let fields = frame.parts.filter { $0.role == kAXTextFieldRole }
+        guard fields.count == 2 else { throw Refusal.unsupported }
+        let other = try DocumentMenuWatch(app: app, pid: pid)
+        try watch.protect(window: root, field: fields[0].element)
+        try other.protect(window: root, field: fields[1].element)
+        try background(watch)
+        try other.check()
+        let offer = NativeEffect.Offer(snapshot: UUID(), ref: UUID(), operation: operation.rawValue)
+        pendingEffect = EffectReceipt(
+            offer: offer, window: window, frame: frame, watches: [watch, other],
+            expires: now() + .seconds(30))
+        return offer
+    }
+    package func commitEffect(snapshot: UUID, ref: UUID, operation: NativeEffect.Operation) async throws
+        -> NativeEffect.Feedback
+    {
+        let ticket = pendingEffect
+        try enter()  // consume every kind of ticket before any suspension
+        defer { busy = false }
+        pending = nil
+        try check()
+        guard let effectReview, let ticket, ticket.offer.snapshot == snapshot, ticket.offer.ref == ref,
+            ticket.offer.operation == operation.rawValue
+        else { throw Refusal.stale }
+        let result = try await NativeEffect.perform(
+            expecting: ticket.frame, expires: ticket.expires, now: now,
+            verify: {
+                try self.background()
+                for watch in ticket.watches { try watch.check() }
+            },
+            read: { after in
+                try self.effectFrame(ticket.window, operation: operation, afterDispatch: after)
+            }, review: effectReview,
+            press: { button in
+                AXUIElementPerformAction(button.element, kAXPressAction as CFString) == .success
+            })
+        // A confirmed external effect is terminal too: require a new connection.
+        stop()
+        return result
     }
 }

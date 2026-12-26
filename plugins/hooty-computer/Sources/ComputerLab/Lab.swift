@@ -62,8 +62,22 @@ import ComputerCore
                     !once.window.isVisible, once.remember == nil, remembered.remember?.state == .off,
                     !remembered.wantsPersistence,
                     review.remember == nil, review.buttons.map(\.title) == ["拒绝", "仅执行这一次"],
-                    !review.buttons[1].isEnabled,
+                    !review.buttons[1].isEnabled, !review.endOfPreviewVisible, check.endOfPreviewVisible,
                     review.window.defaultButtonCell == nil, review.window.frame.height < 630
+                else { throw Refusal.stale }
+                // Inspect the layout of a disposable *off-screen* preview.
+                // Never send an accept or reject event, even in the lab.
+                scroll.contentView.scroll(
+                    to: NSPoint(
+                        x: 0, y: body.isFlipped ? body.bounds.height - scroll.contentView.bounds.height : 0))
+                guard review.endOfPreviewVisible, !review.buttons[1].isEnabled else { throw Refusal.stale }
+                let short = try ChangeReview(
+                    name: "编辑器",
+                    effect: .init(
+                        operation: "delete", windowTitle: "删除草稿", button: "删除", object: "D-42", content: "一次性离线测试")
+                ).panel()
+                guard short.endOfPreviewVisible, !short.window.isVisible, short.remember == nil,
+                    short.buttons[1].keyEquivalent.isEmpty, !short.buttons[1].isEnabled
                 else { throw Refusal.stale }
                 print(
                     "AppKit: one-shot change preview scrolls exact text; remember is opt-in and absent without secure storage."
@@ -109,7 +123,7 @@ import ComputerCore
             case ["surface-service"], ["surface-smoke"]:
                 // AXPress can pump a nested event loop. Run AppKit's real
                 // lifecycle rather than relying on a bare async main queue.
-                let form = SurfaceSmoke()
+                let form = SurfaceSmoke(isolated: true)
                 Task { @MainActor in
                     do {
                         if CommandLine.arguments.last == "surface-smoke" {

@@ -10,15 +10,19 @@ import AppKit
     let preset = NSTextField(string: "preserve-me")
     let locked = NSSecureTextField(string: "never-return-this")
     let nested = NSView(frame: NSMakeRect(0, 0, 346, 170))
-    init() {
+    init(isolated: Bool = false) {
         let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        app.setActivationPolicy(isolated ? .prohibited : .accessory)
         windows = (0..<2).map { i in
             let win = NSWindow(
                 contentRect: NSMakeRect(60, CGFloat(80 + 240 * i), CGFloat(350 + i * 20), 180),
                 styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
             win.isReleasedWhenClosed = false
             win.animationBehavior = .none
+            if isolated {
+                win.alphaValue = 0
+                win.ignoresMouseEvents = true
+            }
             win.title = "同名"
             win.makeFirstResponder(win)
             return win
