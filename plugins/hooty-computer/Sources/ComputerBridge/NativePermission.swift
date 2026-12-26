@@ -16,20 +16,6 @@ import OSLog
             && session["CGSSessionScreenIsLocked"] as? Bool != true
             && (session[kCGSessionUserIDKey as String] as? NSNumber)?.uint32Value == geteuid()
     }
-    private static func evidence(_ id: String) -> PermissionFlow.Evidence {
-        if #available(macOS 27.3, *) {
-            let key = kAXTrustedCheckOptionTargetBundleIdentifier as String
-            guard AXIsProcessTrustedWithOptions([key: id] as CFDictionary) else { return .missing }
-            let broad = AXIsProcessTrustedWithOptions([key: kAXTrustedCheckTargetAllApplications] as CFDictionary)
-            return broad ? .broad : .target
-        }
-        return AXIsProcessTrusted() ? .broad : .missing
-    }
-    private static func askSystem(_ id: String) {
-        var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        if #available(macOS 27.3, *) { options[kAXTrustedCheckOptionTargetBundleIdentifier as String] = id }
-        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
-    }
     static func request(id: String, name: String, reason: String, valid: () -> Bool) async -> PermissionFlow.Result
     {
         guard PilotChannel.access, PermissionFlow.plain(name, limit: 80), PermissionFlow.plain(reason, limit: 160)
@@ -37,10 +23,10 @@ import OSLog
         let systemDeadline = ContinuousClock.now + .seconds(45)
         return await PermissionFlow.run(
             connected: PilotApp.connected, unlocked: unlocked, valid: valid,
-            evidence: { evidence(id) },
+            evidence: { SystemAccess.evidence(id) },
             requestSystem: {
                 flow.notice("request-system")
-                askSystem(id)
+                SystemAccess.prompt(id)
             },
             wait: {
                 guard ContinuousClock.now < systemDeadline else { return false }

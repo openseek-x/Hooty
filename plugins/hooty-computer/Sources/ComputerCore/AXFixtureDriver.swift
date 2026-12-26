@@ -32,11 +32,7 @@ public actor AXFixtureDriver: WindowDriver {
     }
 
     public nonisolated static var accessibilityGranted: Bool {
-        if #available(macOS 27.3, *) {
-            return AXIsProcessTrustedWithOptions(
-                [kAXTrustedCheckOptionTargetBundleIdentifier as String: Scope.fixtureID] as CFDictionary)
-        }
-        return AXIsProcessTrusted()
+        SystemAccess.evidence(Scope.fixtureID) != .missing
     }
     public func systemReady() -> Bool { Self.accessibilityGranted }
 

@@ -13,11 +13,7 @@ extension BackgroundApplication where Pin == MacCatalog.Identity {
         self.init(id: MacApp.boopLab.identifier, load: { try MacCatalog.discover(.boopLab) })
     }
     static var permitted: Bool {
-        if #available(macOS 27.3, *) {
-            return AXIsProcessTrustedWithOptions(
-                [kAXTrustedCheckOptionTargetBundleIdentifier as String: MacApp.boopLab.identifier] as CFDictionary)
-        }
-        return AXIsProcessTrusted()
+        SystemAccess.evidence(MacApp.boopLab.identifier) != .missing
     }
     func requireEditor() throws -> pid_t {
         guard Self.permitted else { throw Refusal.missingSystemPermission }

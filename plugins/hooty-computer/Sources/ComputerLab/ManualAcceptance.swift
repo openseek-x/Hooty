@@ -36,11 +36,7 @@ import ComputerCore
                 record("cancelled")
                 return
             }
-            var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-            if #available(macOS 27.3, *) {
-                options[kAXTrustedCheckOptionTargetBundleIdentifier as String] = Scope.fixtureID
-            }
-            _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+            SystemAccess.prompt(Scope.fixtureID)
             record("waiting_for_macos")
             for _ in 0..<240 {
                 if AXFixtureDriver.accessibilityGranted { break }

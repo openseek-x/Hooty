@@ -26,12 +26,7 @@ import ComputerCore
     alert.addButton(withTitle: "取消")
     alert.addButton(withTitle: "申请辅助功能权限")
     guard alert.runModal() == .alertSecondButtonReturn else { return }
-    var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-    if #available(macOS 27.3, *) {
-        options[kAXTrustedCheckOptionTargetBundleIdentifier as String] =
-            PilotChannel.apps ? MacApp.boopLab.identifier : Scope.fixtureID
-    }
-    _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+    SystemAccess.prompt(PilotChannel.apps ? MacApp.boopLab.identifier : Scope.fixtureID)
 }
 
 /// Each attached pilot owns exactly one new fixture instance. Never find a target

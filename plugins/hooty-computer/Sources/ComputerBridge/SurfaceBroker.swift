@@ -64,11 +64,7 @@ private struct SealedTarget: ApplicationPin {
         try MacCatalog.validateRunning(bundle: bundle, hash: hash, pid: pid)
     }
     var permitted: Bool {
-        if #available(macOS 27.3, *) {
-            return AXIsProcessTrustedWithOptions(
-                [kAXTrustedCheckOptionTargetBundleIdentifier as String: applicationID] as CFDictionary)
-        }
-        return AXIsProcessTrusted()
+        SystemAccess.evidence(applicationID) != .missing
     }
 }
 
