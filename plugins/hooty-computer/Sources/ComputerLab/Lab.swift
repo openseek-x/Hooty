@@ -43,6 +43,31 @@ import ComputerCore
                     left.width >= 70, right.width >= 70, left.height > 15, right.height > 15,
                     !no.isHiddenOrHasHiddenAncestor, !yes.isHiddenOrHasHiddenAncestor, !check.window.isVisible
                 else { throw Refusal.stale }
+                let remembered = try PermissionFlow.application(
+                    name: "编辑器", identifier: "org.example.editor", reason: "检查空白文稿", canRemember: true)
+                let once = try PermissionFlow.application(
+                    name: "编辑器", identifier: "org.example.editor", reason: "检查空白文稿", canRemember: false)
+                let sample = try ChangeReview(
+                    name: "编辑器",
+                    change: .init(
+                        operation: .replace, role: "textArea", label: "草稿",
+                        before: String(repeating: "原", count: 300), after: String(repeating: "新", count: 300),
+                        windowTitle: "临时窗口"))
+                let review = sample.panel()
+                guard let content = review.window.contentView,
+                    let scroll = content.subviews.compactMap({ $0 as? NSScrollView }).first,
+                    let body = scroll.documentView as? NSTextField, body.stringValue == sample.preview,
+                    body.frame.height > scroll.contentView.bounds.height, !review.window.isVisible,
+                    !remembered.window.isVisible,
+                    !once.window.isVisible, once.remember == nil, remembered.remember?.state == .off,
+                    !remembered.wantsPersistence,
+                    review.remember == nil, review.buttons.map(\.title) == ["拒绝", "仅执行这一次"],
+                    !review.buttons[1].isEnabled,
+                    review.window.defaultButtonCell == nil, review.window.frame.height < 630
+                else { throw Refusal.stale }
+                print(
+                    "AppKit: one-shot change preview scrolls exact text; remember is opt-in and absent without secure storage."
+                )
                 print("AppKit: distinct in-bounds cancel/accept controls and selectors. No button invoked.")
                 print(
                     "AppKit: native dialog built off-screen, correct identity and purpose, no default approval. No TCC request."

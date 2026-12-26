@@ -10,6 +10,10 @@ import AppKit
     package private(set) var active = false
     private var answer: NSApplication.ModalResponse?
     private var started = false
+    package private(set) var remember: NSButton?
+    package var wantsPersistence: Bool { answer == .alertSecondButtonReturn && remember?.state == .on }
+    private let isReview: Bool
+    private var reviewScroll: NSScrollView?
     private var visible: Bool {
         window.isVisible && window.isOnActiveSpace && window.occlusionState.contains(.visible)
     }
@@ -19,17 +23,19 @@ import AppKit
     package static func displayProbe() -> ConsentWindow {
         ConsentWindow(message: "Hooty 弹窗显示测试", detail: "无需授权。不会读取、启动或操作其他应用。此窗口将在 3 秒后自动关闭。", probe: true)
     }
-    init(message: String, detail: String, probe: Bool = false) {
+    init(message: String, detail: String, probe: Bool = false, canRemember: Bool = false, preview: String? = nil) {
+        isReview = preview != nil
         messageText = message
         informativeText = detail
         window = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 416, height: 200), styleMask: [.titled, .nonactivatingPanel],
             backing: .buffered, defer: false)
         let deny = NSButton(title: probe ? "关闭" : "拒绝", target: nil, action: nil)
-        let allow = NSButton(title: "允许", target: nil, action: nil)
+        let allow = NSButton(title: isReview ? "仅执行这一次" : "允许", target: nil, action: nil)
         buttons = probe ? [deny] : [deny, allow]
         super.init()
-        window.title = probe ? "Hooty · 窗口测试" : "Hooty · 应用授权"
+        window.title = probe ? "Hooty · 窗口测试" : isReview ? "Hooty · 确认变更" : "Hooty · 应用授权"
+        window.sharingType = .none
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false
         window.isRestorable = false
@@ -60,7 +66,32 @@ import AppKit
         }
         let row = NSStackView(views: buttons)
         row.spacing = 12
-        let layout = NSStackView(views: [heading, explanation, row])
+        let layout = NSStackView(views: [heading, explanation])
+        if !probe, let preview {
+            let body = NSTextField(wrappingLabelWithString: preview)
+            body.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            body.preferredMaxLayoutWidth = 342
+            body.widthAnchor.constraint(equalToConstant: 342).isActive = true
+            body.lineBreakMode = .byCharWrapping
+            body.maximumNumberOfLines = 0
+            body.setFrameSize(body.fittingSize)
+            let scroll = NSScrollView()
+            scroll.borderType = .bezelBorder
+            scroll.widthAnchor.constraint(equalToConstant: 368).isActive = true
+            scroll.heightAnchor.constraint(equalToConstant: min(220, max(78, body.frame.height + 12))).isActive =
+                true
+            scroll.hasVerticalScroller = true
+            scroll.documentView = body
+            reviewScroll = scroll
+            layout.addArrangedSubview(scroll)
+        } else if !probe, canRemember {
+            let option = NSButton(checkboxWithTitle: "记住此应用，直至撤销或应用身份变化", target: nil, action: nil)
+            option.widthAnchor.constraint(equalToConstant: 368).isActive = true
+            option.state = .off
+            remember = option
+            layout.addArrangedSubview(option)
+        }
+        layout.addArrangedSubview(row)
         layout.orientation = .vertical
         layout.alignment = .trailing
         layout.spacing = 16
@@ -68,6 +99,13 @@ import AppKit
         window.setContentSize(layout.fittingSize)
         window.contentView = layout
         window.defaultButtonCell = nil
+        layout.layoutSubtreeIfNeeded()
+        if let scroll = reviewScroll, let content = scroll.documentView {
+            scroll.contentView.scroll(
+                to: NSPoint(
+                    x: 0,
+                    y: content.isFlipped ? 0 : max(0, content.frame.height - scroll.contentView.bounds.height)))
+        }
     }
     @objc private func cancel(_ sender: NSButton) {
         if answer == nil, sender === buttons[0] { answer = .alertFirstButtonReturn }
@@ -83,6 +121,9 @@ import AppKit
         let deadline = ContinuousClock.now + duration
         defer { window.orderOut(nil) }
         window.center()
+        guard let screen = window.screen ?? NSScreen.main, screen.visibleFrame.width >= window.frame.width,
+            screen.visibleFrame.height >= window.frame.height
+        else { return .abort }
         window.orderFrontRegardless()
         var since: ContinuousClock.Instant?
         while ContinuousClock.now < deadline, valid(), !Task.isCancelled {
