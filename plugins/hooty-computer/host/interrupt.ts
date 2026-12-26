@@ -1,0 +1,69 @@
+// A checkpoint is a pointer to an enrolled identity, never an action, value,
+// window, reason, snapshot, native handle or reusable decision.
+const issues: Record<string, string> = {
+	host_unavailable:
+		"尚未连接可验证身份的 Mac 操作宿主。没有读取或操作任何应用。",
+	connection_lost:
+		"与应用的连接已断开，原授权已失效。请检查应用，处理好后告诉我继续。",
+	stopped: "本轮电脑操作已结束。请先核对实际结果，不会自动重试。",
+	invalid_text: "输入内容不符合本机格式或长度要求，未执行该操作。",
+	needs_user: "这一步需要你本人处理。处理好后告诉我继续，我会重新检查界面。",
+	missing_system_permission:
+		"尚未确认 Mac 辅助功能权限。请在系统设置的隐私与安全性中检查对应的 Hooty 宿主，处理好后告诉我继续。",
+	panel_not_visible:
+		"未能确认 Hooty 的应用授权窗口已在当前桌面显示。未打开应用，请回到 Mac 后告诉我继续。",
+	permission_unavailable:
+		"本机授权服务没有返回有效结果，未启动目标应用。请检查本机授权服务。",
+	declined: "你拒绝了这次访问，未打开应用。不会改用其他应用重试。",
+	expired: "授权请求已过期，未继续操作。",
+	locked: "Mac 当前无法进行交互。请解锁并回到本机后告诉我继续。",
+	sensitiveField:
+		"当前界面含受保护的输入框。请在 Mac 上自行处理，离开该界面后告诉我继续。不要发送密码或验证码。",
+	unsupported: "当前界面没有可安全执行的操作。请处理当前界面后告诉我继续。",
+	unavailable: "无法读取当前应用的状态。请检查应用是否响应，处理后告诉我继续。",
+	outOfScope: "无法确认目标应用身份，已停止访问。",
+	unknown: "无法确认上一步是否已生效。请先核对实际结果，我不会自动重试。",
+	interface_changed:
+		"应用界面已改变，旧操作已取消。请确认当前界面，处理好后告诉我继续。",
+	stale: "目标或界面已经改变，旧操作已失效。请确认当前界面后再继续。",
+	busy: "目标正被其他操作使用，请稍后再继续。",
+	ambiguous: "存在多个匹配项，无法安全确定目标。",
+	not_found: "没有找到符合条件的目标。",
+	needs_grant: "没有当前目标的有效授权。",
+	no_checkpoint: "没有可以安全继续的检查点，请重新确认任务。",
+};
+export const blocks = (status: string) =>
+	[
+		"panel_not_visible",
+		"connection_lost",
+		"host_unavailable",
+		"stopped",
+		"interface_changed",
+		"missing_system_permission",
+		"permission_unavailable",
+		"declined",
+		"expired",
+		"locked",
+		"sensitiveField",
+		"unsupported",
+		"unavailable",
+		"outOfScope",
+		"unknown",
+	].includes(status);
+export const mayResume = (status: string) =>
+	[
+		"panel_not_visible",
+		"connection_lost",
+		"needs_user",
+		"interface_changed",
+		"missing_system_permission",
+		"locked",
+		"sensitiveField",
+		"unsupported",
+		"unavailable",
+		"ambiguous",
+		"not_found",
+	].includes(status);
+export function explain(status: string) {
+	return Object.hasOwn(issues, status) ? issues[status] : undefined;
+}

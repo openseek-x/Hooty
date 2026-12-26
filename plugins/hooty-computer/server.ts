@@ -1,0 +1,111 @@
+import {
+	type Admission,
+	type AdmitSelf,
+	allow,
+	constant,
+	contribute,
+	defineFacet,
+	deny,
+	forbidden,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
+	type SessionId,
+} from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
+import {
+	givesTo,
+	RolePersons,
+	ServerRuntime,
+} from "@earendil-works/pi-roam/v1/server";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { ComputerTools, verbs, WorkerDesk } from "./contract.ts";
+import { Desk, scopeOf } from "./host/desk.ts";
+import { runtime } from "./host/runtime.ts";
+import { computer } from "./plugin.ts";
+const enabled = new Set<string>(verbs);
+const switches = computer.thingValue(
+	ComputerTools,
+	"switches",
+	switchesValue(verbs),
+);
+const yes: Admission<Record<string, never>> = allow({});
+const no: Admission<Record<string, never>> = deny(
+	"computer: private local owner only",
+);
+// Intentionally reject multi-user servers until shared workspaces have a separate policy.
+function admitted(
+	{ session }: { session: SessionId },
+	who: PiRoamPrincipal,
+	self: AdmitSelf,
+) {
+	if (who.kind !== "worker" || who.session !== session) return constant(no);
+	const people = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
+	const present = givesTo(self, session, { kind: "agent", session });
+	return self.derive([people, present], ([ids, access]) =>
+		ids.length === 1 && Object.hasOwn(access, session) ? yes : no,
+	);
+}
+export default defineFacet((host) => {
+	serveToolSwitches(host, ComputerTools, verbs, switches);
+	host.serve(runtime, { compose: (rows) => rows[0]?.value ?? null });
+	contribute(host, computer.id("service"), (self) => {
+		const desk = new Desk(self.registry(ServerRuntime).value.dataDir);
+		self.contribute(runtime, desk);
+		// Removing a guest later must not silently resurrect the previous app grant.
+		const people = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
+		self.on(people, ({ value }) => {
+			if (value.length !== 1) desk.revoke();
+		});
+		self.open(
+			async () => desk,
+			(resource) => resource.dispose(),
+		);
+	});
+	host.serve(
+		WorkerDesk,
+		({ session, worker }, _who, _a, self) => {
+			const desk = self.registry(runtime).value;
+			if (!desk) throw forbidden("computer: offline");
+			const active = new Map<string, string>();
+			const key = (run: string) => `${worker}:${run}`;
+			self.open(
+				async () => null,
+				() => {
+					for (const [scope, id] of active) desk.end(scope, id);
+					active.clear();
+				},
+			);
+			return {
+				begin: async ({ conversation, run }) => {
+					const scope = scopeOf(session, conversation);
+					if (active.has(scope) || !desk.begin(scope, key(run)))
+						throw forbidden("computer: another run is active");
+					active.set(scope, key(run));
+					return null;
+				},
+				finish: async ({ conversation, run }) => {
+					const scope = scopeOf(session, conversation);
+					if (active.get(scope) === key(run)) {
+						desk.end(scope, key(run));
+						active.delete(scope);
+					}
+					return null;
+				},
+				invoke: async ({ conversation, run, call }, ctx) => {
+					if (!enabled.has(call.op)) return { status: "unsupported" };
+					const scope = scopeOf(session, conversation);
+					if (active.get(scope) !== key(run)) return { status: "stopped" };
+					const cancel = () => desk.end(scope, key(run));
+					if (ctx.abortSignal?.aborted) return { status: "stopped" };
+					ctx.abortSignal?.addEventListener("abort", cancel, { once: true });
+					try {
+						return await desk.invoke(scope, key(run), call);
+					} finally {
+						ctx.abortSignal?.removeEventListener("abort", cancel);
+					}
+				},
+			};
+		},
+		{ admit: (p, who, self) => admitted(p, who, self) },
+	);
+});

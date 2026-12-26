@@ -1,0 +1,299 @@
+import {
+	agentTool,
+	arr,
+	bool,
+	type Contract,
+	int,
+	lit,
+	method,
+	obj,
+	oneOf,
+	opt,
+	Server,
+	SessionId,
+	type Static,
+	str,
+	type ThingKind,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import {
+	ConversationKey,
+	toolSwitches,
+} from "@earendil-works/pi-roam/v1/harness";
+import { computer } from "./plugin.ts";
+
+export const appNames = ["boop-lab", "boop", "textedit"] as const;
+export const AppName = oneOf(...appNames);
+export type AppName = Static<typeof AppName>;
+export { verbs } from "./verbs.ts";
+import { verbs } from "./verbs.ts";
+const kind = computer.thing("tools", toolSwitches(verbs, "Computer Use"));
+export const ComputerTools: ThingKind<
+	Contract,
+	{ disabled: string[] },
+	unknown
+> = kind;
+export const toolName = (verb: Call["op"]) =>
+	agentTool(ComputerTools.name, verb);
+export const Token = str({ min: 36, max: 36 });
+export const Text = str({ max: 16384 });
+const Choice = oneOf("normal", "priority");
+const ControlRef = oneOf(
+	"body",
+	"submit",
+	"normal",
+	"priority",
+	"flag",
+	"pages",
+);
+const InteractionState = obj({
+	selection: Choice,
+	checked: bool(),
+	page: int(),
+	pages: int(),
+});
+export const Action = union([
+	obj({ kind: lit("select"), ref: Choice }),
+	obj({ kind: lit("check"), ref: lit("flag"), checked: bool() }),
+	obj({
+		kind: lit("scroll"),
+		ref: lit("pages"),
+		direction: oneOf("up", "down"),
+	}),
+	obj({ kind: lit("replace"), text: Text }),
+	obj({ kind: lit("append"), text: Text }),
+	obj({ kind: lit("submit") }),
+	obj({ kind: lit("resize"), preset: oneOf("compact", "wide") }),
+	obj({ kind: lit("click"), ref: lit("submit") }),
+]);
+export type Action = Static<typeof Action>;
+const DraftId = oneOf("draft-a", "draft-b");
+export const AppCall = union([
+	obj({ op: lit("discover"), app: AppName }),
+	obj({ op: lit("launch"), app: lit("boop-lab") }),
+	obj({ op: lit("editor"), app: lit("boop-lab") }),
+	obj({
+		op: lit("fill"),
+		app: lit("boop-lab"),
+		snapshot: Token,
+		text: str({ min: 1, max: 1024 }),
+	}),
+]);
+export type AppCall = Static<typeof AppCall>;
+// General control API. All IDs are issued by the host, not bundle names or paths.
+export const NativeRequest = union([
+	// Selecting a candidate is only meaningful as part of an actual open.
+	// No grant, approval method, executable identity or UI route on this wire.
+	obj({ op: lit("candidates"), query: opt(str({ min: 1, max: 80 })) }),
+	obj({
+		op: lit("open"),
+		candidate: Token,
+		reason: str({ min: 1, max: 160 }),
+	}),
+	obj({ op: lit("resume") }),
+	obj({ op: lit("apps") }),
+	obj({ op: lit("open"), app: Token }),
+	obj({ op: lit("windows"), app: Token }),
+	obj({ op: lit("observe"), app: Token, window: Token }),
+	obj({
+		op: lit("locate"),
+		app: Token,
+		operation: oneOf("fill", "check"),
+		role: opt(oneOf("textField", "textArea", "checkBox")),
+		label: opt(str({ min: 1, max: 256 })),
+	}),
+	obj({
+		op: lit("find"),
+		app: Token,
+		window: Token,
+		operation: oneOf("fill", "check"),
+		role: opt(oneOf("textField", "textArea", "checkBox")),
+		label: opt(str({ min: 1, max: 256 })),
+	}),
+	obj({
+		op: lit("fill"),
+		app: Token,
+		snapshot: Token,
+		ref: Token,
+		text: str({ min: 1, max: 1024 }),
+	}),
+	obj({
+		op: lit("check"),
+		app: Token,
+		snapshot: Token,
+		ref: Token,
+		checked: bool(),
+	}),
+]);
+export type NativeRequest = Static<typeof NativeRequest>;
+const SurfaceNode = obj({
+	parent: int(),
+	role: str({ max: 24 }),
+	label: opt(str({ max: 256 })),
+	enabled: opt(bool()),
+	empty: opt(bool()),
+	checked: opt(bool()),
+	ref: opt(Token),
+	operation: opt(oneOf("fill", "check")),
+});
+export const Call = union([
+	obj({ op: lit("native"), request: NativeRequest }),
+	AppCall,
+	obj({ op: lit("status") }),
+	obj({ op: lit("windows") }),
+	obj({ op: lit("observe"), target: opt(DraftId) }),
+	obj({ op: lit("capture"), snapshot: Token }),
+	obj({ op: lit("act"), snapshot: Token, action: Action }),
+	obj({ op: lit("request_user"), reason: str({ max: 240 }) }),
+]);
+export type Call = Static<typeof Call>;
+const WindowInfo = obj({
+	target: DraftId,
+	width: int(),
+	height: int(),
+	minimized: bool(),
+	resizable: bool(),
+});
+const NativeNode = obj({
+	parent: int(),
+	role: oneOf(
+		"window",
+		"group",
+		"radioGroup",
+		"scrollBar",
+		"scrollArea",
+		"list",
+		"table",
+		"row",
+		"toolbar",
+		"splitGroup",
+		"textField",
+		"textArea",
+		"button",
+		"label",
+		"checkBox",
+		"radioButton",
+		"slider",
+		"image",
+		"link",
+		"popup",
+	),
+	enabled: opt(bool()),
+	ref: opt(ControlRef),
+});
+export const Answer = obj({
+	candidates: opt(
+		arr(
+			obj({ name: str({ max: 80 }), candidate: opt(Token), app: opt(Token) }),
+		),
+	),
+	match: opt(SurfaceNode),
+	windowRef: opt(Token),
+	targets: opt(arr(obj({ app: Token, name: str({ max: 80 }) }))),
+	nativeWindows: opt(
+		arr(obj({ ref: Token, width: int(), height: int(), minimized: bool() })),
+	),
+	surface: opt(
+		obj({ window: Token, snapshot: Token, nodes: arr(SurfaceNode) }),
+	),
+	app: opt(AppName),
+	editor: opt(obj({ role: lit("textArea"), empty: bool(), canFill: bool() })),
+	image: opt(
+		obj({
+			type: lit("image"),
+			mimeType: lit("image/png"),
+			data: str({ max: 88000 }),
+		}),
+	),
+	boxes: opt(
+		arr(
+			obj({
+				ref: ControlRef,
+				x: int(),
+				y: int(),
+				width: int(),
+				height: int(),
+				masked: bool(),
+			}),
+		),
+	),
+	interaction: opt(InteractionState),
+	window: opt(WindowInfo),
+	inventory: opt(arr(WindowInfo)),
+	tree: opt(arr(NativeNode)),
+	status: str(),
+	snapshot: opt(Token),
+	text: opt(Text),
+	message: opt(str()),
+	receipt: opt(int()),
+	target: opt(DraftId),
+	windows: opt(arr(DraftId)),
+	controls: opt(
+		arr(
+			obj({
+				ref: ControlRef,
+				role: oneOf(
+					"textField",
+					"button",
+					"radioButton",
+					"checkBox",
+					"scrollBar",
+				),
+				action: oneOf("edit", "click", "select", "check", "scroll"),
+				needsConfirmation: bool(),
+			}),
+		),
+	),
+});
+export type Answer = Static<typeof Answer>;
+export const PanelState = obj({
+	available: bool(),
+	mode: oneOf("sandbox", "rehearsal", "ax", "apps", "native"),
+	nativeApps: opt(arr(obj({ app: Token, name: str({ max: 80 }) }))),
+	applications: opt(arr(obj({ app: AppName, granted: bool(), state: str() }))),
+	running: bool(),
+	target: oneOf("draft-a", "draft-b"),
+	phase: oneOf("idle", "busy", "ready", "working", "review"),
+	revision: int(),
+	allowed: bool(),
+	text: Text,
+	receipt: int(),
+	notice: str(),
+	review: opt(
+		obj({
+			id: Token,
+			body: Text,
+			recipient: str(),
+			deadline: int(),
+			before: Text,
+			kind: oneOf("replace", "submit"),
+		}),
+	),
+	events: arr(obj({ at: int(), kind: str() })),
+});
+export type PanelState = Static<typeof PanelState>;
+export const OwnerAction = union([
+	obj({ op: lit("revoke_native"), app: Token }),
+	obj({ op: lit("grant_app"), app: AppName }),
+	obj({ op: lit("revoke_app"), app: AppName }),
+	obj({ op: lit("enable") }),
+	obj({ op: lit("stop") }),
+	obj({ op: lit("revoke") }),
+	obj({ op: lit("edit"), text: Text, revision: int() }),
+	obj({ op: lit("decide"), id: Token, approve: bool() }),
+	obj({ op: lit("select"), target: oneOf("draft-a", "draft-b") }),
+]);
+export type OwnerAction = Static<typeof OwnerAction>;
+const bound = { conversation: ConversationKey, run: Token };
+export const WorkerDesk = computer.remote("desk", {
+	version: 2,
+	params: { session: SessionId, worker: Token },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		begin: method(obj(bound)),
+		finish: method(obj(bound)),
+		invoke: method(obj({ ...bound, call: Call }), Answer),
+	},
+});

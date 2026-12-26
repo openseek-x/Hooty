@@ -1,0 +1,671 @@
+import { isDeepStrictEqual } from "node:util";
+import { AccessRequests, type Authorize } from "./access.ts";
+import { randomUUID } from "node:crypto";
+import type { Answer, NativeRequest } from "../contract.ts";
+
+type View = NonNullable<Answer["surface"]>;
+type Windows = NonNullable<Answer["nativeWindows"]>;
+type Command =
+	| { op: "windows" }
+	| { op: "observe"; window: string }
+	| { op: "fill"; snapshot: string; ref: string; text: string }
+	| { op: "check"; snapshot: string; ref: string; checked: boolean };
+// Implemented by the trusted host. Never accept a launch path, PID, raw AX
+// target, callback or registration from a caller of a model or panel RPC.
+export interface SurfacePort {
+	readonly closed?: boolean;
+	send(command: Command): Promise<unknown>;
+	close(): void;
+}
+type Target = {
+	name: string;
+	open: () => SurfacePort;
+	verify: () => void;
+	authorize?: Authorize;
+	sessionBound?: boolean;
+	previous?: string;
+	reserved?: { scope: string; run: string; port: SurfacePort };
+	granted: boolean;
+	users: Map<string, string>;
+	live?: { scope: string; port: SurfacePort; windows: Set<string> };
+};
+const containers = new Set([
+	"window",
+	"group",
+	"radioGroup",
+	"scrollArea",
+	"list",
+	"table",
+	"row",
+	"toolbar",
+	"splitGroup",
+]);
+const roles = new Set([
+	...containers,
+	"textField",
+	"textArea",
+	"button",
+	"label",
+	"checkBox",
+	"radioButton",
+	"slider",
+	"image",
+	"link",
+	"popup",
+	"scrollBar",
+	"decoration",
+]);
+const token = (x: unknown): x is string =>
+	typeof x === "string" &&
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+function only(x: unknown, keys: string[]): x is Record<string, unknown> {
+	return (
+		!!x &&
+		typeof x === "object" &&
+		!Array.isArray(x) &&
+		Object.keys(x).every((k) => keys.includes(k))
+	);
+}
+const safeLabel = (x: unknown, max: number): x is string =>
+	typeof x === "string" &&
+	x.isWellFormed() &&
+	!!x &&
+	Buffer.byteLength(x) <= max &&
+	!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(x);
+function inventory(w: unknown): w is Windows {
+	if (!Array.isArray(w) || w.length > 16) return false;
+	const refs = new Set<string>();
+	for (const v of w) {
+		if (
+			!only(v, ["ref", "width", "height", "minimized"]) ||
+			!token(v.ref) ||
+			refs.has(v.ref) ||
+			typeof v.minimized !== "boolean" ||
+			![v.width, v.height].every(
+				(n) =>
+					typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 16384,
+			)
+		)
+			return false;
+		refs.add(v.ref);
+	}
+	return true;
+}
+export function surfaceView(x: unknown, window: string): x is View {
+	if (
+		!only(x, ["window", "snapshot", "nodes"]) ||
+		x.window !== window ||
+		!token(x.window) ||
+		!token(x.snapshot) ||
+		x.snapshot === window ||
+		!Array.isArray(x.nodes) ||
+		!x.nodes.length ||
+		x.nodes.length > 128
+	)
+		return false;
+	const refs = new Set<string>([x.window, x.snapshot]);
+	const stack: number[] = [];
+	for (const [i, n] of x.nodes.entries()) {
+		if (
+			!only(n, [
+				"parent",
+				"role",
+				"label",
+				"enabled",
+				"empty",
+				"checked",
+				"ref",
+				"operation",
+			]) ||
+			typeof n.role !== "string" ||
+			!roles.has(n.role) ||
+			!Number.isInteger(n.parent)
+		)
+			return false;
+		if (i === 0) {
+			if (n.role !== "window" || n.parent !== -1) return false;
+		} else {
+			while (stack.length && stack.at(-1) !== n.parent) stack.pop();
+			if (!stack.length || stack.length > 12 || n.role === "window")
+				return false;
+		}
+		if (containers.has(n.role)) stack.push(i);
+		const field = n.role === "textField" || n.role === "textArea";
+		if (
+			n.label !== undefined &&
+			(!safeLabel(n.label, 256) || (!field && n.role !== "checkBox"))
+		)
+			return false;
+		if (n.enabled !== undefined && typeof n.enabled !== "boolean") return false;
+		if (n.empty !== undefined && (!field || typeof n.empty !== "boolean"))
+			return false;
+		if (
+			n.checked !== undefined &&
+			(n.role !== "checkBox" || typeof n.checked !== "boolean")
+		)
+			return false;
+		if (n.ref === undefined) {
+			if (n.operation !== undefined) return false;
+			continue;
+		}
+		if (!token(n.ref) || refs.has(n.ref) || n.enabled === false) return false;
+		refs.add(n.ref);
+		if (
+			n.operation === "fill" &&
+			field &&
+			n.empty === true &&
+			(n.enabled === true || n.role === "textArea")
+		)
+			continue;
+		if (
+			n.operation === "check" &&
+			n.role === "checkBox" &&
+			n.enabled === true &&
+			typeof n.checked === "boolean"
+		)
+			continue;
+		return false;
+	}
+	return true;
+}
+const refusals = new Set([
+	"stale",
+	"unsupported",
+	"stopped",
+	"noChange",
+	"unavailable",
+	"outOfScope",
+	"sensitiveField",
+	"invalidText",
+	"missingSystemPermission",
+	"busy",
+]);
+export class Surfaces {
+	private access: AccessRequests;
+	constructor(
+		timeout: number,
+		refused: (scope: string, run: string, status: string, app: string) => void,
+	) {
+		this.access = new AccessRequests(timeout, refused);
+	}
+	private targets = new Map<string, Target>();
+	private task?: {
+		scope: string;
+		run: string;
+		target: Target;
+		port: SurfacePort;
+	};
+	private receipts = new Map<
+		string,
+		{
+			app: string;
+			run: string;
+			snapshot: string;
+			offers: View["nodes"];
+			until: number;
+		}
+	>();
+	get active() {
+		return this.targets.size > 0;
+	}
+	get pending() {
+		return this.task?.scope ?? this.access.scope;
+	}
+	private clearDisconnected() {
+		// A grant tied to an OS dialog dies with that connection, even if
+		// the peer exited between turns. Never report an idle dead port as
+		// already open or attempt to start a new process on its authority.
+		for (const t of [...this.targets.values()]) {
+			if (!t.sessionBound || !t.granted || this.task?.target === t) continue;
+			if (t.live?.port.closed || t.reserved?.port.closed) this.close(t);
+		}
+	}
+	get allowed() {
+		this.clearDisconnected();
+		return [...this.targets.values()].some((t) => t.granted);
+	}
+	register(
+		name: string,
+		open: () => SurfacePort,
+		verify: () => void = () => {},
+		authorize?: Authorize,
+	) {
+		if (
+			!safeLabel(name, 80) ||
+			this.targets.size >= 16 ||
+			name.trim() !== name ||
+			this.rows().some(
+				(r) =>
+					r.name.normalize("NFC").toLowerCase() ===
+					name.normalize("NFC").toLowerCase(),
+			)
+		)
+			throw Error("invalid target");
+		const id = randomUUID();
+		this.targets.set(id, {
+			name,
+			open,
+			verify,
+			authorize,
+			granted: false,
+			users: new Map(),
+		});
+		return id;
+	}
+	rows() {
+		this.clearDisconnected();
+		return [...this.targets].map(([app, t]) => ({
+			app,
+			name: t.name,
+			granted: t.granted,
+		}));
+	}
+	private validChoice({ app, name }: { app: string; name: string }) {
+		const target = this.targets.get(app);
+		if (!target || target.granted || target.name !== name) return false;
+		try {
+			target.verify();
+			return true;
+		} catch {
+			return false;
+		}
+	}
+	resume(scope: string, run: string, app: string): Answer {
+		if (this.pending) return { status: "busy" };
+		this.clearDisconnected();
+		// A failed connection can supply a fresh candidate for the same
+		// identity, never a live grant via its retired execution token.
+		const id = this.targets.has(app)
+			? app
+			: [...this.targets].find(
+					([, t]) => !t.granted && t.previous === app,
+				)?.[0];
+		if (!id) return { status: "no_checkpoint" };
+		const target = this.targets.get(id)!;
+		app = id;
+		try {
+			target.verify();
+		} catch {
+			return { status: "outOfScope" };
+		}
+		return this.access.candidates(scope, run, [
+			{ app, name: target.name, granted: target.granted },
+		]);
+	}
+	authorize(scope: string, run: string, candidate: string, reason: string) {
+		if (this.task) return { status: "busy" };
+		this.receipts.delete(scope);
+		return this.access.ask(
+			scope,
+			run,
+			candidate,
+			reason,
+			(entry) => this.validChoice(entry),
+			async ({ app, name }, why, signal) => {
+				const local = this.targets.get(app)?.authorize;
+				return local
+					? local(name, why, signal)
+					: { status: "permission_unavailable" };
+			},
+			({ app }, port) => {
+				const t = this.targets.get(app)!;
+				if (port) {
+					t.sessionBound = true;
+					t.reserved = { scope, run, port };
+				}
+				t.previous = undefined;
+				t.granted = true;
+				t.users.set(scope, run);
+			},
+		);
+	}
+	private close(t: Target) {
+		if (t.granted && t.sessionBound) {
+			const entry = [...this.targets].find(([, target]) => t === target);
+			if (entry) {
+				const [id] = entry;
+				this.targets.delete(id);
+				for (const [scope, receipt] of this.receipts)
+					if (receipt.app === id) this.receipts.delete(scope);
+				t.previous = id;
+				this.targets.set(randomUUID(), t);
+			}
+			t.granted = false;
+		}
+		t.reserved?.port.close();
+		t.reserved = undefined;
+		const port = t.live?.port;
+		t.live = undefined;
+		port?.close();
+	}
+	end(scope: string, run?: string) {
+		this.access.end(scope, run);
+		if (!run || this.receipts.get(scope)?.run === run)
+			this.receipts.delete(scope);
+		for (const t of this.targets.values()) {
+			if (t.reserved?.scope === scope && (!run || t.reserved.run === run)) {
+				this.close(t);
+			}
+			if (t.live?.scope === scope && (!run || t.users.get(scope) === run))
+				t.live.windows.clear();
+			if (!run || t.users.get(scope) === run) t.users.delete(scope);
+		}
+		if (this.task?.scope === scope && (!run || run === this.task.run)) {
+			const old = this.task;
+			this.task = undefined;
+			this.close(old.target);
+		}
+	}
+	revoke(app?: string) {
+		this.access.revoke(app);
+		const affected = new Map<string, string>();
+		for (const [id, t] of [...this.targets]) {
+			if (app !== undefined && app !== id) continue;
+			if (t.granted) {
+				// A later approval for this same identity must never reactivate an
+				// old model capability, panel button or unconsumed receipt.
+				this.targets.delete(id);
+				this.targets.set(randomUUID(), t);
+			}
+			t.granted = false;
+			t.previous = undefined;
+			for (const [scope, run] of t.users) affected.set(scope, run);
+			this.close(t);
+		}
+		for (const [scope, run] of affected) this.end(scope, run);
+		return affected;
+	}
+	async invoke(
+		scope: string,
+		run: string,
+		q: Exclude<NativeRequest, { candidate: string } | { op: "resume" }>,
+		notify: () => void,
+	): Promise<Answer> {
+		if (!this.active) return { status: "unsupported" };
+		if (this.access.scope) return { status: "busy" };
+		this.clearDisconnected();
+		if (q.op === "candidates")
+			return this.access.candidates(scope, run, this.rows(), q.query);
+		if (q.op === "apps") {
+			const targets = this.rows()
+				.filter((t) => t.granted)
+				.map(({ app, name }) => ({ app, name }));
+			return targets.length
+				? { status: "listed", targets }
+				: { status: "needs_grant" };
+		}
+		const { app } = q,
+			t = this.targets.get(app);
+		if (!t?.granted) {
+			if ([...this.targets.values()].some((target) => target.previous === app))
+				return { status: "connection_lost" };
+			return { status: "needs_grant" };
+		}
+		if (
+			this.task ||
+			(t.reserved && (t.reserved.scope !== scope || t.reserved.run !== run)) ||
+			(t.live && t.live.scope !== scope)
+		)
+			return { status: "busy" };
+		t.users.set(scope, run);
+		// Revalidate even when reusing a grant. Once connected, the native
+		// driver additionally verifies live process identity on every operation.
+		if (q.op === "open") {
+			try {
+				t.verify();
+			} catch {
+				return { status: "outOfScope" };
+			}
+			if (t.live) return { status: "already_open" };
+		}
+		const receipt = this.receipts.get(scope);
+		this.receipts.delete(scope);
+		let cmd: Command;
+		if (q.op === "fill" || q.op === "check") {
+			if (
+				!receipt ||
+				receipt.run !== run ||
+				receipt.app !== app ||
+				receipt.snapshot !== q.snapshot ||
+				performance.now() >= receipt.until
+			)
+				return { status: "stale" };
+			const n = receipt.offers.find(
+				(n) => n.ref === q.ref && n.operation === q.op,
+			);
+			if (!n) return { status: "stale" };
+			if (q.op === "fill") {
+				if (
+					!q.text ||
+					!q.text.isWellFormed() ||
+					Buffer.byteLength(q.text) > 1024 ||
+					/[\p{Cc}\p{Cf}]/u.test(q.text.replaceAll("\n", ""))
+				)
+					return { status: "invalid_text" };
+				cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref, text: q.text };
+			} else {
+				if (n.checked === q.checked) return { status: "unchanged" };
+				cmd = {
+					op: q.op,
+					snapshot: q.snapshot,
+					ref: q.ref,
+					checked: q.checked,
+				};
+			}
+		} else if (q.op === "locate") {
+			if (q.label !== undefined && !safeLabel(q.label, 256))
+				return { status: "invalid_text" };
+			cmd = { op: "windows" };
+		} else if (q.op === "observe" || q.op === "find") {
+			if (q.op === "find" && q.label !== undefined && !safeLabel(q.label, 256))
+				return { status: "invalid_text" };
+			if (!t.live?.windows.has(q.window)) return { status: "stale" };
+			cmd = { op: "observe", window: q.window };
+		} else if (q.op === "windows" || q.op === "open") cmd = { op: "windows" };
+		else return { status: "unsupported" };
+		if (!t.live) {
+			if (q.op !== "open") return { status: "open_first" };
+			try {
+				t.live = {
+					scope,
+					port: t.reserved?.port ?? t.open(),
+					windows: new Set(),
+				};
+				t.reserved = undefined;
+			} catch {
+				return { status: "unknown" };
+			}
+		}
+		const live = t.live,
+			job = (this.task = { scope, run, target: t, port: live.port });
+		const current = () => this.task === job && live === t.live && t.granted;
+		let dispatched = q.op === "open";
+		try {
+			notify();
+			if (!current()) return { status: dispatched ? "unknown" : "stopped" };
+			dispatched ||= q.op === "fill" || q.op === "check";
+			if (q.op === "locate") {
+				const located = await locate(live.port, q, current);
+				if (!current()) return { status: "stopped" };
+				if (
+					located.status === "found" &&
+					located.windowRef &&
+					located.snapshot &&
+					located.match
+				) {
+					live.windows = new Set([located.windowRef]);
+					this.receipts.set(scope, {
+						app,
+						run,
+						snapshot: located.snapshot,
+						offers: [structuredClone(located.match)],
+						until: performance.now() + 30000,
+					});
+				} else {
+					live.windows.clear();
+					if (!["ambiguous", "not_found"].includes(located.status))
+						this.close(t);
+				}
+				return located;
+			}
+			const answer = await live.port.send(cmd);
+			if (!current()) return { status: dispatched ? "unknown" : "stopped" };
+			if (
+				only(answer, ["status"]) &&
+				typeof answer.status === "string" &&
+				refusals.has(answer.status)
+			) {
+				this.close(t);
+				if (answer.status === "stale" && q.op !== "open")
+					return { status: "interface_changed" };
+				if (answer.status === "missingSystemPermission")
+					return { status: "missing_system_permission" };
+				if (q.op === "open" && !["busy", "outOfScope"].includes(answer.status))
+					return { status: "unknown" };
+				return { status: answer.status };
+			}
+			if (
+				cmd.op === "windows" &&
+				only(answer, ["status", "windows"]) &&
+				answer.status === "listed" &&
+				inventory(answer.windows)
+			) {
+				live.windows = new Set(
+					answer.windows.filter((w) => !w.minimized).map((w) => w.ref),
+				);
+				return {
+					status: q.op === "open" ? "opened" : "listed",
+					nativeWindows: answer.windows,
+				};
+			}
+			if (
+				cmd.op === "observe" &&
+				only(answer, ["status", "view"]) &&
+				answer.status === "observed" &&
+				surfaceView(answer.view, cmd.window)
+			) {
+				// Filter a single fresh observation, never search by fallback,
+				// substring or list position. Only returned offers are usable.
+				const { snapshot, nodes } = answer.view;
+				let offers = nodes.filter((n) => n.ref !== undefined);
+				if (q.op === "find") {
+					const label = q.label?.normalize("NFC");
+					offers = offers.filter(
+						(n) =>
+							n.operation === q.operation &&
+							(q.role === undefined || n.role === q.role) &&
+							(label === undefined || n.label?.normalize("NFC") === label),
+					);
+					if (offers.length !== 1)
+						return { status: offers.length ? "ambiguous" : "not_found" };
+				}
+				if (offers.length)
+					this.receipts.set(scope, {
+						app,
+						run,
+						snapshot,
+						offers: structuredClone(offers),
+						until: performance.now() + 30000,
+					});
+				if (q.op === "find")
+					return { status: "found", snapshot, match: offers[0] };
+				return { status: "observed", surface: answer.view };
+			}
+			if (
+				(cmd.op === "fill" || cmd.op === "check") &&
+				only(answer, ["status"]) &&
+				answer.status === "verified"
+			)
+				return { status: "verified" };
+			throw Error("unexpected surface reply");
+		} catch {
+			const interrupted = !current();
+			if (t.live === live) this.close(t);
+			return {
+				status: dispatched
+					? "unknown"
+					: interrupted
+						? "stopped"
+						: "unavailable",
+			};
+		} finally {
+			if (this.task === job) this.task = undefined;
+		}
+	}
+}
+
+// One writer holds the whole bounded search. Never discard an ambiguous
+// window to select a convenient match elsewhere. No window titles or field
+// contents are needed. The final observation replaces every intermediate ref.
+async function locate(
+	port: SurfacePort,
+	query: Extract<NativeRequest, { op: "locate" }>,
+	current: () => boolean,
+): Promise<Answer> {
+	const until = performance.now() + 8000;
+	const usable = () => current() && performance.now() < until;
+	const refused = (answer: unknown): Answer => {
+		if (
+			only(answer, ["status"]) &&
+			typeof answer.status === "string" &&
+			refusals.has(answer.status)
+		) {
+			if (answer.status === "missingSystemPermission")
+				return { status: "missing_system_permission" };
+			return {
+				status: answer.status === "stale" ? "interface_changed" : answer.status,
+			};
+		}
+		return { status: "unavailable" };
+	};
+	const list = await port.send({ op: "windows" });
+	if (
+		!only(list, ["status", "windows"]) ||
+		list.status !== "listed" ||
+		!inventory(list.windows)
+	)
+		return refused(list);
+	const windows = list.windows;
+	if (windows.some((w) => w.minimized)) return { status: "unsupported" };
+	let hit: { window: string; shape: View["nodes"] } | undefined;
+	const label = query.label?.normalize("NFC");
+	for (let i = 0; i <= windows.length; i++) {
+		if (!usable()) return { status: "unavailable" };
+		const final = i === windows.length;
+		const window = final ? hit?.window : windows[i].ref;
+		if (!window) return { status: "not_found" };
+		const answer = await port.send({ op: "observe", window });
+		if (!usable()) return { status: "unavailable" };
+		if (
+			!only(answer, ["status", "view"]) ||
+			answer.status !== "observed" ||
+			!surfaceView(answer.view, window)
+		)
+			return refused(answer);
+		const { snapshot, nodes } = answer.view;
+		const matches = nodes.filter(
+			(n) =>
+				n.operation === query.operation &&
+				(!query.role || query.role === n.role) &&
+				(label === undefined || n.label?.normalize("NFC") === label),
+		);
+		if (matches.length > 1) return { status: "ambiguous" };
+		// Swift encoders may vary JSON member order, not hierarchy or values.
+		const shape = nodes.map(({ ref, ...node }) => node);
+		if (final) {
+			if (!hit || matches.length !== 1 || !isDeepStrictEqual(hit.shape, shape))
+				return { status: "interface_changed" };
+			return {
+				status: "found",
+				windowRef: window,
+				snapshot,
+				match: matches[0],
+			};
+		}
+		if (matches.length) {
+			if (hit) return { status: "ambiguous" };
+			hit = { window, shape };
+		}
+	}
+	return { status: "not_found" };
+}

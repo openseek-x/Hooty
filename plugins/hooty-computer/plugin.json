@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hooty.computer",
+	"title": "Computer Use",
+	"version": "0.1.0",
+	"description": "Inspect approved native windows and operate supported controls with live references and verified results. Isolated test profiles only.",
+	"icon": "computer",
+	"requires": ["pi.coding", "pi.sessions", "pi.harness"]
+}
