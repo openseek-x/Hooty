@@ -1,9 +1,9 @@
 {
 	"name": "hooty-computer",
 	"private": true,
-	"version": "0.1.0",
+	"version": "0.6.0",
 	"type": "module",
-	"description": "Inspect approved native windows and operate supported controls with live references and verified results. Isolated test profiles only.",
+	"description": "Operate supported Mac interfaces with per-app permission, native confirmation and live verification. Requires a verified Hooty desktop connection.",
 	"keywords": [
 		"pi-roam-plugin"
 	],

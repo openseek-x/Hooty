@@ -2,8 +2,8 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "hooty.computer",
 	"title": "Computer Use",
-	"version": "0.1.0",
-	"description": "Inspect approved native windows and operate supported controls with live references and verified results. Isolated test profiles only.",
+	"version": "0.6.0",
+	"description": "Operate supported Mac interfaces with per-app permission, native confirmation and live verification. Requires a verified Hooty desktop connection.",
 	"icon": "computer",
 	"requires": ["pi.coding", "pi.sessions", "pi.harness"]
 }
