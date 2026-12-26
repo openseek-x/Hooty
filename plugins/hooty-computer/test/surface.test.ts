@@ -339,3 +339,116 @@ it("finding by live semantics never guesses a position or silently permits a nei
 	assert.deepEqual(await use(write), { status: "verified" });
 	assert.deepEqual(written, [ref]);
 });
+
+it("new surface states must agree with their exact role, operation, enabled state and parent", () => {
+	const offer = { parent: 0, ref, enabled: true };
+	const radio = {
+		...offer,
+		role: "radioButton",
+		operation: "select",
+		selected: false,
+	};
+	const bar = {
+		...offer,
+		role: "scrollBar",
+		operation: "scroll",
+		position: 41,
+	};
+	const toggle = {
+		...offer,
+		role: "button",
+		operation: "check",
+		checked: false,
+	};
+	const replace = { ...field, operation: "replace", empty: false };
+	for (const item of [radio, bar, toggle, replace])
+		assert.ok(surfaceView({ ...view, nodes: [root, item] }, window));
+	for (const item of [
+		{ ...bar, position: 101 },
+		{ ...bar, position: 0.1 },
+		{ ...radio, selected: 1 },
+		{ ...toggle, checked: undefined },
+		{ ...toggle, operation: "press" },
+		{ ...radio, role: "row" },
+		{ ...field, checked: true },
+		{ ...replace, empty: true },
+		{ ...replace, value: "forged" },
+	])
+		assert.equal(surfaceView({ ...view, nodes: [root, item] }, window), false);
+	assert.ok(
+		surfaceView(
+			{
+				...view,
+				nodes: [
+					root,
+					{ role: "list", parent: 0 },
+					{ ...radio, parent: 1, role: "row", label: "Example" },
+				],
+			},
+			window,
+		),
+	);
+});
+it("single-use action receipt: select, review replace, scroll; refusal or lost approval terminates this run", async (t) => {
+	for (const code of [
+		"verified",
+		"actionDeclined",
+		"actionExpired",
+		"actionNotVisible",
+		"permissionRevoked",
+		"unknown",
+	]) {
+		const cases = [
+			{
+				node: { ...field, operation: "replace", empty: false },
+				action: { op: "replace", text: "example" },
+			},
+			{
+				node: {
+					parent: 0,
+					role: "radioButton",
+					operation: "select",
+					selected: false,
+					ref,
+					enabled: true,
+				},
+				action: { op: "select" },
+			},
+			{
+				node: {
+					parent: 0,
+					role: "scrollBar",
+					operation: "scroll",
+					position: 50,
+					ref,
+					enabled: true,
+				},
+				action: { op: "scroll", direction: "down" },
+			},
+		] as const;
+		for (const { node, action } of cases) {
+			let dispatched = 0;
+			const { use, a, grant } = host(t, async (q) => {
+				if (q.op === "windows") return listing;
+				if (q.op === "observe")
+					return { status: "observed", view: { ...view, nodes: [root, node] } };
+				assert.deepEqual(q, { ...action, snapshot, ref });
+				dispatched++;
+				return { status: code };
+			});
+			await grant(a);
+			assert.equal((await use({ op: "open", app: a })).status, "opened");
+			assert.equal(
+				(await use({ op: "locate", operation: action.op, app: a })).status,
+				"found",
+			);
+			const execute = { ...action, snapshot, ref, app: a };
+			assert.equal((await use(execute)).status, code);
+			assert.equal(
+				(await use(execute)).status,
+				code === "verified" ? "stale" : "stopped",
+			);
+			assert.equal(dispatched, 1);
+		}
+	}
+});

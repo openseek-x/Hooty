@@ -91,6 +91,16 @@ export const Intent = oneOf(
 	"named",
 );
 export type Intent = Static<typeof Intent>;
+const Operation = oneOf("fill", "replace", "check", "select", "scroll");
+const Role = oneOf(
+	"textField",
+	"textArea",
+	"checkBox",
+	"button",
+	"radioButton",
+	"row",
+	"scrollBar",
+);
 export const NativeRequest = union([
 	// Selecting a candidate is only meaningful as part of an actual open.
 	// No grant, approval method, executable identity or UI route on this wire.
@@ -112,16 +122,16 @@ export const NativeRequest = union([
 	obj({
 		op: lit("locate"),
 		app: Token,
-		operation: oneOf("fill", "check"),
-		role: opt(oneOf("textField", "textArea", "checkBox")),
+		operation: Operation,
+		role: opt(Role),
 		label: opt(str({ min: 1, max: 256 })),
 	}),
 	obj({
 		op: lit("find"),
 		app: Token,
 		window: Token,
-		operation: oneOf("fill", "check"),
-		role: opt(oneOf("textField", "textArea", "checkBox")),
+		operation: Operation,
+		role: opt(Role),
 		label: opt(str({ min: 1, max: 256 })),
 	}),
 	obj({
@@ -130,6 +140,21 @@ export const NativeRequest = union([
 		snapshot: Token,
 		ref: Token,
 		text: str({ min: 1, max: 1024 }),
+	}),
+	obj({
+		op: lit("replace"),
+		app: Token,
+		snapshot: Token,
+		ref: Token,
+		text: str({ min: 1, max: 1024 }),
+	}),
+	obj({ op: lit("select"), app: Token, snapshot: Token, ref: Token }),
+	obj({
+		op: lit("scroll"),
+		app: Token,
+		snapshot: Token,
+		ref: Token,
+		direction: oneOf("up", "down"),
 	}),
 	obj({
 		op: lit("check"),
@@ -147,8 +172,10 @@ const SurfaceNode = obj({
 	enabled: opt(bool()),
 	empty: opt(bool()),
 	checked: opt(bool()),
+	selected: opt(bool()),
+	position: opt(int()),
 	ref: opt(Token),
-	operation: opt(oneOf("fill", "check")),
+	operation: opt(Operation),
 });
 export const Call = union([
 	obj({ op: lit("native"), request: NativeRequest }),

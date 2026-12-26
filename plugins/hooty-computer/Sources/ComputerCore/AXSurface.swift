@@ -15,24 +15,23 @@ import AppKit
     private struct Item {
         let element: AXUIElement
         let parent: Int
-        let role, subrole: String
+        let role: String
+        let subrole: String?
         let capability: Surface.Capabilities
-        var label: String?
-        var value: Data?
-        var checked: Bool?
-        var operation: Surface.Operation? {
-            switch capability.operation {
-            case .fill: return value?.isEmpty == true ? .fill : nil
-            case .check: return checked != nil ? .check : nil
-            case nil: return nil
-            }
-        }
+        let attributes: Set<String>
+        var labels = ControlLabels()
+        var title: Data?  // root only, never encoded
+        var state: ControlState?
+        var operation: Surface.Operation?
+
         func matches(_ other: Self, includingValue: Bool = true) -> Bool {
             parent == other.parent && role == other.role && subrole == other.subrole
-                && capability == other.capability
-                && label.map { Data($0.utf8) } == other.label.map { Data($0.utf8) }
-                && CFEqual(element, other.element)
-                && (!includingValue || (value == other.value && checked == other.checked))
+                && capability == other.capability && attributes == other.attributes
+                && labels == other.labels && title == other.title && CFEqual(element, other.element)
+                && (!includingValue || state == other.state)
+        }
+        func sibling(of target: Self) -> Bool {
+            parent == target.parent && role == target.role
         }
     }
     private struct Pending {
@@ -42,11 +41,17 @@ import AppKit
         let bindings: [UUID: Int]
         let expires: ContinuousClock.Instant
     }
+    private struct Plan {
+        let receipt: Pending
+        let index: Int
+        let desired: ControlState
+    }
     private var windows: [UUID: Window] = [:]
     private var pending: Pending?
     private var stopped = false
     private var busy = false
     private let verify: @MainActor () throws -> pid_t
+    private let review: (@MainActor (Surface.Change) async throws -> Void)?
     private let pid: pid_t
     private let app: AXUIElement
     private let now: () -> ContinuousClock.Instant
@@ -58,12 +63,14 @@ import AppKit
     }
     package init(
         verify: @escaping @MainActor () throws -> pid_t,
+        review: (@MainActor (Surface.Change) async throws -> Void)? = nil,
         now: @escaping () -> ContinuousClock.Instant = { .now }
     ) throws {
         let pid = try verify()
         guard pid > 1 else { throw Refusal.outOfScope }
         self.pid = pid
         self.verify = verify
+        self.review = review
         self.now = now
         app = AXUIElementCreateApplication(pid)
         guard AXUIElementSetMessagingTimeout(app, 0.4) == .success else { throw Refusal.unavailable }
@@ -145,12 +152,20 @@ import AppKit
         else { throw Refusal.stale }
         return target.element
     }
-    private func capabilities(_ el: AXUIElement, role: String, sub: String?) throws -> Surface.Capabilities {
+    private func item(
+        _ el: AXUIElement, role: String, sub: String?, parent: Int, container: Surface.Capabilities?
+    ) throws -> Item {
         var enabled: Bool?
         var names = Set<String>()
         var actions = Set<String>()
         var settable: DarwinBoolean = false
-        if [kAXTextFieldRole, kAXTextAreaRole, kAXCheckBoxRole].contains(role) {
+        let toggle = role == kAXButtonRole && (sub == kAXToggleSubrole || sub == kAXSwitchSubrole)
+        if toggle
+            || [
+                kAXTextFieldRole, kAXTextAreaRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXRowRole,
+                kAXTableRole, kAXListRole, kAXScrollBarRole,
+            ].contains(role)
+        {
             var attrs: CFArray?
             guard AXUIElementCopyAttributeNames(el, &attrs) == .success,
                 let values = attrs as? [String], values.count <= 256
@@ -161,26 +176,92 @@ import AppKit
             case .attributeUnsupported:
                 guard !names.contains(kAXEnabledAttribute) else { throw Refusal.unsupported }
             case .success:
-                guard let flag, CFGetTypeID(flag) == CFBooleanGetTypeID(), let bool = flag as? Bool else {
-                    throw Refusal.unsupported
-                }
-                enabled = bool
+                guard let flag else { throw Refusal.unsupported }
+                enabled = try ControlState.binary(flag, booleanOnly: true)
             default: throw Refusal.unavailable
             }
-            if role == kAXCheckBoxRole {
+            if toggle || role == kAXCheckBoxRole || role == kAXRadioButtonRole {
                 var raw: CFArray?
-                guard AXUIElementCopyActionNames(el, &raw) == .success, let values = raw as? [String] else {
-                    throw Refusal.unavailable
-                }
-                actions = Set(values)
-            } else if names.contains(kAXValueAttribute) {
-                guard AXUIElementIsAttributeSettable(el, kAXValueAttribute as CFString, &settable) == .success
+                guard AXUIElementCopyActionNames(el, &raw) == .success, let values = raw as? [String],
+                    values.count <= 64
                 else { throw Refusal.unavailable }
+                actions = Set(values)
+            } else if [kAXTextFieldRole, kAXTextAreaRole, kAXRowRole, kAXScrollBarRole].contains(role) {
+                let key = role == kAXRowRole ? kAXSelectedAttribute : kAXValueAttribute
+                if names.contains(key) {
+                    guard AXUIElementIsAttributeSettable(el, key as CFString, &settable) == .success
+                    else { throw Refusal.unavailable }
+                }
             }
         }
-        return try Surface.Capabilities(
+        let capability = try Surface.Capabilities(
             role: role, subrole: sub, enabled: enabled, attributes: names,
-            settable: settable.boolValue, actions: actions)
+            settable: settable.boolValue, actions: actions, parent: container)
+        return Item(
+            element: el, parent: parent, role: role, subrole: sub, capability: capability, attributes: names)
+    }
+
+    private func labels(_ item: Item) throws -> ControlLabels {
+        var labels = ControlLabels()
+        let field = item.role == kAXTextFieldRole || item.role == kAXTextAreaRole
+        // AXDescription is AppKit's accessibilityLabel. On text inputs it is
+        // checked as a secondary sensitive-field signal, never published.
+        let keys =
+            field
+            ? [kAXTitleAttribute, kAXPlaceholderValueAttribute, kAXDescriptionAttribute]
+            : [kAXTitleAttribute, kAXDescriptionAttribute]
+        for key in keys where item.attributes.contains(key) {
+            guard let raw = try read(item.element, key, optional: true) else { continue }
+            guard let text = raw as? String else { throw Refusal.unsupported }
+            try labels.add(text, key: key, visible: !field || key != kAXDescriptionAttribute)
+        }
+        return labels
+    }
+    private func value(_ item: Item) throws -> ControlState? {
+        let el = item.element
+        func required(_ key: String) throws -> CFTypeRef {
+            guard let value = try read(el, key) else { throw Refusal.unavailable }
+            return value
+        }
+        // Even read-only selections are relevant: selecting another item
+        // can deselect a sibling, and we must account for that in readback.
+        if item.role == kAXRowRole, item.attributes.contains(kAXSelectedAttribute) {
+            return .selected(try ControlState.binary(required(kAXSelectedAttribute), booleanOnly: true))
+        }
+        if item.role == kAXRadioButtonRole, item.attributes.contains(kAXValueAttribute) {
+            return .selected(try ControlState.binary(required(kAXValueAttribute)))
+        }
+        switch item.capability.operation {
+        case .fill:
+            // A role or label may have changed since the structural pass.
+            guard try required(kAXRoleAttribute) as? String == item.role,
+                try read(el, kAXSubroleAttribute, optional: true) as? String == item.subrole,
+                try labels(item) == item.labels
+            else { throw Refusal.stale }
+            var length: Int?
+            if item.attributes.contains(kAXNumberOfCharactersAttribute) {
+                guard let count = try required(kAXNumberOfCharactersAttribute) as? Int,
+                    (0...4096).contains(count)
+                else { throw Refusal.unsupported }
+                length = count
+            }
+            guard let text = try required(kAXValueAttribute) as? String, text.utf8.count <= 16384,
+                length == nil || length == text.utf16.count
+            else { throw Refusal.unsupported }
+            return .text(Data(text.utf8))
+        case .check:
+            return .checked(try ControlState.binary(required(kAXValueAttribute)))
+        case .scroll:
+            guard try required(kAXOrientationAttribute) as? String == kAXVerticalOrientationValue else {
+                return nil
+            }
+            for (key, endpoint) in [(kAXMinValueAttribute, 0.0), (kAXMaxValueAttribute, 1.0)]
+            where item.attributes.contains(key) {
+                guard try ControlState.normalized(required(key)) == endpoint else { return nil }
+            }
+            return .scroll(try ControlState.normalized(required(kAXValueAttribute)))
+        case .select, .replace, nil: return nil
+        }
     }
     private func scan(_ id: UUID) throws -> [Item] {
         let root = try resolve(id)
@@ -198,11 +279,21 @@ import AppKit
             let sub = try read(el, kAXSubroleAttribute, optional: true)
             guard sub == nil || sub is String else { throw Refusal.unsupported }
             let subrole = sub as? String
-            if role == "AXSecureTextField" || subrole == "AXSecureTextField" { throw Refusal.sensitiveField }
-            let capability = try capabilities(el, role: role, sub: subrole)
+            if role == "AXSecureTextField" || subrole == kAXSecureTextFieldSubrole { throw Refusal.sensitiveField }
+            let container = parent < 0 ? nil : items[parent].capability
+            if container?.role == "scrollBar" {
+                // NSScroller has private indicator/arrow children. Account for
+                // each in the binding, but never grant or publish a button.
+                guard
+                    role == kAXValueIndicatorRole
+                        || (role == kAXButtonRole
+                            && ["AXIncrementArrow", "AXDecrementArrow", "AXIncrementPage", "AXDecrementPage"]
+                                .contains(subrole))
+                else { throw Refusal.unsupported }
+            }
             let index = items.count
-            items.append(
-                Item(element: el, parent: parent, role: role, subrole: subrole ?? "", capability: capability))
+            let next = try item(el, role: role, sub: subrole, parent: parent, container: container)
+            items.append(next)
             if role == kAXButtonRole, subrole == kAXZoomButtonSubrole {
                 guard parent == 0, CFEqual(try read(root, kAXZoomButtonAttribute), el),
                     CFEqual(try read(el, kAXWindowAttribute), root)
@@ -210,53 +301,54 @@ import AppKit
                 return  // System window tiling menu, not app content.
             }
             let children = try elements(el, kAXChildrenAttribute, limit: 128 - items.count)
-            guard children.isEmpty || (try? NativeNode.Role.decode(role).container) == true else {
-                throw Refusal.unsupported
-            }
+            guard
+                children.isEmpty || role == kAXScrollBarRole
+                    || NativeNode.Role(rawValue: next.capability.role)?.container == true
+            else { throw Refusal.unsupported }
             for child in children { try visit(child, parent: index, depth: depth + 1) }
         }
         try visit(root, parent: -1, depth: 0)
-        // No values or human text in the structural pass, even when a secure
-        // field or web area appears after a seemingly ordinary control.
+        // First rule out secure subroles, web areas and unexpected containers;
+        // then screen *all* labels before asking for any AXValue.
         try check()
-        for index in items.indices {
+        if review != nil, let raw = try read(root, kAXTitleAttribute, optional: true) {
+            guard let title = raw as? String, title.utf8.count <= 256,
+                title.isEmpty || PermissionFlow.plain(title, limit: 128)
+            else { throw Refusal.unsupported }
+            guard !ControlLabels.sensitive(title) else { throw Refusal.sensitiveField }
+            items[0].title = Data(title.utf8)
+        }
+        for i in items.indices {
             try guardLive()
-            let el = items[index].element
-            guard let operation = items[index].capability.operation else { continue }
-            guard CFEqual(try read(el, kAXWindowAttribute), root) else { throw Refusal.outOfScope }
-            // Query only advertised text labels. Do not pull descriptions,
-            // help, URLs or static text into a capability list.
-            var raw: CFArray?
-            guard AXUIElementCopyAttributeNames(el, &raw) == .success, let attrs = raw as? [String] else {
-                throw Refusal.unavailable
+            let node = items[i]
+            guard
+                node.capability.operation != nil
+                    || [kAXTextFieldRole, kAXTextAreaRole, kAXRadioButtonRole, kAXRowRole].contains(node.role)
+            else { continue }
+            guard CFEqual(try read(node.element, kAXWindowAttribute), root) else { throw Refusal.outOfScope }
+            if node.role == kAXRowRole || node.role == kAXRadioButtonRole {
+                guard CFEqual(try read(node.element, kAXParentAttribute), items[node.parent].element)
+                else { throw Refusal.outOfScope }
             }
-            for key in [kAXTitleAttribute, kAXPlaceholderValueAttribute] where attrs.contains(key) {
-                if let label = try read(el, key, optional: true) as? String, !label.isEmpty {
-                    guard label.utf8.count <= 256,
-                        !label.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
-                    else { throw Refusal.unsupported }
-                    items[index].label = label
-                    break
-                }
+            items[i].labels = try labels(node)
+        }
+        try check()
+        for i in items.indices {
+            try guardLive()
+            items[i].state = try value(items[i])
+        }
+        for i in items.indices {
+            let node = items[i]
+            let offered = node.state?.offer(node.capability.operation, reviewed: review != nil)
+            if offered == .select {
+                let peers = items.filter { $0.sibling(of: node) }
+                guard peers.allSatisfy({ $0.state?.selected != nil }),
+                    peers.filter({ $0.state?.selected == true }).count <= 1,
+                    node.role != kAXRowRole || node.labels.label != nil,
+                    peers.filter({ $0.labels.label == node.labels.label }).count == 1
+                else { continue }
             }
-            switch operation {
-            case .fill:
-                if attrs.contains(kAXNumberOfCharactersAttribute) {
-                    guard let count = try read(el, kAXNumberOfCharactersAttribute) as? Int else {
-                        throw Refusal.unavailable
-                    }
-                    guard (0...4096).contains(count) else { throw Refusal.unsupported }
-                }
-                guard let text = try read(el, kAXValueAttribute) as? String, text.utf8.count <= 16384 else {
-                    throw Refusal.unsupported
-                }
-                items[index].value = Data(text.utf8)
-            case .check:
-                guard let number = try read(el, kAXValueAttribute) as? NSNumber,
-                    [0.0, 1.0].contains(number.doubleValue)
-                else { throw Refusal.unsupported }
-                items[index].checked = number.boolValue
-            }
+            items[i].operation = offered
         }
         try guardLive()
         _ = try resolve(id)
@@ -268,61 +360,109 @@ import AppKit
         pending = nil
         let items = try scan(window)
         var bindings: [UUID: Int] = [:]
-        let nodes = items.enumerated().map { index, item in
+        var positions = [-1: -1]
+        var nodes: [Surface.Node] = []
+        for (index, item) in items.enumerated() {
+            if item.parent >= 0, items[item.parent].role == kAXScrollBarRole { continue }
+            guard let parent = positions[item.parent] else { throw Refusal.unsupported }
+            positions[index] = nodes.count
             let ref = item.operation == nil ? nil : UUID()
             if let ref { bindings[ref] = index }
-            return Surface.Node(
-                parent: item.parent, role: item.capability.role, label: item.label,
-                enabled: item.capability.enabled, empty: item.value?.isEmpty, checked: item.checked,
-                operation: item.operation, ref: ref)
+            nodes.append(
+                Surface.Node(
+                    parent: parent, role: item.capability.role, label: item.labels.label,
+                    enabled: item.capability.enabled, empty: item.state?.empty, checked: item.state?.checked,
+                    selected: item.state?.selected, position: item.state?.position,
+                    operation: item.operation, ref: ref))
         }
         let id = UUID()
         pending = Pending(id: id, window: window, items: items, bindings: bindings, expires: now() + .seconds(30))
         return Surface.Snapshot(window: window, snapshot: id, nodes: nodes)
     }
-    public func perform(_ action: Surface.Action, snapshot: UUID, ref: UUID) throws -> Outcome {
-        try enter()
-        defer { busy = false }
+
+    private func consume(_ action: Surface.Action, snapshot: UUID, ref: UUID) throws -> Plan {
         let receipt = pending
         pending = nil
         try check()
         guard let receipt, receipt.id == snapshot, receipt.expires > now(), let index = receipt.bindings[ref],
-            receipt.items[index].operation == action.operation
+            receipt.items[index].operation == action.operation, let state = receipt.items[index].state
         else { throw Refusal.stale }
-        let before = try scan(receipt.window)
-        guard before.count == receipt.items.count,
-            before.indices.allSatisfy({ before[$0].matches(receipt.items[$0]) })
-        else { throw Refusal.stale }
-        let target = before[index].element
-        switch action {
-        case .fill(let text):
-            guard Surface.valid(text) else { throw Refusal.invalidText }
-            guard (try read(target, kAXValueAttribute) as? String)?.isEmpty == true else { throw Refusal.stale }
-        case .check(let wanted):
-            guard before[index].checked != wanted else { throw Refusal.noChange }
-            guard let number = try read(target, kAXValueAttribute) as? NSNumber,
-                number.doubleValue == (wanted ? 0 : 1)
-            else { throw Refusal.stale }
-        }
+        return Plan(receipt: receipt, index: index, desired: try state.applying(action, reviewed: review != nil))
+    }
+    private func validate(_ plan: Plan) throws -> Item {
+        let receipt = plan.receipt
         try check()
         guard now() < receipt.expires else { throw Refusal.stale }
-        // No failure below this line is a pre-dispatch refusal or retry signal.
-        let result: AXError
-        switch action {
-        case .fill(let text):
-            result = AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, text as CFString)
-        case .check: result = AXUIElementPerformAction(target, kAXPressAction as CFString)
+        let current = try scan(receipt.window)
+        guard current.count == receipt.items.count,
+            current.indices.allSatisfy({ current[$0].matches(receipt.items[$0]) })
+        else { throw Refusal.stale }
+        let target = current[plan.index]
+        guard try value(target) == target.state else { throw Refusal.stale }
+        try check()
+        guard now() < receipt.expires else { throw Refusal.stale }
+        return target
+    }
+    /// Synchronous entry point for an isolated, unreviewed test profile only.
+    public func perform(_ action: Surface.Action, snapshot: UUID, ref: UUID) throws -> Outcome {
+        try enter()
+        defer { busy = false }
+        guard review == nil else {
+            pending = nil
+            throw Refusal.unsupported
         }
-        guard result == .success, let after = try? scan(receipt.window), after.count == before.count,
-            after.indices.allSatisfy({ after[$0].matches(before[$0], includingValue: $0 != index) })
+        let plan = try consume(action, snapshot: snapshot, ref: ref)
+        return try dispatch(plan)
+    }
+    package func performReviewed(_ action: Surface.Action, snapshot: UUID, ref: UUID) async throws -> Outcome {
+        guard let review else { return try perform(action, snapshot: snapshot, ref: ref) }
+        try enter()
+        defer { busy = false }
+        // Consume before suspending. Reentrant commands cannot substitute
+        // a different observation; stop() and revocation remain effective.
+        let plan = try consume(action, snapshot: snapshot, ref: ref)
+        let item = try validate(plan)
+        guard let before = item.state else { throw Refusal.stale }
+        try await review(
+            Surface.Change(
+                operation: action.operation, role: item.capability.role, label: item.labels.label,
+                before: before.preview, after: plan.desired.preview,
+                windowTitle: plan.receipt.items[0].title.map { String(decoding: $0, as: UTF8.self) }))
+        return try dispatch(plan)
+    }
+    private func dispatch(_ plan: Plan) throws -> Outcome {
+        // Full re-scan after approval; no suspension or credential reuse
+        // between final admission and the single targeted OS call.
+        let target = try validate(plan)
+        let result: AXError
+        switch plan.desired {
+        case .text:
+            result = AXUIElementSetAttributeValue(
+                target.element, kAXValueAttribute as CFString, plan.desired.preview as CFString)
+        case .selected where target.role == kAXRowRole:
+            result = AXUIElementSetAttributeValue(target.element, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+        case .checked, .selected:
+            result = AXUIElementPerformAction(target.element, kAXPressAction as CFString)
+        case .scroll(let value):
+            result = AXUIElementSetAttributeValue(
+                target.element, kAXValueAttribute as CFString, NSNumber(value: value))
+        }
+        // No failure below this line is a pre-dispatch refusal or retry signal.
+        let before = plan.receipt.items
+        guard result == .success, let after = try? scan(plan.receipt.window), after.count == before.count,
+            after.indices.allSatisfy({ after[$0].matches(before[$0], includingValue: false) })
         else {
             stop()
             return .deliveryUnknown
         }
-        let matched: Bool
-        switch action {
-        case .fill(let text): matched = after[index].value == Data(text.utf8)
-        case .check(let state): matched = after[index].checked == state
+        let matched = after.indices.allSatisfy { i in
+            if i == plan.index { return plan.desired.verifies(after[i].state) }
+            // Exclusive selection may turn off the previously selected
+            // direct peer. Nothing else, including unrelated groups, may move.
+            if plan.desired == .selected(true), before[i].sibling(of: target) {
+                return after[i].state == .selected(false)
+            }
+            return after[i].state == before[i].state
         }
         if !matched { stop() }
         return .sent(matched ? .matched : .mismatch)

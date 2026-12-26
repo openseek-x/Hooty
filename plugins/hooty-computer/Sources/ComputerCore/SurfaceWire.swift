@@ -13,30 +13,51 @@ import AppKit
         var window, snapshot, ref: UUID?
         var text: String?
         var checked: Bool?
+        var direction: Surface.Direction?
     }
-    private static func handle(_ data: Data, on driver: AXSurface) throws -> Reply {
+    enum Command: Equatable {
+        case windows
+        case observe(UUID)
+        case perform(Surface.Action, snapshot: UUID, ref: UUID)
+    }
+    static func decode(_ data: Data) throws -> Command {
         let call = try JSONDecoder().decode(Request.self, from: data)
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Refusal.unsupported
         }
         let keys = Set(object.keys)
-        let result: Outcome
+        let action: Surface.Action
         switch call.op {
-        case "windows" where keys == ["op"]: return Reply(status: "listed", windows: try driver.list())
+        case "windows" where keys == ["op"]: return .windows
         case "observe" where keys == ["op", "window"]:
             guard let window = call.window else { throw Refusal.stale }
-            return Reply(status: "observed", view: try driver.observe(window))
-        case "fill" where keys == ["op", "snapshot", "ref", "text"]:
-            guard let id = call.snapshot, let ref = call.ref, let text = call.text else { throw Refusal.stale }
-            result = try driver.perform(.fill(text), snapshot: id, ref: ref)
-        case "check" where keys == ["op", "snapshot", "ref", "checked"]:
-            guard let id = call.snapshot, let ref = call.ref, let checked = call.checked else {
-                throw Refusal.stale
+            return .observe(window)
+        case "fill", "replace":
+            guard keys == ["op", "snapshot", "ref", "text"], let text = call.text else {
+                throw Refusal.unsupported
             }
-            result = try driver.perform(.check(checked), snapshot: id, ref: ref)
+            action = call.op == "fill" ? .fill(text) : .replace(text)
+        case "check" where keys == ["op", "snapshot", "ref", "checked"]:
+            guard let checked = call.checked else { throw Refusal.stale }
+            action = .check(checked)
+        case "select" where keys == ["op", "snapshot", "ref"]:
+            action = .select
+        case "scroll" where keys == ["op", "snapshot", "ref", "direction"]:
+            guard let direction = call.direction else { throw Refusal.unsupported }
+            action = .scroll(direction)
         default: throw Refusal.unsupported
         }
-        return Reply(status: result == .sent(.matched) ? "verified" : "unknown")
+        guard let id = call.snapshot, let ref = call.ref else { throw Refusal.stale }
+        return .perform(action, snapshot: id, ref: ref)
+    }
+    private static func handle(_ data: Data, on driver: AXSurface) async throws -> Reply {
+        switch try decode(data) {
+        case .windows: return Reply(status: "listed", windows: try driver.list())
+        case .observe(let window): return Reply(status: "observed", view: try driver.observe(window))
+        case .perform(let action, let id, let ref):
+            let result = try await driver.performReviewed(action, snapshot: id, ref: ref)
+            return Reply(status: result == .sent(.matched) ? "verified" : "unknown")
+        }
     }
     /// Test transport: launched by the isolated test runner with inherited
     /// stdin/stdout. A local endpoint can never inspect another process.
@@ -75,7 +96,7 @@ import AppKit
         defer { driver.stop() }
         while let line = await Task.detached(operation: { readFrame(STDIN_FILENO) }).value {
             let answer: Reply
-            do { answer = try handle(line, on: driver) } catch let error as Refusal {
+            do { answer = try await handle(line, on: driver) } catch let error as Refusal {
                 answer = Reply(status: String(describing: error))
             } catch { answer = Reply(status: "unsupported") }
             var data = try JSONEncoder().encode(answer)

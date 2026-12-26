@@ -1,6 +1,11 @@
 // A checkpoint is a pointer to an enrolled identity, never an action, value,
 // window, reason, snapshot, native handle or reusable decision.
 const issues: Record<string, string> = {
+	actionDeclined: "你拒绝了这次变更，未执行该动作，不会重试。",
+	actionNotVisible: "没有确认变更窗口可见，未执行该动作。",
+	actionExpired: "变更确认已过期，未执行该动作。",
+	confirmationExpired: "变更确认已过期，未执行该动作。",
+
 	foreground:
 		"目标应用正在前台，为避免干扰已停止。请切回其他应用后告诉我继续。",
 	permissionRevoked: "应用授权已失效，连接已关闭。没有自动重新申请。",
@@ -41,6 +46,10 @@ const issues: Record<string, string> = {
 };
 export const blocks = (status: string) =>
 	[
+		"actionDeclined",
+		"actionNotVisible",
+		"actionExpired",
+		"confirmationExpired",
 		"catalog_changed",
 		"permissionRevoked",
 		"foreground",

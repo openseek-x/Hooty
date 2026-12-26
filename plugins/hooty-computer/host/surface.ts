@@ -8,7 +8,9 @@ type Windows = NonNullable<Answer["nativeWindows"]>;
 type Command =
 	| { op: "windows" }
 	| { op: "observe"; window: string }
-	| { op: "fill"; snapshot: string; ref: string; text: string }
+	| { op: "fill" | "replace"; snapshot: string; ref: string; text: string }
+	| { op: "select"; snapshot: string; ref: string }
+	| { op: "scroll"; snapshot: string; ref: string; direction: "up" | "down" }
 	| { op: "check"; snapshot: string; ref: string; checked: boolean };
 // Implemented by the trusted host. Never accept a launch path, PID, raw AX
 // target, callback or registration from a caller of a model or panel RPC.
@@ -114,6 +116,8 @@ export function surfaceView(x: unknown, window: string): x is View {
 				"enabled",
 				"empty",
 				"checked",
+				"selected",
+				"position",
 				"ref",
 				"operation",
 			]) ||
@@ -131,17 +135,31 @@ export function surfaceView(x: unknown, window: string): x is View {
 		}
 		if (containers.has(n.role)) stack.push(i);
 		const field = n.role === "textField" || n.role === "textArea";
+		const toggle = n.role === "checkBox" || n.role === "button";
+		const choice = n.role === "radioButton" || n.role === "row";
+		const bar = n.role === "scrollBar";
 		if (
 			n.label !== undefined &&
-			(!safeLabel(n.label, 256) || (!field && n.role !== "checkBox"))
+			(!safeLabel(n.label, 256) || (!field && !toggle && !choice && !bar))
 		)
 			return false;
 		if (n.enabled !== undefined && typeof n.enabled !== "boolean") return false;
 		if (n.empty !== undefined && (!field || typeof n.empty !== "boolean"))
 			return false;
+		if (n.checked !== undefined && (!toggle || typeof n.checked !== "boolean"))
+			return false;
 		if (
-			n.checked !== undefined &&
-			(n.role !== "checkBox" || typeof n.checked !== "boolean")
+			n.selected !== undefined &&
+			(!choice || typeof n.selected !== "boolean")
+		)
+			return false;
+		if (
+			n.position !== undefined &&
+			(!bar ||
+				typeof n.position !== "number" ||
+				!Number.isInteger(n.position) ||
+				n.position < 0 ||
+				n.position > 100)
 		)
 			return false;
 		if (n.ref === undefined) {
@@ -151,17 +169,38 @@ export function surfaceView(x: unknown, window: string): x is View {
 		if (!token(n.ref) || refs.has(n.ref) || n.enabled === false) return false;
 		refs.add(n.ref);
 		if (
-			n.operation === "fill" &&
+			(n.operation === "fill" || n.operation === "replace") &&
 			field &&
-			n.empty === true &&
+			n.empty === (n.operation === "fill") &&
 			(n.enabled === true || n.role === "textArea")
 		)
 			continue;
 		if (
 			n.operation === "check" &&
-			n.role === "checkBox" &&
+			toggle &&
 			n.enabled === true &&
 			typeof n.checked === "boolean"
+		)
+			continue;
+		if (
+			n.operation === "select" &&
+			choice &&
+			n.enabled === true &&
+			typeof n.selected === "boolean"
+		) {
+			if (
+				n.role === "row" &&
+				(!n.label ||
+					!["list", "table"].includes(x.nodes[n.parent as number]?.role))
+			)
+				return false;
+			continue;
+		}
+		if (
+			n.operation === "scroll" &&
+			bar &&
+			n.enabled === true &&
+			n.position !== undefined
 		)
 			continue;
 		return false;
@@ -169,6 +208,10 @@ export function surfaceView(x: unknown, window: string): x is View {
 	return true;
 }
 const refusals = new Set([
+	"actionDeclined",
+	"actionNotVisible",
+	"actionExpired",
+	"confirmationExpired",
 	"foreground",
 	"permissionRevoked",
 	"stale",
@@ -428,7 +471,7 @@ export class Surfaces {
 		const receipt = this.receipts.get(scope);
 		this.receipts.delete(scope);
 		let cmd: Command;
-		if (q.op === "fill" || q.op === "check") {
+		if ("snapshot" in q) {
 			if (
 				!receipt ||
 				receipt.run !== run ||
@@ -441,7 +484,7 @@ export class Surfaces {
 				(n) => n.ref === q.ref && n.operation === q.op,
 			);
 			if (!n) return { status: "stale" };
-			if (q.op === "fill") {
+			if (q.op === "fill" || q.op === "replace") {
 				if (
 					!q.text ||
 					!q.text.isWellFormed() ||
@@ -450,7 +493,22 @@ export class Surfaces {
 				)
 					return { status: "invalid_text" };
 				cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref, text: q.text };
+			} else if (q.op === "scroll") {
+				if (q.direction !== "up" && q.direction !== "down")
+					return { status: "unsupported" };
+				if (n.position === (q.direction === "up" ? 0 : 100))
+					return { status: "unchanged" };
+				cmd = {
+					op: q.op,
+					snapshot: q.snapshot,
+					ref: q.ref,
+					direction: q.direction,
+				};
+			} else if (q.op === "select") {
+				if (n.selected) return { status: "unchanged" };
+				cmd = { op: q.op, snapshot: q.snapshot, ref: q.ref };
 			} else {
+				if (typeof q.checked !== "boolean") return { status: "unsupported" };
 				if (n.checked === q.checked) return { status: "unchanged" };
 				cmd = {
 					op: q.op,
@@ -490,7 +548,7 @@ export class Surfaces {
 		try {
 			notify();
 			if (!current()) return { status: dispatched ? "unknown" : "stopped" };
-			dispatched ||= q.op === "fill" || q.op === "check";
+			dispatched ||= "snapshot" in q;
 			if (q.op === "locate") {
 				const located = await locate(live.port, q, current);
 				if (!current()) return { status: "stopped" };
@@ -584,7 +642,7 @@ export class Surfaces {
 				return { status: "observed", surface: answer.view };
 			}
 			if (
-				(cmd.op === "fill" || cmd.op === "check") &&
+				"snapshot" in cmd &&
 				only(answer, ["status"]) &&
 				answer.status === "verified"
 			)

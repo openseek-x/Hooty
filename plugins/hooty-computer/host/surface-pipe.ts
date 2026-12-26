@@ -84,7 +84,16 @@ export function endpoint(binary: string, args: string[]) {
 				wait = {
 					resolve,
 					reject,
-					timer: setTimeout(close, cmd.op === "authorize" ? 131000 : 10000),
+					timer: setTimeout(
+						close,
+						cmd.op === "authorize"
+							? 135000
+							: "snapshot" in cmd
+								? 42000
+								: cmd.op === "discover" || cmd.op === "connect"
+									? 16000
+									: 10000,
+					),
 				};
 				child.stdin.write(frame + "\n");
 			});
