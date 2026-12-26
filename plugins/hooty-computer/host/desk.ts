@@ -451,6 +451,17 @@ export class Desk {
 			this.record(w.scope, "review");
 		});
 	}
+	// Non-prompting and independent of any files left by legacy pilots. A
+	// missing host is not an invitation to grant Accessibility to a shell.
+	async nativeStatus(scope: string, run: string): Promise<Answer> {
+		if (this.runs.get(scope) !== run) return { status: "stopped" };
+		if (!this.directory && !this.surfaces.active)
+			return { status: "host_unavailable" };
+		if (this.directory?.online && !(await this.directory.online()))
+			return { status: "host_unavailable" };
+		if (this.runs.get(scope) !== run) return { status: "stopped" };
+		return { status: this.surfaces.allowed ? "ready" : "needs_grant" };
+	}
 	// Service-side only, for binding the native authority to a live run.
 	// No approval verb is exposed over the Worker or Web interfaces.
 	async authorize(
@@ -470,8 +481,7 @@ export class Desk {
 				this.record(scope, "request_user");
 				return { status: "needs_user" };
 			}
-			if (call.op === "status")
-				return { status: this.surfaces.allowed ? "ready" : "needs_grant" };
+			if (call.op === "status") return this.nativeStatus(scope, run);
 			if (call.op !== "native") return { status: "unsupported" };
 			if (this.directory) {
 				const q = call.request;

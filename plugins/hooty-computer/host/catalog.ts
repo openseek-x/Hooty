@@ -1,7 +1,7 @@
 import type { Intent } from "../contract.ts";
 import type { Authorize, Permission } from "./access.ts";
-import type { endpoint } from "./surface-pipe.ts";
 import type { SurfacePort } from "./surface.ts";
+import type { endpoint } from "./surface-pipe.ts";
 
 // Private service boundary: neither names nor the stable identity digest can
 // be used as an app token. Only the signed native peer resolves identities.
@@ -32,11 +32,15 @@ export type Matches =
 				| "invalid_text";
 	  };
 export interface Directory {
+	// No discovery, launch, AX query or system prompt. This only checks
+	// whether the original signed host is still connected.
+	online?(): Promise<boolean>;
 	lookup(request: Lookup, signal: AbortSignal): Promise<Matches>;
 	dispose(): void;
 }
 type Pipe = ReturnType<typeof endpoint>;
 export interface Transport {
+	ready?(): Promise<void>;
 	open(): Promise<Pipe>;
 	verify(): void;
 	dispose(): void;
@@ -49,7 +53,7 @@ const name = (x: unknown): x is string =>
 	x.trim() === x &&
 	Buffer.byteLength(x) <= 80 &&
 	/\p{L}/u.test(x) &&
-	/^[\p{L}\p{M}\p{N} _+\-]+$/u.test(x);
+	/^[\p{L}\p{M}\p{N} _+-]+$/u.test(x);
 type Member = { name: string; identity: string };
 function statusOnly(x: unknown): string | undefined {
 	return !!x &&
@@ -179,6 +183,15 @@ export function directory(source: Transport, owner: () => string): Directory {
 		};
 	return {
 		dispose: () => source.dispose(),
+		async online() {
+			try {
+				await source.ready?.();
+				source.verify();
+				return digest(owner());
+			} catch {
+				return false;
+			}
+		},
 		async lookup({ intent, query }, signal) {
 			if (
 				![

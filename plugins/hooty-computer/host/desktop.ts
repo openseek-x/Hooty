@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { Socket } from "node:net";
 import { join } from "node:path";
-import { type Transport, directory } from "./catalog.ts";
+import { directory, type Transport } from "./catalog.ts";
 import type { Desk } from "./desk.ts";
 import { endpoint } from "./surface-pipe.ts";
 
@@ -133,6 +133,9 @@ export function witness(socket: Socket, disconnect: () => void): Transport {
 	}
 	return {
 		verify,
+		async ready() {
+			await hello.promise;
+		},
 		dispose: close,
 		async open() {
 			const ready = await hello.promise;

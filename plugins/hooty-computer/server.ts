@@ -19,10 +19,11 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { ComputerTools, verbs, WorkerDesk } from "./contract.ts";
-import { bindDesktop, takeDesktop } from "./host/desktop.ts";
 import { Desk, scopeOf } from "./host/desk.ts";
+import { bindDesktop, takeDesktop } from "./host/desktop.ts";
 import { runtime } from "./host/runtime.ts";
 import { computer } from "./plugin.ts";
+
 const enabled = new Set<string>(verbs);
 const switches = computer.thingValue(
 	ComputerTools,
@@ -119,6 +120,8 @@ export default defineFacet((host) => {
 					if (ctx.abortSignal?.aborted) return { status: "stopped" };
 					ctx.abortSignal?.addEventListener("abort", cancel, { once: true });
 					try {
+						if (call.op === "status" && enabled.has("native"))
+							return await desk.nativeStatus(scope, key(run));
 						return await desk.invoke(scope, key(run), call);
 					} finally {
 						ctx.abortSignal?.removeEventListener("abort", cancel);

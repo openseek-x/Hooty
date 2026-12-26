@@ -114,7 +114,9 @@ export default defineFacet((host, self) => {
 				context,
 			);
 			const message =
-				call.op === "native" || call.op === "request_user"
+				call.op === "native" ||
+				call.op === "request_user" ||
+				(call.op === "status" && reply.status === "host_unavailable")
 					? explain(reply.status)
 					: undefined;
 			const result = message ? { ...reply, message } : reply;
@@ -205,7 +207,7 @@ export default defineFacet((host, self) => {
 			defineTool({
 				name: toolName("status"),
 				description:
-					"Check whether any approved interface is available. Do not request privileges here. Only use open on the task target to trigger native permission.",
+					"Check the connection only: host_unavailable means stop; needs_grant means no live connection to an app, not that its remembered permission is missing. Never suggest giving permission to Terminal, Node or a different host. Only open the task target for native permission.",
 				parameters: obj({}),
 				structuredOutputSchema: Answer,
 				execute: (_, api, ctx) =>

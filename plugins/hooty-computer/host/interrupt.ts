@@ -16,7 +16,7 @@ const issues: Record<string, string> = {
 	catalog_changed: "应用身份或候选已变更，本次没有连接或操作目标。",
 
 	host_unavailable:
-		"尚未连接可验证身份的 Mac 操作宿主。没有读取或操作任何应用。",
+		"尚未连接可验证身份的 Hooty Computer 宿主，这一步未访问应用。请检查工作台启动和签名，不要给终端或 Node 授权。",
 	connection_lost:
 		"与应用的连接已断开，原授权已失效。请检查应用，处理好后告诉我继续。",
 	stopped: "本轮电脑操作已结束。请先核对实际结果，不会自动重试。",

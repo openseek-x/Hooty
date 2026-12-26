@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { it, type TestContext } from "node:test";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { directory, type Transport } from "../host/catalog.ts";
+import { join } from "node:path";
+import { it, type TestContext } from "node:test";
 import type { NativeRequest } from "../contract.ts";
+import { directory, type Transport } from "../host/catalog.ts";
 import { Desk } from "../host/desk.ts";
 
 type Pipe = Awaited<ReturnType<Transport["open"]>>;
@@ -187,4 +187,17 @@ it("desktop: late discovery cannot populate another run or expose a registration
 	block.resolve();
 	assert.equal((await first).status, "stopped");
 	assert.equal(cancelled, true);
+});
+it("desktop: non-prompting status checks only the launch and live connection, never the user keychain or app", async (t) => {
+	const { desk, first, open, steps } = registry(t);
+	const check = () => desk.nativeStatus("scope", "1");
+	assert.deepEqual(await check(), { status: "needs_grant" });
+	assert.deepEqual(steps, []);
+	await open(await first());
+	const before = steps.slice();
+	assert.deepEqual(await check(), { status: "ready" });
+	assert.deepEqual(steps, before);
+	desk.end("scope", "1");
+	assert.deepEqual(await check(), { status: "stopped" });
+	assert.deepEqual(steps, before);
 });

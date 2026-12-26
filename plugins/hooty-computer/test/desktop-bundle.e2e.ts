@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
-import { it } from "node:test";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
-import { createServer, createConnection } from "node:net";
-import { once } from "node:events";
-import { mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { plugin } from "./setup.ts";
+import { once } from "node:events";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { createConnection, createServer } from "node:net";
+import { join } from "node:path";
+import { it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import {
-	testServer,
-	testHarness,
 	TEST_MODEL_PROVIDER,
+	testHarness,
+	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -23,6 +22,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { runtime } from "../host/runtime.ts";
 import { tool } from "./agent-choice.ts";
+import { plugin } from "./setup.ts";
 
 // The only externally executable path is a *freshly staged*, ad-hoc
 // negative fixture. Never run these commands against a user's installation.
@@ -76,7 +76,7 @@ it("packaged facets: real isolated Pi Worker offers native; a missing witness ca
 		try {
 			const code =
 				tool +
-				`const r=await ask({op:'candidates',intent:'text'});return JSON.stringify([r.status,!!r.message,r.candidates??null]);`;
+				`const before=await tools.hooty__computer__tools__status({}); const r=await ask({op:'candidates',intent:'text'});return JSON.stringify([before.status,!!before.message,r.status,!!r.message,r.candidates??null]);`;
 			h.respond([
 				fauxAssistantMessage([fauxToolCall("codemode", { code })], {
 					stopReason: "toolUse",
@@ -90,6 +90,8 @@ it("packaged facets: real isolated Pi Worker offers native; a missing witness ca
 			const result = h.results().at(-1)!;
 			assert.equal(result.isError, false, result.text.slice(0, 175));
 			assert.deepEqual(JSON.parse(result.text.trimEnd().split("\n").at(-1)!), [
+				"host_unavailable",
+				true,
 				"host_unavailable",
 				true,
 				null,
@@ -155,6 +157,9 @@ it("packaged server consumes a single inherited Unix socket during registration 
 			);
 			assert.ok(desk);
 			assert.ok(desk.begin("scope", "task"));
+			assert.deepEqual(await desk.nativeStatus("scope", "task"), {
+				status: "host_unavailable",
+			});
 			assert.deepEqual(
 				await desk.invoke("scope", "task", {
 					op: "native",
