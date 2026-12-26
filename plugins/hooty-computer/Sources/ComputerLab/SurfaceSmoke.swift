@@ -402,7 +402,24 @@ extension SurfaceSmoke {
                     ($0.contentView?.subviews.first as? NSTextView)?.string == ""
                 })
             else { throw Refusal.stale }
+            let after = try driver.observe(created)
+            guard after.nodes.allSatisfy({ $0.ref == nil && $0.operation == nil }),
+                after.nodes.contains(where: { $0.role == "textArea" && $0.empty == false })
+            else { throw Refusal.stale }
             newest.string = ""
+            if n == 2 {
+                let holder = newest.superview!
+                newest.removeFromSuperview()
+                let alternate = NSTextView(frame: newest.frame)
+                alternate.setAccessibilityLabel("空白编辑区")
+                holder.addSubview(alternate)
+                do {
+                    _ = try driver.observe(created)
+                    throw Refusal.unavailable
+                } catch Refusal.stale {}
+                alternate.removeFromSuperview()
+                holder.addSubview(newest)
+            }
             _ = try driver.list()
             do {
                 _ = try driver.observe(created)

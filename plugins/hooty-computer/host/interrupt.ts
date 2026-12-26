@@ -31,6 +31,8 @@ const issues: Record<string, string> = {
 	declined: "你拒绝了这次访问，未打开应用。不会改用其他应用重试。",
 	expired: "授权请求已过期，未继续操作。",
 	locked: "Mac 当前无法进行交互。请解锁并回到本机后告诉我继续。",
+	documentBound:
+		"已经新建了文稿。本轮只允许在刚创建的编辑区填空一次并核对，不会重新搜索或改写其他窗口。已停止，请先在 Mac 上核对这份新文稿。",
 	menuUnavailable:
 		"当前应用没有可核验的新建空白文稿命令，或原窗口不能安全保留。没有执行新建。请检查目标界面，处理好后告诉我继续。",
 	labelUnavailable:

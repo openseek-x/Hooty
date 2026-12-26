@@ -201,3 +201,196 @@ it("desktop: non-prompting status checks only the launch and live connection, ne
 	assert.deepEqual(await check(), { status: "stopped" });
 	assert.deepEqual(steps, before);
 });
+
+it("desktop: a creation binds this run, forbids re-selection and leaves no bookmark for another document", async (t) => {
+	for (const attempt of [
+		"candidates",
+		"relist",
+		"locate",
+		"wrongWindow",
+		"effect",
+		"missing",
+		"replay",
+		"replace",
+		"pause",
+		"stale",
+	] as const) {
+		const folder = mkdtempSync(join(tmpdir(), "created-"));
+		const desk = new Desk(folder);
+		t.after(() => {
+			desk.dispose();
+			rmSync(folder, { recursive: true, force: true });
+		});
+		const name = "Document Example",
+			window = randomUUID(),
+			created = randomUUID(),
+			snapshot = randomUUID(),
+			ref = randomUUID(),
+			field = randomUUID(),
+			view = randomUUID();
+		const log: string[] = [];
+		const port: import("../host/surface.ts").SurfacePort = {
+			close() {},
+			async send(cmd) {
+				log.push(cmd.op);
+				switch (cmd.op) {
+					case "windows":
+						return {
+							status: "listed",
+							windows: [
+								{ ref: window, width: 480, height: 360, minimized: false },
+							],
+						};
+					case "menu":
+						return {
+							status: "menu",
+							snapshot,
+							commands: [{ operation: "newDocument", label: "New", ref }],
+						};
+					case "newDocument":
+						return { status: "verified", windowRef: created };
+					case "observe":
+						assert.equal(cmd.window, created);
+						return {
+							status: "observed",
+							view: {
+								window: created,
+								snapshot: view,
+								nodes: [
+									{ parent: -1, role: "window" },
+									...(attempt === "missing"
+										? []
+										: [
+												{
+													role: "textArea",
+													parent: 0,
+													operation: "fill",
+													empty: true,
+													ref: field,
+												},
+											]),
+								],
+							},
+						};
+					case "fill":
+						assert.equal(cmd.ref, field);
+						return { status: "verified" };
+					default:
+						throw Error("unexpected command");
+				}
+			},
+		};
+		desk.bindDirectory({
+			dispose() {},
+			async lookup() {
+				log.push("lookup");
+				return {
+					status: "listed",
+					entries: [
+						{
+							name,
+							key: { intent: "text", identity: "a".repeat(64) },
+							verify() {},
+							async authorize() {
+								return { status: "granted", port };
+							},
+						},
+					],
+				};
+			},
+		});
+		const use = (request: NativeRequest, run = "t") =>
+			desk.invoke("s", run, { op: "native", request });
+		assert.ok(desk.begin("s", "t"));
+		const candidate = (await use({ op: "candidates", intent: "text" }))
+			.candidates?.[0]?.candidate;
+		assert.ok(candidate);
+		const app = (
+			await use({ op: "open", candidate, reason: "仅新建测试文稿。" })
+		).targets?.[0]?.app;
+		assert.ok(app);
+		assert.equal((await use({ op: "menu", app })).status, "menu");
+		assert.deepEqual(await use({ op: "newDocument", app, snapshot, ref }), {
+			status: "verified",
+			windowRef: created,
+		});
+		const fill = {
+			op: "fill",
+			app,
+			snapshot: view,
+			ref: field,
+			text: "仅一次",
+		} as const;
+		let status: string;
+		switch (attempt) {
+			case "candidates":
+				status = (await use({ op: "candidates", intent: "text" })).status;
+				break;
+			case "relist":
+				status = (await use({ op: "windows", app })).status;
+				break;
+			case "locate":
+				status = (await use({ op: "locate", app, operation: "fill" })).status;
+				break;
+			case "wrongWindow":
+				status = (await use({ op: "observe", app, window })).status;
+				break;
+			case "effect":
+				status = (
+					await use({ op: "effect", app, window: created, operation: "send" })
+				).status;
+				break;
+			case "missing":
+				status = (
+					await use({ op: "find", app, window: created, operation: "fill" })
+				).status;
+				break;
+			case "pause":
+				status = (
+					await desk.invoke("s", "t", {
+						op: "request_user",
+						reason: "请本人确认文稿。",
+					})
+				).status;
+				break;
+			case "stale":
+				status = (await use(fill)).status;
+				break;
+			default:
+				assert.equal(
+					(await use({ op: "observe", app, window: created })).status,
+					"observed",
+				);
+				assert.equal((await use(fill)).status, "verified");
+				status = (
+					await use({ ...fill, op: attempt === "replace" ? "replace" : "fill" })
+				).status;
+		}
+		assert.equal(
+			status,
+			attempt === "missing"
+				? "not_found"
+				: attempt === "pause"
+					? "needs_user"
+					: attempt === "stale"
+						? "stale"
+						: "documentBound",
+		);
+		assert.equal((await use({ op: "menu", app })).status, "stopped");
+		assert.ok(desk.begin("s", "new"));
+		assert.deepEqual(await use({ op: "resume" }, "new"), {
+			status: "no_checkpoint",
+		});
+		assert.deepEqual(log, [
+			"lookup",
+			"windows",
+			"menu",
+			"newDocument",
+			...(["replace", "replay"].includes(attempt)
+				? ["observe", "fill"]
+				: attempt === "missing"
+					? ["observe"]
+					: []),
+		]);
+	}
+});

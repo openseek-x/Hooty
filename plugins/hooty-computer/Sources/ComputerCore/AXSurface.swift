@@ -63,6 +63,9 @@ import AppKit
         let desired: ControlState
     }
     private var windows: [UUID: Window] = [:]
+    // Window identity alone is insufficient. If the original blank text view
+    // disappears (even for another blank view) never transfer the offer.
+    private var createdEditor: (id: UUID, field: Item, written: Bool)?
     private var pending: Pending?
     private var expiryTask: Task<Void, Never>?
     private var pendingMenu: MenuReceipt? { didSet { expire(pendingMenu?.id) } }
@@ -114,6 +117,7 @@ import AppKit
     }
     public func stop() {
         stopped = true
+        createdEditor = nil
         pending = nil
         pendingMenu = nil
         pendingEffect = nil
@@ -178,6 +182,7 @@ import AppKit
         defer { busy = false }
         pending = nil
         windows.removeAll()
+        createdEditor = nil
         return try inventory().map { item in
             let id = UUID()
             windows[id] = item
@@ -313,6 +318,7 @@ import AppKit
         }
     }
     private func scan(_ id: UUID) throws -> [Item] {
+        if let createdEditor, id != createdEditor.id { throw Refusal.stale }
         let items = try scan(root: resolve(id), blankEditor: false)
         _ = try resolve(id)
         return items
@@ -364,6 +370,13 @@ import AppKit
         // First rule out secure subroles, web areas and unexpected containers;
         // then screen *all* labels before asking for any AXValue.
         try check()
+        let binding = blankEditor ? nil : createdEditor
+        if let binding {
+            let fields = items.filter { $0.role == kAXTextAreaRole }
+            guard items.allSatisfy({ $0.allowedInEditor }), fields.count == 1, let field = fields.first,
+                CFEqual(field.element, binding.field.element)
+            else { throw Refusal.stale }
+        }
         if blankEditor {
             // No document names, titles, URL, proxy, static text, or old
             // draft bodies are needed for a blank-document postcondition.
@@ -397,11 +410,20 @@ import AppKit
         try check()
         for i in items.indices {
             try guardLive()
-            items[i].state = try value(items[i], blankEditor: blankEditor)
+            if let binding, items[i].role == kAXTextAreaRole,
+                !items[i].matches(binding.field, includingValue: false)
+            {
+                throw Refusal.stale
+            }
+            items[i].state = try value(items[i], blankEditor: blankEditor || binding?.written == false)
         }
         for i in items.indices {
             let node = items[i]
             let offered = node.state?.offer(node.capability.operation, reviewed: review != nil)
+            if let binding {
+                if binding.written || node.role != kAXTextAreaRole { continue }
+                guard offered == .fill else { throw Refusal.stale }
+            }
             if offered == .select {
                 let peers = items.filter { $0.sibling(of: node) }
                 guard peers.allSatisfy({ $0.state?.selected != nil }),
@@ -495,6 +517,12 @@ import AppKit
         // Full re-scan after approval; no suspension or credential reuse
         // between final admission and the single targeted OS call.
         let target = try validate(plan)
+        if let createdEditor {
+            guard !createdEditor.written, plan.receipt.window == createdEditor.id, target.operation == .fill,
+                CFEqual(target.element, createdEditor.field.element)
+            else { throw Refusal.stale }
+            self.createdEditor?.written = true
+        }
         let result: AXError
         switch plan.desired {
         case .text:
@@ -594,6 +622,7 @@ extension AXSurface {
         defer { busy = false }
         pending = nil
         windows.removeAll()
+        createdEditor = nil
         try check()
         let id = UUID()
         let empty = DocumentMenu.Snapshot(snapshot: id, commands: [])
@@ -678,7 +707,11 @@ extension AXSurface {
                     created = id
                 }
             }
-            guard let created, CFEqual(try resolve(created), newWindow) else { throw Refusal.stale }
+            guard let created, CFEqual(try resolve(created), newWindow),
+                let editor = stable.first(where: { CFEqual($0.window.element, newWindow) }),
+                let field = editor.items.first(where: { $0.role == kAXTextAreaRole }), field.operation == .fill
+            else { throw Refusal.stale }
+            createdEditor = (created, field, false)
             try background(receipt.watch)
             return .verified(created)
         } catch {

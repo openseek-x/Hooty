@@ -50,6 +50,10 @@ export class Desk {
 	private apps: Applications;
 	private surfaces: Surfaces;
 	private directory?: Directory;
+	// A desktop directory has at most one live run. Once the application has
+	// created a document the rest of that run is confined to its new window.
+	// Never reacquire a lookalike after a relist, pause or failed observation.
+	private created?: { app: string; window: string; written: boolean };
 	private lookup?: AbortController;
 	private keys = new Map<string, Bookmark>();
 	// The compiled desktop server provides one signed source. Never mix
@@ -122,6 +126,7 @@ export class Desk {
 	}
 	private resetDirectory() {
 		if (!this.directory) return;
+		this.created = undefined;
 		this.lookup?.abort();
 		this.lookup = undefined;
 		this.surfaces.reset();
@@ -157,7 +162,7 @@ export class Desk {
 	private interrupt(scope: string, run: string, status: string, app?: string) {
 		if (this.runs.get(scope) !== run) return;
 		this.checkpoints.delete(scope);
-		if (app && mayResume(status))
+		if (app && !this.created && mayResume(status))
 			this.checkpoints.set(scope, {
 				app,
 				key: this.keys.get(app),
@@ -499,6 +504,25 @@ export class Desk {
 			if (this.directory) {
 				const q = call.request;
 				if (this.lookup) return { status: "busy" };
+				const target = this.created;
+				if (target) {
+					if (this.surfaces.pending) return { status: "busy" };
+					const allowed =
+						"app" in q &&
+						q.app === target.app &&
+						((q.op === "observe" && q.window === target.window) ||
+							(!target.written &&
+								(q.op === "fill" ||
+									(q.op === "find" &&
+										q.window === target.window &&
+										q.operation === "fill" &&
+										(!q.role || q.role === "textArea")))));
+					if (!allowed) {
+						this.interrupt(scope, run, "documentBound");
+						this.record(scope, "documentBound");
+						return { status: "documentBound" };
+					}
+				}
 				if (q.op === "candidates" || q.op === "resume") {
 					if (this.surfaces.pending) return { status: "busy" };
 					const mark = this.checkpoints.get(scope);
@@ -570,7 +594,22 @@ export class Desk {
 			}
 			const app = "app" in q ? q.app : undefined;
 			if (result.status === "outOfScope" && app) this.revokeNative(app);
+			if (
+				this.directory &&
+				this.runs.get(scope) === run &&
+				result.status === "verified"
+			) {
+				if (q.op === "newDocument" && result.windowRef)
+					this.created = {
+						app: q.app,
+						window: result.windowRef,
+						written: false,
+					};
+				if (q.op === "fill" && this.created) this.created.written = true;
+			}
 			const halt =
+				(!!this.created &&
+					!["observed", "found", "verified"].includes(result.status)) ||
 				blocks(result.status) ||
 				q.op === "commitEffect" ||
 				(q.op === "effect" && result.status !== "effect") ||
