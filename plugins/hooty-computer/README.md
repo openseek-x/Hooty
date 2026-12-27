@@ -41,15 +41,15 @@ Mac 主程序检查自身、宿主签名和运行时副本的整份 `MANIFEST` �
 
 没有正式调用链就拒绝，不回退到老试点。`host/sealed.ts`、`SurfaceBroker.swift`、`BackgroundApplication.swift` 仅用于历史试点，正式入口为 `DesktopBroker.swift`、`DesktopPermission.swift`、`UserApplication.swift` 及通用 `AXSurface.swift`。
 
-### 独立本机试用（Hooty Preview）
+### 独立本机试用（Hooty Preview 2）
 
 没有 Apple 发行签名时，只在单独的 `Lab/Preview/` 构建中启用 `HOOTY_LOCAL_PREVIEW`。正式包不打入这里的文件，也不从环境变量选择信任策略。试用包与日常 Hooty 的名称、bundle ID、工作目录和 Pi 实例均不同；不要安装、挪动、重签、覆盖或代替旧试点。**临时签名不是 Apple 对开发者身份的背书，校验只针对本机构建时信任的源码和工具链。**
 
 - 试用构建用 CryptoKit 在独立进程内生成一次性签名密钥。只有公钥编译到主程序、原生子包和包内插件。父包、包内 Node 和原生宿主完成 `ad-hoc + hardened runtime` 签名后，该进程只签一条三者 CDHash 的绑定记录并退出，私钥不落盘。旁边的 `Hooty Preview.binding` 不是凭据，不能授权、更改路径或替换构建。Node 本身可被其他程序运行，不凭 Node 签名授予权限。
 - 固定本机用户及包路径，检查签名、启动进程和原有私有通道；整份运行时仍按 `MANIFEST` 复核。没有更新源，试用包不链接 Sparkle，保留系统库验证。仅限本次连接的应用许可，不展示持久记住选项，不读取个人签名身份、复用已授权试点或在钥匙串不可用时改存文件。
-- 在 `plugins/hooty-computer/` 中用 `./plugin.sh preview-build` 从已提交的源码构建新候选，再按输出执行 `./plugin.sh preview-select '<候选的完整 .app 路径>'`。通过所有非授权检查后才独占写入 `.artifacts/current-preview.path`。已有指针时禁止重新构建和改选。构建可下载项目已固定的依赖；不要提交制品、签名绑定记录或独立 HOME。
+- 在 `plugins/hooty-computer/` 中用 `./plugin.sh preview-build` 从已提交的源码构建新候选，再按输出执行 `./plugin.sh preview-select '<候选的完整 .app 路径>'`。通过所有非授权检查后才独占写入 `.artifacts/current-preview2.path`，已有指针时禁止重新构建和改选。第一代已授权包及 `.artifacts/current-preview.path` 保持原样。构建可下载项目已固定的依赖；不要提交制品、签名绑定记录或独立 HOME。
 - `./plugin.sh preview-check` 只做拒绝、启动及元数据检查。一路由真实 Mac 程序通过 `--pi cu-preview start`、分离的 supervisor 和首个 server 加载已打包插件，验证注册并停止；加载无害外来插件后不能接收见证。另一路使用包内 Pi 测试服务、真实 Worker 和脚本模型，在收到有效 `status` 后只发现 TextEdit，不启动、不读窗口、不请求许可。这两条路径均不是本人在图形工作台的自然语言任务。
-- **仅本人在场且同意测试时**执行 `./plugin.sh preview-inspect`。固定测试指令不接受外部目标或操作：重新发现 TextEdit，实际使用时请求 `Hooty Computer Preview` 的系统权限及 Hooty 应用许可。允许后可能后台启动目标；只列普通窗口，不读取标题或文稿、无写入或保存。`inspected` 表示至少有一个普通窗口，`empty` 不是有窗口的成功样本。拒绝或过期即结束，不自动重试。请勿给终端、Node、主应用或旧试点授权。
+- **仅本人在场且同意测试时**执行 `./plugin.sh preview-inspect`。固定测试指令不接受外部目标或操作：重新发现 TextEdit，实际使用时请求 `Hooty Computer Preview 2` 的系统权限及 Hooty 应用许可。首次试用的授权不转移。复核由专用 `inspect` 收窄到**只连接已运行的唯一后台实例**，不启动、不重新打开；只列普通窗口一次，即刻关闭，不读标题或文稿，不写入或保存。`inspected` 表示至少有一个普通窗口，`empty` 不是有窗口的成功样本。拒绝或过期即结束，不自动重试。请勿给终端、Node、主应用或旧试点授权。
 - `./plugin.sh preview-workbench` 仅供本人同意后单独启动图形工作台。使用预绑定、只能新建一次的 HOME，命名实例和独立端口，不使用日常登录 shell 或导入模型凭据。试用工作台和日常工作台的验收分开。授权、启动以及应用自身行为可能请求前台注意。
 
 ## 验证与复现
@@ -70,10 +70,13 @@ Mac 主程序检查自身、宿主签名和运行时副本的整份 `MANIFEST` �
 
 ### N14–N18 证据分层
 
+- 第一代 Preview 的首次只读验收：本人确认允许，系统 TextEdit 已启动，窗口结果为 `unknown`，没有重发。只查已运行进程和签名元数据后定位到默认 `arm64e.x1` 与实际 `arm64e` 不一致。`3181b32` 正向验证两份签名、错误路径和不匹配哈希拒绝。`39b96cc` 将明确的连接/窗口阻塞与结果不明区分。复现记录在 `.artifacts/preview-check/`。
+- 第二代 Preview 独立身份 `local.hooty.preview2.computer`。隔离回归 Swift 88/88、AppKit 20/20、插件 75/75、发行策略拒绝测试 3/3，另有真实 Worker + 模拟传输核验六种只读结果。`instanceUnavailable` 表示不能核验唯一实例，`windowBlocked` 可能有文件选择框或非普通窗口，`windowsUnavailable` 表示没能可靠列窗。三者均终止本轮，不自动重试。日志 `.artifacts/preview2/`。
+
 - 0.6.0 解锁后复测：Swift 85/85，AppKit 20/20，插件 73/73。`surface-test` 19/19，包括同名窗口只填新建编辑区、替换编辑区后拒绝，以及原版离线 Boop 标签不可读时停止（不是 Boop 写入成功）。
 - 临时签名工作台试验：`e717fed` 的 JS 发行负载加本机试用源码，`.artifacts/preview-check/select3.log` 中 `first_server_verified → external_isolated`、独立 Worker `listed`。六种原生直调、错误验证密钥、身份、路径、额外目标、错 HOME、独立 Node 父进程及挪动同签名包均被拒。尚未据此验收真实应用授权、持久化或用户任务。
 
-- 签名应用发现只对系统 TextEdit 做了元数据核验，没有打开文稿。持久许可使用内存替身验证代次与撤销，不是实际钥匙串正例。
+- 应用签名身份不仅含路径和主程序文件标识，还包括全部逐份验签的可执行切片。系统静态签名默认架构和真实进程的架构可能不同；只匹配事先验过的具体切片，不以进程自报值补录。持久许可使用内存替身验证代次与撤销，不是实际钥匙串正例。
 - `d679fc1` 隔离快照：Swift 85/85，AppKit 20/20，插件 67/67，临时宿主 3/3。自身合成表单验证了三个严格受限的敏感动作；模拟确认和本机 UI 回执不是本人实点或外部送达。
 - 同一快照实际完成 pieces、payload、Xcode Release、嵌套宿主及完整 ad-hoc 签名，主包和子包严格深度验签通过，`--witness` 直接调用退出 77。完整 runtime 副本运行前后均通过 35,726 文件清单检查；内置插件与外部插件分别通过包内 Node 启动测试。未运行日常 Hooty，未做正式 Developer ID 启动或公证。
 - 保留负例：同一快照附加 `surface-test` 原始 14/15，未修改的上游离线编辑器声明 `AXDescription` 却返回 `-25200`，定位中止。后续增加明确的标签不可核验状态和独立的带标签样本，不等于恢复了原编辑器写入。不同构建、模拟许可与实际授权不可混报。证据见本机构建目录 `.artifacts/n18-final/`。
