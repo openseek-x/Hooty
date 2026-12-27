@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { directory, type Transport } from "./catalog.ts";
 import type { Desk } from "./desk.ts";
 import {
+	inventoryOnly,
 	type Registration,
 	registration,
 	verifySignature,
@@ -94,6 +95,7 @@ export function witness(socket: Socket, disconnect: () => void): Transport {
 	}
 	return {
 		verify,
+		inventoryOnly,
 		async ready() {
 			await hello.promise;
 		},

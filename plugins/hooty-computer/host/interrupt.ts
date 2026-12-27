@@ -14,6 +14,12 @@ const issues: Record<string, string> = {
 	intent_required:
 		"请根据任务指定内容类型；若任务指定了确切应用名，使用 named 并提供应用名。",
 	catalog_changed: "应用身份或候选已变更，本次没有连接或操作目标。",
+	instanceUnavailable:
+		"已取得授权，但无法核实唯一运行实例。应用可能已经启动；未操作文稿，不会重新启动。请检查应用状态后告诉我继续。",
+	windowBlocked:
+		"已连接应用，但界面包含非普通窗口或不支持的窗口状态。请检查是否有文件选择框或弹窗，处理后再继续。未操作文稿。",
+	windowsUnavailable:
+		"已取得授权，但没有读到可核验的窗口列表。请检查应用是否就绪，未操作文稿，不会重新启动。",
 
 	host_unavailable:
 		"尚未连接可验证身份的 Hooty Computer 宿主，这一步未访问应用。请检查工作台启动和签名，不要给终端或 Node 授权。",
@@ -59,6 +65,9 @@ export const blocks = (status: string) =>
 		"actionExpired",
 		"confirmationExpired",
 		"catalog_changed",
+		"instanceUnavailable",
+		"windowBlocked",
+		"windowsUnavailable",
 		"permissionRevoked",
 		"foreground",
 		"panel_not_visible",

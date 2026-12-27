@@ -1,5 +1,6 @@
 // The shipping policy. Only an Apple Developer ID Application chain is valid.
 import { spawnSync } from "node:child_process";
+export const inventoryOnly = false;
 export interface Registration {
 	application: string;
 	id: string;

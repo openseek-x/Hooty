@@ -40,16 +40,20 @@ import ComputerCore
         return bound.pid
     }
     enum OpenFailure: Error { case unknown }
-    func connect() async throws {
+    func connect(allowLaunch: Bool = true) async throws {
         guard !attempted else { throw Refusal.stopped }
         attempted = true
         try pin.revalidate()
         let running = try live()
-        if let already = try InstancePolicy.choose(running.map(identity), launchable: pin.launchable) {
+        if let already = try InstancePolicy.choose(
+            running.map(identity), launchable: allowLaunch && pin.launchable)
+        {
             bound = already
             _ = try requireInstance()
             return
         }
+        // A read-only follow-up never starts or reopens a missing application.
+        guard allowLaunch else { throw Refusal.stale }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = false
         config.createsNewApplicationInstance = false
@@ -71,7 +75,7 @@ import ComputerCore
                 }
                 try await Task.sleep(for: .milliseconds(50))
             }
-        } catch Refusal.foreground { throw Refusal.foreground } catch { throw OpenFailure.unknown }
+        } catch let refusal as Refusal { throw refusal } catch { throw OpenFailure.unknown }
         throw OpenFailure.unknown
     }
 }

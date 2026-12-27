@@ -240,6 +240,11 @@ export function surfaceView(x: unknown, window: string): x is View {
 	}
 	return true;
 }
+const connectionRefusals = new Set([
+	"windowBlocked",
+	"windowsUnavailable",
+	"instanceUnavailable",
+]);
 const refusals = new Set([
 	"actionDeclined",
 	"actionNotVisible",
@@ -653,7 +658,8 @@ export class Surfaces {
 			if (
 				only(answer, ["status"]) &&
 				typeof answer.status === "string" &&
-				refusals.has(answer.status)
+				(refusals.has(answer.status) ||
+					(q.op === "open" && connectionRefusals.has(answer.status)))
 			) {
 				this.close(t);
 				if (answer.status === "stale" && q.op !== "open")
@@ -662,6 +668,7 @@ export class Surfaces {
 					return { status: "missing_system_permission" };
 				if (
 					q.op === "open" &&
+					!connectionRefusals.has(answer.status) &&
 					!["busy", "outOfScope", "foreground", "permissionRevoked"].includes(
 						answer.status,
 					)

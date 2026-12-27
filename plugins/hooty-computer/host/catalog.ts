@@ -40,6 +40,7 @@ export interface Directory {
 }
 type Pipe = ReturnType<typeof endpoint>;
 export interface Transport {
+	readonly inventoryOnly?: boolean;
 	ready?(): Promise<void>;
 	open(): Promise<Pipe>;
 	verify(): void;
@@ -94,7 +95,11 @@ function members(raw: unknown): Member[] | undefined {
 	}
 	return raw.entries;
 }
-function surface(pipe: Pipe, slot: string): SurfacePort {
+function surface(
+	pipe: Pipe,
+	slot: string,
+	inventoryOnly: boolean,
+): SurfacePort {
 	let ready = false;
 	return {
 		get closed() {
@@ -102,6 +107,16 @@ function surface(pipe: Pipe, slot: string): SurfacePort {
 		},
 		close: pipe.close,
 		async send(command) {
+			if (inventoryOnly) {
+				if (ready || command.op !== "windows")
+					throw Error("one inventory only");
+				ready = true;
+				try {
+					return await pipe.send({ op: "inspect", slot });
+				} finally {
+					pipe.close();
+				}
+			}
 			if (!ready) {
 				if (command.op !== "windows") throw Error("open first");
 				const hello = statusOnly(await pipe.send({ op: "connect", slot }));
@@ -111,6 +126,8 @@ function surface(pipe: Pipe, slot: string): SurfacePort {
 						[
 							"missingSystemPermission",
 							"permissionRevoked",
+							"instanceUnavailable",
+							"windowsUnavailable",
 							"foreground",
 							"busy",
 							"outOfScope",
@@ -120,6 +137,18 @@ function surface(pipe: Pipe, slot: string): SurfacePort {
 					throw Error("uncertain connection");
 				}
 				ready = true;
+				// Launch/attach was acknowledged. A typed list refusal now
+				// means an inaccessible interface, not an uncertain launch.
+				const list = await pipe.send(command);
+				switch (statusOnly(list)) {
+					case "unsupported":
+						return { status: "windowBlocked" };
+					case "unavailable":
+					case "stale":
+						return { status: "windowsUnavailable" };
+					default:
+						return list;
+				}
 			}
 			return pipe.send(command);
 		},
@@ -162,7 +191,10 @@ export function directory(source: Transport, owner: () => string): Directory {
 				switch (result) {
 					case "granted":
 						bound = true;
-						return { status: "granted", port: surface(pipe, key.identity) };
+						return {
+							status: "granted",
+							port: surface(pipe, key.identity, source.inventoryOnly === true),
+						};
 					case "panelNotVisible":
 						return { status: "panel_not_visible" };
 					case "missingSystemPermission":

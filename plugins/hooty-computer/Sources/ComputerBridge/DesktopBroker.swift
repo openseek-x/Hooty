@@ -10,6 +10,10 @@ import ComputerCore
         let status = "catalog"
         let entries: [Member]
     }
+    private struct Inventory: Encodable {
+        let status = "listed"
+        let windows: [Surface.Window]
+    }
     static func start(_ args: [String]) async throws {
         let trust = try DesktopTrust.inspect()
         try PilotChannel.checkBundle()
@@ -75,13 +79,29 @@ import ComputerCore
         let decision = await authority.authorize(reason)
         try status(decision)
         guard decision == "granted" else { return }
-        guard let next = await read(), next == ["op": "connect", "slot": pin.identity] else {
+        guard let next = await read(), next.count == 2, next["slot"] == pin.identity,
+            let operation = next["op"], operation == "connect" || operation == "inspect"
+        else {
             return try status("outOfScope")
         }
         let app = UserApplication(pin: pin, permitted: authority.require)
         let driver: AXSurface
         do {
-            try await app.connect()
+            try await app.connect(allowLaunch: operation == "connect")
+            if operation == "inspect" {
+                // Explicitly narrower than connect: no launch, editor tree,
+                // action callbacks, command loop, or second request.
+                let listing = try AXSurface(verify: app.requireInstance)
+                defer { listing.stop() }
+                let windows: [Surface.Window]
+                do { windows = try listing.list() } catch Refusal.unsupported {
+                    return try status("windowBlocked")
+                } catch Refusal.unavailable { return try status("windowsUnavailable") } catch Refusal.stale {
+                    return try status("windowsUnavailable")
+                }
+                try authority.require()
+                return try reply(Inventory(windows: windows))
+            }
             driver = try AXSurface(
                 verify: app.requireInstance,
                 review: { change in
@@ -93,6 +113,10 @@ import ComputerCore
                 effectReview: { effect in
                     try await authority.confirm(ChangeReview(name: pin.name, effect: effect))
                 })
+        } catch Refusal.stale {
+            return try status("instanceUnavailable")
+        } catch Refusal.unavailable {
+            return try status("windowsUnavailable")
         } catch let reason as Refusal { return try status(String(describing: reason)) } catch {
             return try status("unknown")
         }

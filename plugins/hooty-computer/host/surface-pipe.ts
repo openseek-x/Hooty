@@ -1,5 +1,5 @@
-import type { Intent } from "../contract.ts";
 import { spawn } from "node:child_process";
+import type { Intent } from "../contract.ts";
 import type { SurfacePort } from "./surface.ts";
 // Private, single-request line channel for self tests and signed relays.
 export function endpoint(binary: string, args: string[]) {
@@ -64,7 +64,7 @@ export function endpoint(binary: string, args: string[]) {
 			cmd:
 				| Parameters<SurfacePort["send"]>[0]
 				| { op: "discover"; intent: Intent; query?: string; owner: string }
-				| { op: "connect" | "preflight"; slot: string }
+				| { op: "connect" | "inspect" | "preflight"; slot: string }
 				| { op: "authorize"; slot: string; reason: string },
 		) {
 			return new Promise((resolve, reject) => {
@@ -74,7 +74,9 @@ export function endpoint(binary: string, args: string[]) {
 					Buffer.byteLength(frame) >
 					(cmd.op === "authorize"
 						? 1200
-						: cmd.op === "preflight" || cmd.op === "connect"
+						: cmd.op === "preflight" ||
+								cmd.op === "connect" ||
+								cmd.op === "inspect"
 							? 512
 							: 8192)
 				) {
@@ -90,7 +92,9 @@ export function endpoint(binary: string, args: string[]) {
 							? 135000
 							: "snapshot" in cmd
 								? 42000
-								: cmd.op === "discover" || cmd.op === "connect"
+								: cmd.op === "discover" ||
+										cmd.op === "connect" ||
+										cmd.op === "inspect"
 									? 16000
 									: 10000,
 					),

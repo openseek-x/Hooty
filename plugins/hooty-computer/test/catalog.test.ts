@@ -9,7 +9,7 @@ import { directory, type Transport } from "../host/catalog.ts";
 import { Desk } from "../host/desk.ts";
 
 type Pipe = Awaited<ReturnType<Transport["open"]>>;
-function registry(t: TestContext) {
+function registry(t: TestContext, inventoryOnly = false) {
 	const folder = mkdtempSync(join(tmpdir(), "discovery-"));
 	const state = {
 		owner: "a".repeat(64),
@@ -17,12 +17,14 @@ function registry(t: TestContext) {
 		identity: "b".repeat(64),
 		decision: "granted",
 		opened: "connected",
+		listing: "listed",
 		bad: false,
 	};
 	const steps: string[] = [];
 	let count = 0;
 	const desk = new Desk(folder);
 	const source: Transport = {
+		inventoryOnly,
 		verify() {},
 		dispose() {
 			steps.push("dispose");
@@ -63,7 +65,12 @@ function registry(t: TestContext) {
 						assert.equal(q.slot, state.identity);
 						return { status: state.opened };
 					}
-					if (q.op === "windows") return { status: "listed", windows: [] };
+					if (q.op === "windows" || q.op === "inspect") {
+						if (q.op === "inspect") assert.equal(q.slot, state.identity);
+						return state.listing === "listed"
+							? { status: "listed", windows: [] }
+							: { status: state.listing };
+					}
 					throw Error("unexpected request");
 				},
 			};
@@ -391,6 +398,57 @@ it("desktop: a creation binds this run, forbids re-selection and leaves no bookm
 				: attempt === "missing"
 					? ["observe"]
 					: []),
+		]);
+	}
+});
+
+it("desktop: the inventory-only probe cannot dispatch connect, observation or an action", async (t) => {
+	for (const status of [
+		"listed",
+		"instanceUnavailable",
+		"windowBlocked",
+		"windowsUnavailable",
+		"declined",
+	]) {
+		const { state, steps, first, open, use } = registry(t, true);
+		if (status === "declined") state.decision = status;
+		else state.listing = status;
+		const result = await open(await first());
+		assert.equal(result.status, status === "listed" ? "opened" : status);
+		if (status === "listed") {
+			assert.deepEqual(result.nativeWindows, []);
+			const app = result.targets?.[0]?.app;
+			assert.ok(app);
+			assert.notEqual((await use({ op: "windows", app })).status, "listed");
+		} else assert.equal((await use({ op: "candidates" })).status, "stopped");
+		assert.deepEqual(steps, [
+			"1:discover",
+			"2:discover",
+			"2:authorize",
+			...(status === "declined" ? [] : ["2:inspect"]),
+		]);
+	}
+});
+it("desktop: a proven attach separates list refusal from an uncertain launch; no retry", async (t) => {
+	for (const [opened, listing, expected] of [
+		["connected", "unsupported", "windowBlocked"],
+		["connected", "stale", "windowsUnavailable"],
+		["connected", "unavailable", "windowsUnavailable"],
+		["instanceUnavailable", "listed", "instanceUnavailable"],
+		["unknown", "listed", "unknown"],
+		["connected", "unknown", "unknown"],
+	]) {
+		const { state, steps, first, open, use } = registry(t);
+		state.opened = opened;
+		state.listing = listing;
+		assert.equal((await open(await first())).status, expected);
+		assert.equal((await use({ op: "candidates" })).status, "stopped");
+		assert.deepEqual(steps, [
+			"1:discover",
+			"2:discover",
+			"2:authorize",
+			"2:connect",
+			...(opened === "connected" ? ["2:windows"] : []),
 		]);
 	}
 });
