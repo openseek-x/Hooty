@@ -17,8 +17,8 @@ import {
 	EditIcon,
 	ErrorLine,
 	HistoryIcon,
-	RowNote,
 	type RouteShape,
+	RowNote,
 	thingPage,
 	useAction,
 	useHeld,
@@ -29,9 +29,23 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { messages } from "./messages.ts";
-import { hooty } from "./plugin.ts";
+import styles from "./schedule.module.css";
+import {
+	CRON_MAX,
+	NAME_MAX,
+	PROMPT_MAX,
+	type RunRow,
+	type RunStatus,
+	type ScheduleMode,
+	Schedules,
+	SchedulesKind,
+	SchedulesView,
+	type ScheduleView,
+	scheduleChange,
+	TIMEZONE_MAX,
+} from "./schedule.ts";
 import { localTimeLabel } from "./schedule-cron.ts";
 import {
 	clockText,
@@ -44,20 +58,6 @@ import {
 	WEEKDAY_ORDER,
 	withKind,
 } from "./schedule-frequency.ts";
-import {
-	CRON_MAX,
-	NAME_MAX,
-	PROMPT_MAX,
-	type RunRow,
-	type RunStatus,
-	type ScheduleMode,
-	type ScheduleView,
-	Schedules,
-	SchedulesKind,
-	SchedulesView,
-	TIMEZONE_MAX,
-} from "./schedule.ts";
-import styles from "./schedule.module.css";
 
 /** 页面里的几个地址：列表、新建、修改、运行记录。 */
 export type SchedulesRoute =
@@ -214,7 +214,9 @@ function placeLabel(
 }
 
 function statusWord(
-	t: (key: "scheduleStatusFired" | "scheduleStatusFailed" | "scheduleStatusSkipped" | "scheduleStatusMissed") => string,
+	t: (
+		key: "scheduleStatusFired" | "scheduleStatusFailed" | "scheduleStatusSkipped" | "scheduleStatusMissed",
+	) => string,
 	status: RunStatus,
 ): string {
 	switch (status) {
@@ -272,11 +274,7 @@ function FrequencyText({ cron }: { readonly cron: string }) {
 		case "weekly":
 			return (
 				<>
-					{t(
-						"scheduleEveryWeek",
-						weekdayName(t, frequency.weekday),
-						clockText(frequency.hour, frequency.minute),
-					)}
+					{t("scheduleEveryWeek", weekdayName(t, frequency.weekday), clockText(frequency.hour, frequency.minute))}
 				</>
 			);
 		case "monthly":
@@ -370,14 +368,8 @@ function Existing({
 		);
 	return (
 		<>
-			<h1 className={styles.title}>
-				{kind === "edit" ? t("scheduleEdit") : `${row.name} · ${t("scheduleRuns")}`}
-			</h1>
-			{kind === "edit" ? (
-				<ScheduleForm initial={draftOf(row)} key={row.id} onDone={onDone} />
-			) : (
-				<Runs row={row} />
-			)}
+			<h1 className={styles.title}>{kind === "edit" ? t("scheduleEdit") : `${row.name} · ${t("scheduleRuns")}`}</h1>
+			{kind === "edit" ? <ScheduleForm initial={draftOf(row)} key={row.id} onDone={onDone} /> : <Runs row={row} />}
 		</>
 	);
 }
@@ -400,12 +392,7 @@ function ScheduleList({
 	const links = useLinks();
 	if (hold.kind === "loading") return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (hold.kind === "unavailable")
-		return (
-			<RowNote>
-				{hold.why ?? t("scheduleOwnerOnly")}
-			</RowNote>
-		);
+	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleOwnerOnly")}</RowNote>;
 	if (held === undefined) return <RowNote>{t("scheduleOwnerOnly")}</RowNote>;
 	const { list, editable } = held.data;
 	const rows = list.rows;
@@ -564,10 +551,20 @@ function ScheduleList({
 
 function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly onDone: () => void }) {
 	const { t } = useMessages(messages);
+	const [opened] = useState(initial);
 	const [draft, setDraft] = useState(initial);
+	const formId = useId();
+	const shown = useRef(false);
+	useEffect(() => {
+		shown.current = true;
+		return () => {
+			shown.current = false;
+		};
+	}, []);
 	const hold = useHeld(Schedules, {}, READ);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
+	const editable = held?.data.editable === true;
 	const projects = useProjects();
 	const gone = draft.place !== PI_WORKSPACE && !projects.some((project) => project.id === draft.place);
 	const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((now) => ({ ...now, [key]: value }));
@@ -583,7 +580,7 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 		setFrequency({ ...frequency, minute });
 	};
 	const save = async () => {
-		if (held === undefined || action.pending) return;
+		if (held === undefined || !editable || action.pending) return;
 		const fields = {
 			name: draft.name,
 			prompt: draft.prompt,
@@ -593,11 +590,12 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 			place: draft.place,
 			enabled: draft.enabled,
 		};
+		const { id } = opened;
 		const result =
-			draft.id === undefined
+			id === undefined
 				? await action.run((ctx) => held.plain.create(fields, ctx))
-				: await action.run((ctx) => held.plain.update({ id: draft.id as string, ...fields }, ctx));
-		if (result.kind === "done") onDone();
+				: await action.run((ctx) => held.plain.update(scheduleChange(id, opened, fields), ctx));
+		if (result.kind === "done" && shown.current) onDone();
 	};
 	return (
 		<form
@@ -608,20 +606,22 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 				void save();
 			}}
 		>
-			<label className={styles.field}>
+			<label className={styles.field} htmlFor={`${formId}-name`}>
 				<span className={styles.label}>{t("scheduleName")}</span>
 				<Input
 					data-hooty-schedule-field="name"
+					id={`${formId}-name`}
 					maxLength={NAME_MAX}
 					onChange={(event) => set("name", event.target.value)}
 					placeholder={t("scheduleNamePlaceholder")}
 					value={draft.name}
 				/>
 			</label>
-			<label className={styles.field}>
+			<label className={styles.field} htmlFor={`${formId}-prompt`}>
 				<span className={styles.label}>{t("schedulePrompt")}</span>
 				<TextArea
 					data-hooty-schedule-field="prompt"
+					id={`${formId}-prompt`}
 					maxLength={PROMPT_MAX}
 					onValueChange={(value) => set("prompt", value)}
 					placeholder={t("schedulePromptPlaceholder")}
@@ -653,7 +653,8 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 							className={styles.select}
 							data-hooty-schedule-field="weekday"
 							onChange={(event) => {
-								if (frequency.kind === "weekly") setFrequency({ ...frequency, weekday: Number(event.target.value) });
+								if (frequency.kind === "weekly")
+									setFrequency({ ...frequency, weekday: Number(event.target.value) });
 							}}
 							value={frequency.weekday}
 						>
@@ -670,7 +671,8 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 							className={styles.select}
 							data-hooty-schedule-field="day"
 							onChange={(event) => {
-								if (frequency.kind === "monthly") setFrequency({ ...frequency, day: Number(event.target.value) });
+								if (frequency.kind === "monthly")
+									setFrequency({ ...frequency, day: Number(event.target.value) });
 							}}
 							value={frequency.day}
 						>
@@ -749,10 +751,11 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 				)}
 			</div>
 			<div className={styles.row}>
-				<label className={styles.field}>
+				<label className={styles.field} htmlFor={`${formId}-timezone`}>
 					<span className={styles.label}>{t("scheduleTimezone")}</span>
 					<Input
 						data-hooty-schedule-field="timezone"
+						id={`${formId}-timezone`}
 						maxLength={TIMEZONE_MAX}
 						onChange={(event) => set("timezone", event.target.value)}
 						value={draft.timezone}
@@ -791,10 +794,11 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 				</select>
 				<span className={styles.hint}>{t("scheduleModeHint")}</span>
 			</label>
-			<label className={styles.toggle}>
+			<label className={styles.toggle} htmlFor={`${formId}-enabled`}>
 				<Switch.Root
 					checked={draft.enabled}
 					data-hooty-schedule-field="enabled"
+					id={`${formId}-enabled`}
 					onCheckedChange={(on) => set("enabled", on)}
 				>
 					<Switch.Thumb />
@@ -811,7 +815,7 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 				</Button>
 				<Button
 					data-hooty-schedule-submit=""
-					disabled={held === undefined}
+					disabled={!editable || action.pending}
 					hierarchy="primary"
 					pending={action.pending}
 					type="submit"
@@ -855,9 +859,7 @@ function Runs({ row }: { readonly row: ScheduleView }) {
 								<span className={styles.runStatus} data-status={entry.status}>
 									{statusWord(t, entry.status)}
 								</span>
-								<span className={styles.runTime}>
-									{localTimeLabel(entry.scheduledFor, row.timezone)}
-								</span>
+								<span className={styles.runTime}>{localTimeLabel(entry.scheduledFor, row.timezone)}</span>
 							</div>
 							{entry.status === "skipped" ? <p className={styles.hint}>{t("scheduleWhySkipped")}</p> : null}
 							{entry.status === "missed" ? <p className={styles.hint}>{t("scheduleWhyMissed")}</p> : null}

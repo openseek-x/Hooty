@@ -1,8 +1,9 @@
 // 定时任务的页面：侧边栏“新会话”下面有入口；点开画在编码应用的主区域里（左侧边栏保留），能新建（用简单的频率选项）、启停、看运行记录和删除。
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, until } from "@earendil-works/pi-roam/v1";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, within } from "@earendil-works/pi-roam/v1/testing";
+import { Schedules } from "../schedule.ts";
 import { has, open, q, START } from "./open.ts";
 
 const ENTRY = "[data-hooty-schedules]";
@@ -25,7 +26,7 @@ function choose(b: Browser, selector: string, value: string): Promise<void> {
 	);
 }
 
-it("电脑：入口在新会话下面；画在编码应用主区域里，能用简单频率新建、启停、看记录和删除", { skip: BROWSER_SKIP }, async () => {
+it("电脑：从侧边栏进入主区域，新建、启停、看记录和删除", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(DESKTOP);
 	const b = page.browser;
 	try {
@@ -108,6 +109,56 @@ it("电脑：入口在新会话下面；画在编码应用主区域里，能用�
 		await page.close(context);
 	}
 });
+
+for (const viewport of [DESKTOP, PHONE]) {
+	it(
+		`${viewport === PHONE ? "手机" : "电脑"}：编辑期间另一端更改提示词并停用，保存名称不会覆盖它`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const page = await open(viewport);
+			const b = page.browser;
+			try {
+				const other = await page.server.client(page.as, context);
+				await other.root(async (ctx) => {
+					const tasks = await ctx.get(Schedules, {});
+					await tasks.create(
+						{
+							name: "周报",
+							prompt: "旧内容",
+							place: PI_WORKSPACE,
+							mode: "new",
+							cron: "0 8 * * 1",
+							timezone: "UTC",
+							enabled: true,
+						},
+						ctx,
+					);
+					const list = await until(tasks.list, (value) => value.rows.length === 1, within("the task", ctx));
+					const id = list.rows[0]!.id;
+					await page.open("/");
+					await b.wait(has(START));
+					if (viewport === PHONE) await b.click("[data-coding-rail-open]");
+					await b.click(ENTRY);
+					await b.click("[data-hooty-schedule-edit]");
+					await b.wait(`${q(PROMPT)}?.value==="旧内容"`);
+					const prompt = "新版提示词".repeat(200);
+					await tasks.update({ id, fields: { enabled: false, prompt } }, ctx);
+					await b.type(NAME, "新");
+					await b.click("[data-hooty-schedule-submit]");
+					await b.wait(`${q(CARD)}?.querySelector("h3")?.textContent.includes("新")`);
+					assert.equal(
+						await b.evaluate(`${q("[data-hooty-schedule-toggle]")}.getAttribute("aria-checked")`),
+						"false",
+					);
+					assert.equal(await b.evaluate(`${q(CARD)}.querySelector("p").textContent`), prompt);
+					assert.deepEqual(b.errors, []);
+				}, context);
+			} finally {
+				await page.close(context);
+			}
+		},
+	);
+}
 
 it("手机：抽屉里也有入口，点开是定时任务页面，返回回到新会话", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(PHONE);

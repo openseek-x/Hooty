@@ -16,6 +16,7 @@ import {
 	type SessionId,
 	until,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
@@ -31,9 +32,10 @@ import {
 	type TestServer,
 	testModelProvider,
 	testServer,
+	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type ScheduleInput, type ScheduleView, Schedules } from "../schedule.ts";
+import { RUNS_KEPT, type ScheduleInput, Schedules, type ScheduleView } from "../schedule.ts";
 import { checkDue, ScheduleStore } from "../schedule-server.ts";
 
 const HOOTY = join(import.meta.dirname, "..");
@@ -54,7 +56,10 @@ beforeEach(async () => {
 });
 
 /** 一个项目，会话默认用 `provider` 的 faux-1 模型。 */
-async function makeProject(name: string, provider: Awaited<ReturnType<typeof testModelProvider>>): Promise<WorkspaceId> {
+async function makeProject(
+	name: string,
+	provider: Awaited<ReturnType<typeof testModelProvider>>,
+): Promise<WorkspaceId> {
 	return asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const by = { kind: "person", person: owner.person } as const;
@@ -82,10 +87,8 @@ const input = (change: Partial<ScheduleInput> = {}): ScheduleInput => ({
 
 const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => t.host.root(fn, context);
 
-const as = async <T>(
-	who: PagePerson | PiRoamPrincipal,
-	fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
-): Promise<T> => (await t.client(who as PiRoamPrincipal, context)).root(fn, context);
+const as = async <T>(who: PagePerson | PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> =>
+	(await t.client(who as PiRoamPrincipal, context)).root(fn, context);
 
 async function create(change: Partial<ScheduleInput> = {}): Promise<string> {
 	return as(owner, async (ctx) => {
@@ -99,11 +102,7 @@ async function create(change: Partial<ScheduleInput> = {}): Promise<string> {
 async function rowOf(id: string): Promise<ScheduleView> {
 	return as(owner, async (ctx) => {
 		const s = await ctx.get(Schedules, {});
-		const list = await until(
-			s.list,
-			({ rows }) => rows.some((row) => row.id === id),
-			within("the task", ctx),
-		);
+		const list = await until(s.list, ({ rows }) => rows.some((row) => row.id === id), within("the task", ctx));
 		return list.rows.find((row) => row.id === id)!;
 	});
 }
@@ -111,11 +110,7 @@ async function rowOf(id: string): Promise<ScheduleView> {
 async function waitRow(id: string, done: (row: ScheduleView) => boolean, what: string): Promise<ScheduleView> {
 	return as(owner, async (ctx) => {
 		const s = await ctx.get(Schedules, {});
-		const list = await until(
-			s.list,
-			({ rows }) => rows.some((row) => row.id === id && done(row)),
-			within(what, ctx),
-		);
+		const list = await until(s.list, ({ rows }) => rows.some((row) => row.id === id && done(row)), within(what, ctx));
 		return list.rows.find((row) => row.id === id)!;
 	});
 }
@@ -128,18 +123,9 @@ async function moveNextRun(id: string, at: number): Promise<void> {
 		assert.ok(row !== null);
 		await store.update(
 			{
-				change: {
-					id,
-					name: row.name,
-					prompt: row.prompt,
-					cron: row.cron,
-					timezone: row.timezone,
-					mode: row.mode,
-					place: row.place,
-					enabled: row.enabled,
-				},
+				change: { id, fields: { enabled: row.enabled } },
 				owner: owner.person,
-				nextRunAt: epochOf(at),
+				plan: { cron: row.cron, timezone: row.timezone, nextRunAt: epochOf(at) },
 			},
 			ctx,
 		);
@@ -243,18 +229,189 @@ it("同一个会话：两次运行都在一个会话里继续", async () => {
 	await as(owner, async (ctx) => (await ctx.get(Schedules, {})).runNow({ id }, ctx));
 	await waitRow(
 		id,
-		(each) => each.lastStatus === "fired" && each.lastSession === first.session && each.lastStartedAt > first.lastStartedAt,
+		(each) =>
+			each.lastStatus === "fired" && each.lastSession === first.session && each.lastStartedAt > first.lastStartedAt,
 		"the second run",
 	);
 	const answer = await lastAnswer(first.session, 2);
 	assert.equal(answer.text, "hooty-answer");
 });
 
+it("更换项目或移走会话后，只向任务当前项目下的会话投递", async () => {
+	const provider = await testModelProvider(t, { workspace: pi, by: owner, name: "B", script: ["项目 B"] }, context);
+	const other = await makeProject("B", provider);
+	const id = await create({ mode: "same" });
+	await as(owner, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		await tasks.runNow({ id }, ctx);
+		const first = await rowOf(id);
+		await lastAnswer(first.session);
+		await tasks.update({ id, fields: { place: other } }, ctx);
+		// 模拟旧项目的投递结果在改项目后才写回。
+		const finishFirst = () =>
+			asServer(async (root) =>
+				(await root.get(ScheduleStore, {})).settle(
+					{
+						id,
+						scheduledFor: first.lastScheduledFor,
+						status: "fired",
+						error: "",
+						session: first.session,
+						place: first.place,
+						mode: first.mode,
+					},
+					root,
+				),
+			);
+		await finishFirst();
+		assert.equal((await rowOf(id)).session, "");
+		await tasks.runNow({ id }, ctx);
+		const second = await rowOf(id);
+		assert.notEqual(second.session, first.session);
+		assert.equal((await ctx.get(Workspace, { workspace: second.session })).info.value.parent, other);
+		assert.equal((await lastAnswer(second.session)).text, "项目 B");
+		await finishFirst();
+		assert.equal((await rowOf(id)).lastSession, second.session);
+
+		const store = await thingsStore(t.host, ctx);
+		await store.moveWorkspace({ parent: other, workspace: second.session, to: home }, ctx);
+		await tasks.runNow({ id }, ctx);
+		const third = await rowOf(id);
+		assert.notEqual(third.session, second.session);
+		assert.equal((await ctx.get(Workspace, { workspace: third.session })).info.value.parent, other);
+		assert.equal((await lastAnswer(third.session)).text, "项目 B");
+	});
+});
+
+it("旧扫描在停用、重设同一时刻、修改内容或时间之后都不能占位", async () => {
+	const id = await create();
+	const at = epochOf(epochNow() - 60_000);
+	await moveNextRun(id, at);
+	await asServer(async (ctx) => {
+		const store = await ctx.get(ScheduleStore, {});
+		const [scanned] = await store.due({ now: epochNow() }, ctx);
+		assert.ok(scanned);
+		const claim = (row: ScheduleView) =>
+			store.claim(
+				{
+					id,
+					scheduledFor: at,
+					status: "fired",
+					startedAt: epochNow(),
+					plan: {
+						updatedAt: row.updatedAt,
+						lastScheduledFor: row.lastScheduledFor,
+						lastSession: row.lastSession,
+						nextRunAt: epochOf(at + 3_600_000),
+					},
+				},
+				ctx,
+			);
+		await as(owner, async (client) => {
+			const tasks = await client.get(Schedules, {});
+			await tasks.setEnabled({ id, enabled: false }, client);
+			assert.equal(await claim(scanned), null);
+			assert.equal((await store.get({ id }, ctx))?.nextRunAt, 0);
+			await tasks.setEnabled({ id, enabled: true }, client);
+			await moveNextRun(id, at);
+			assert.equal(await claim(scanned), null);
+			const current = await rowOf(id);
+			const changed = await tasks.update({ id, fields: { prompt: "改过的提示词" } }, client);
+			assert.equal(changed.nextRunAt, at);
+			assert.equal(await claim(current), null);
+			const moved = await tasks.update({ id, fields: { cron: "0 12 * * *" } }, client);
+			assert.equal(await claim(changed), null);
+			assert.ok(moved.nextRunAt > epochNow());
+			assert.equal((await store.get({ id }, ctx))?.nextRunAt, moved.nextRunAt);
+			assert.deepEqual(await tasks.runs({ id }, client), []);
+		});
+	});
+});
+
+it("时区计算期间频率已变，拒绝写入按旧频率算出的时间", async () => {
+	const id = await create();
+	const first = await rowOf(id);
+	const saved = await as(owner, async (ctx) =>
+		(await ctx.get(Schedules, {})).update({ id, fields: { cron: "0 15 * * *" } }, ctx),
+	);
+	await asServer(async (ctx) => {
+		const store = await ctx.get(ScheduleStore, {});
+		await assert.rejects(
+			store.update(
+				{
+					owner: owner.person,
+					change: { id, fields: { timezone: "UTC" } },
+					plan: { cron: first.cron, timezone: "UTC", nextRunAt: first.nextRunAt },
+				},
+				ctx,
+			),
+			refusedWith("invalid", "scheduleTimingChanged"),
+		);
+		assert.deepEqual(await store.get({ id }, ctx), saved);
+	});
+});
+
+it("两端分别停用和改名，且改名不推迟已到期的任务", async () => {
+	const id = await create();
+	const due = epochOf(epochNow() - 60_000);
+	await moveNextRun(id, due);
+	await as(owner, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		const renamed = await tasks.update({ id, fields: { name: "月报" } }, ctx);
+		assert.equal(renamed.nextRunAt, due);
+		await as(owner, async (other) => (await other.get(Schedules, {})).setEnabled({ id, enabled: false }, other));
+		const saved = await tasks.update({ id, fields: { name: "周报" } }, ctx);
+		assert.equal(saved.enabled, false);
+		assert.equal(saved.nextRunAt, 0);
+		assert.equal(saved.name, "周报");
+		await tasks.runNow({ id }, ctx);
+		const manual = await rowOf(id);
+		assert.equal(manual.lastStatus, "fired");
+		assert.equal(manual.nextRunAt, 0);
+		assert.equal(manual.enabled, false);
+	});
+});
+
+it("只在超过上限时清理最早的运行记录，重启后仍按计划时间去重", async () => {
+	const id = await create({ enabled: false });
+	const begin = epochNow() - RUNS_KEPT;
+	const claim = async (index: number) =>
+		asServer(async (ctx) => {
+			const at = epochOf(begin + index);
+			return (await ctx.get(ScheduleStore, {})).claim({ id, scheduledFor: at, startedAt: at, status: "fired" }, ctx);
+		});
+	for (let index = 0; index < RUNS_KEPT; index++) assert.ok(await claim(index));
+	const latest = await as(owner, async (ctx) => (await ctx.get(Schedules, {})).runs({ id }, ctx));
+	assert.equal(latest.length, 20);
+	assert.equal(latest[0]!.scheduledFor, begin + RUNS_KEPT - 1);
+	t = await t.restart(context);
+	assert.equal(await claim(0), null);
+	assert.ok(await claim(RUNS_KEPT));
+	assert.equal(await claim(1), null);
+	assert.ok(await claim(0));
+	assert.equal(await claim(1), null);
+});
+
+it("手动运行恰好占了计划时间，自动扫描不重复投递且能继续调度", async () => {
+	const id = await create();
+	const at = epochOf(epochNow() - 60_000);
+	await moveNextRun(id, at);
+	await asServer(async (ctx) => {
+		const store = await ctx.get(ScheduleStore, {});
+		await store.claim({ id, scheduledFor: at, startedAt: at, status: "fired" }, ctx);
+		await tick();
+		const row = await store.get({ id }, ctx);
+		assert.ok(row && row.nextRunAt > epochNow());
+		assert.equal(row.lastSession, "");
+		assert.equal((await store.runRows({ schedule: id }, ctx)).length, 1);
+	});
+});
+
 it("同一个计划时间只占一次：重复扫描不会触发两次", async () => {
 	const id = await create();
 	const at = epochOf(epochNow() - 60_000);
 	await moveNextRun(id, at);
-	await tick();
+	await Promise.all([tick(), tick()]);
 	await tick();
 	const row = await waitRow(id, (each) => each.lastStatus === "fired", "the fired run");
 	assert.equal(row.lastScheduledFor, at);
@@ -321,6 +478,39 @@ it("上一轮还在跑就跳过；跑完后再到期照常运行", async () => {
 	);
 	assert.equal(fired.session, session);
 	assert.equal((await lastAnswer(session, 2)).text, "hooty-answer");
+});
+
+it("每次新建：连续跳过超过历史保留上限，仍能识别等待审批的会话", async () => {
+	const provider = await testModelProvider(
+		t,
+		{ workspace: pi, by: owner, name: "Busy", script: [callAnswer("bash", { command: "rm a.txt" }), "hooty-answer"] },
+		context,
+	);
+	const place = await makeProject("Busy", provider);
+	await writeFile(join(folder, "a.txt"), "x");
+	const id = await create({ mode: "new", place });
+	await as(owner, async (ctx) => (await ctx.get(Schedules, {})).runNow({ id }, ctx));
+	const asked = await question();
+	const first = await rowOf(id);
+	const begin = epochNow() - 120_000;
+	for (let index = 0; index <= RUNS_KEPT; index++) {
+		await moveNextRun(id, begin + index);
+		await tick();
+	}
+	const skipped = await rowOf(id);
+	assert.equal(skipped.lastScheduledFor, begin + RUNS_KEPT);
+	assert.equal(skipped.lastStatus, "skipped");
+	assert.equal(skipped.lastSession, first.lastSession);
+	await as(owner, async (ctx) => (await ctx.get(Request, { request: asked.request })).decline!({}, ctx));
+	await lastAnswer(first.lastSession);
+	await moveNextRun(id, epochNow() - 60_000);
+	await tick();
+	const next = await rowOf(id);
+	assert.equal(next.lastStatus, "fired");
+	assert.notEqual(next.lastSession, first.lastSession);
+	const again = await question();
+	await as(owner, async (ctx) => (await ctx.get(Request, { request: again.request })).decline!({}, ctx));
+	await lastAnswer(next.lastSession);
 });
 
 it("删除任务连同运行记录一起删掉", async () => {

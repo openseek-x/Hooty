@@ -13,11 +13,12 @@ import {
 	method,
 	obj,
 	oneOf,
+	opt,
 	PersonId,
 	Server,
 	SessionId,
-	str,
 	type Static,
+	str,
 	type ThingKind,
 	viewer,
 	WorkspaceId,
@@ -58,9 +59,36 @@ const SCHEDULE_FIELDS = {
 export const ScheduleInput = obj(SCHEDULE_FIELDS);
 export type ScheduleInput = Static<typeof ScheduleInput>;
 
-/** 修改任务：任务编号加要改的内容。 */
-export const ScheduleChange = obj({ id: str(), ...SCHEDULE_FIELDS });
+/** 只传本次编辑过的字段，避免旧表单覆盖另一端刚保存的设置。 */
+export const ScheduleChange = obj({
+	id: str(),
+	fields: obj({
+		name: opt(SCHEDULE_FIELDS.name),
+		prompt: opt(SCHEDULE_FIELDS.prompt),
+		cron: opt(SCHEDULE_FIELDS.cron),
+		timezone: opt(SCHEDULE_FIELDS.timezone),
+		mode: opt(SCHEDULE_FIELDS.mode),
+		place: opt(SCHEDULE_FIELDS.place),
+		enabled: opt(SCHEDULE_FIELDS.enabled),
+	}),
+});
 export type ScheduleChange = Static<typeof ScheduleChange>;
+
+/** 以编辑器打开时的值为准，后续列表刷新不改变本次编辑的起点。 */
+export function scheduleChange(id: string, before: ScheduleInput, after: ScheduleInput): ScheduleChange {
+	return {
+		id,
+		fields: {
+			...(before.name !== after.name && { name: after.name }),
+			...(before.prompt !== after.prompt && { prompt: after.prompt }),
+			...(before.cron !== after.cron && { cron: after.cron }),
+			...(before.timezone !== after.timezone && { timezone: after.timezone }),
+			...(before.mode !== after.mode && { mode: after.mode }),
+			...(before.place !== after.place && { place: after.place }),
+			...(before.enabled !== after.enabled && { enabled: after.enabled }),
+		},
+	};
+}
 
 /** 一个任务，给页面看的样子。 */
 const VIEW_FIELDS = {
@@ -108,7 +136,7 @@ export type RunRow = Static<typeof RunRow>;
  * 只有人能连；不是主人时列表为空、改不了。
  */
 export const Schedules = hooty.remote("schedules", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -118,7 +146,7 @@ export const Schedules = hooty.remote("schedules", {
 	},
 	methods: {
 		create: method(ScheduleInput),
-		update: method(ScheduleChange),
+		update: method(ScheduleChange, ScheduleView),
 		remove: method(obj({ id: str() })),
 		setEnabled: method(obj({ id: str(), enabled: bool() })),
 		runNow: method(obj({ id: str() })),

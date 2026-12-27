@@ -19,21 +19,23 @@ import {
 	EpochMs,
 	epochNow,
 	epochOf,
+	epochPlus,
 	eq,
 	type FacetHost,
 	forbidden,
 	gt,
 	type Host,
 	invalid,
+	isChordError,
 	lte,
 	method,
 	NO_TIME,
 	nul,
 	obj,
 	opt,
-	type PiRoamPrincipal,
-	PI_WORKSPACE,
 	PersonId,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	type Reference,
@@ -44,10 +46,18 @@ import {
 	str,
 	union,
 	uuidv7,
+	Workspace,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import {
+	callerKey,
+	makeWorkspace,
+	OwnerAccess,
+	ServerRuntime,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { callerKey, makeWorkspace, OwnerAccess, ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 import {
@@ -57,9 +67,10 @@ import {
 	type RunStatus,
 	ScheduleChange,
 	ScheduleInput,
+	ScheduleMode,
+	type ScheduleRow,
 	Schedules,
 	SchedulesKind,
-	type ScheduleRow,
 	ScheduleView,
 } from "./schedule.ts";
 import { localTimeLabel, nextOccurrence, parseCron, timezoneOk } from "./schedule-cron.ts";
@@ -117,26 +128,40 @@ const RunTable = hooty.table("schedule-runs", {
 
 /** 本插件服务端自己用的存储对象。 */
 export const ScheduleStore = hooty.local("schedule-store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** 主人的全部任务，新的在前（页面实时列表）。 */
 		rows: queries(ScheduleView, { all: obj({ owner: PersonId }) }),
 		create: method(obj({ id: str(), input: ScheduleInput, owner: PersonId, nextRunAt: EpochMs }), nul()),
-		update: method(obj({ change: ScheduleChange, owner: PersonId, nextRunAt: EpochMs }), nul()),
+		update: method(
+			obj({
+				change: ScheduleChange,
+				owner: PersonId,
+				plan: opt(obj({ cron: str(), timezone: str(), nextRunAt: EpochMs })),
+			}),
+			ScheduleView,
+		),
 		remove: method(obj({ id: str(), owner: PersonId }), nul()),
-		setEnabled: method(obj({ id: str(), owner: PersonId, enabled: bool(), nextRunAt: EpochMs }), nul()),
 		get: method(obj({ id: str() }), union([ScheduleView, nul()])),
 		due: method(obj({ now: EpochMs }), arr(ScheduleView)),
 		/**
-		 * 占住计划时间 `scheduledFor`：写一条运行记录并把任务的 nextRunAt 推到下一次；已经有记录时什么都不写，返回 false。
-		 * `nextRunAt` 不传（立即运行）时不动下一次计划时间。
+		 * 自动执行须与扫描时的计划一致。手动运行不传 plan，不推进下一次计划时间。
+		 * 成功时返回占位时的任务，重复或计划已过期时返回 null。
 		 */
 		claim: method(
-			obj({ id: str(), scheduledFor: EpochMs, status: str<RunStatus>(), startedAt: EpochMs, nextRunAt: opt(EpochMs) }),
-			bool(),
+			obj({
+				id: str(),
+				scheduledFor: EpochMs,
+				status: str<RunStatus>(),
+				startedAt: EpochMs,
+				plan: opt(
+					obj({ updatedAt: EpochMs, lastScheduledFor: EpochMs, lastSession: SessionId, nextRunAt: EpochMs }),
+				),
+			}),
+			union([ScheduleView, nul()]),
 		),
-		/** 一次触发结束：更新运行记录和任务的“上次运行”字段；`remember` 为真时同时记下“同一个会话”用的会话。 */
+		/** 结算只更新自己的记录，不能把旧位置的会话绑到新位置。 */
 		settle: method(
 			obj({
 				id: str(),
@@ -144,12 +169,11 @@ export const ScheduleStore = hooty.local("schedule-store", {
 				status: str<RunStatus>(),
 				session: SessionId,
 				error: str(),
-				remember: bool(),
+				place: WorkspaceId,
+				mode: ScheduleMode,
 			}),
 			nul(),
 		),
-		/** 最近一次运行用过的会话（没有则 null），用来判断上一轮是不是还在跑。 */
-		lastSession: method(obj({ schedule: str() }), union([SessionId, nul()])),
 		/** 一个任务最近几次运行记录，新的在前。 */
 		runRows: method(obj({ schedule: str() }), arr(RunRow)),
 	},
@@ -249,24 +273,27 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					});
 					return null;
 				}, ctx),
-			update: ({ change, owner, nextRunAt }, ctx) =>
+			update: ({ change: { id, fields }, owner, plan }, ctx) =>
 				self.tx(async (tx) => {
-					const row = await tx.get(table, { id: change.id });
+					const row = await tx.get(table, { id });
 					if (row === undefined || row.owner !== owner) throw notFound();
-					tx.update(table, { id: change.id }, {
-						name: change.name,
-						prompt: change.prompt,
-						cron: change.cron,
-						timezone: change.timezone,
-						mode: change.mode,
-						place: change.place,
-						enabled: change.enabled,
-						nextRunAt: change.enabled ? nextRunAt : NO_TIME,
-						updatedAt: epochNow(),
-						// 改成每次新建会话后，原来“同一个会话”用的会话不再沿用。
-						...(change.mode === "new" ? { session: "" } : {}),
-					});
-					return null;
+					if (Object.keys(fields).length === 0) return viewOf(row);
+					const merged = { ...row, ...fields };
+					// 时区和频率在事务外计算，另一端改了计算依据就不能写回过期时间。
+					if (plan && (plan.cron !== merged.cron || plan.timezone !== merged.timezone))
+						throw invalid("args", "hooty: scheduled task timing changed", {
+							message: messages.message("scheduleTimingChanged"),
+						});
+					const now = epochNow();
+					const changes = {
+						...fields,
+						nextRunAt: merged.enabled ? (plan?.nextRunAt ?? row.nextRunAt) : NO_TIME,
+						// 同一毫秒内的两次设置变更也要让旧扫描失效。
+						updatedAt: now > row.updatedAt ? now : epochPlus(row.updatedAt, 1),
+						...(merged.place !== row.place || merged.mode !== row.mode ? { session: "", lastSession: "" } : {}),
+					};
+					tx.update(table, { id }, changes);
+					return viewOf({ ...row, ...changes });
 				}, ctx),
 			remove: ({ id, owner }, ctx) =>
 				self.tx(async (tx) => {
@@ -275,13 +302,6 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row.owner !== owner) throw notFound();
 					tx.delete(table, { id });
 					tx.deleteWhere(runs, (row) => eq(row.schedule, id));
-					return null;
-				}, ctx),
-			setEnabled: ({ id, owner, enabled, nextRunAt }, ctx) =>
-				self.tx(async (tx) => {
-					const row = await tx.get(table, { id });
-					if (row === undefined || row.owner !== owner) throw notFound();
-					tx.update(table, { id }, { enabled, nextRunAt: enabled ? nextRunAt : NO_TIME, updatedAt: epochNow() });
 					return null;
 				}, ctx),
 			get: ({ id }, ctx) =>
@@ -300,49 +320,67 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return page.items.map(viewOf);
 				}, ctx),
-			claim: ({ id, scheduledFor, status, startedAt, nextRunAt }, ctx) =>
+			claim: ({ id, scheduledFor, status, startedAt, plan }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
-					if (row === undefined) return false;
-					// 这个计划时间已经有记录了（上一次扫描、重启前已经触发过）：什么都不做。
-					if ((await tx.get(runs, { schedule: id, scheduledFor })) !== undefined) return false;
-					// 只留最近 RUNS_KEPT 条：插入前把更早的删掉。
+					if (row === undefined) {
+						if (plan) return null;
+						throw notFound();
+					}
+					// 扫描和判忙都发生在事务外。停用、改计划或另一轮运行后，旧扫描不再有效。
+					if (
+						plan &&
+						(!row.enabled ||
+							row.nextRunAt !== scheduledFor ||
+							row.updatedAt !== plan.updatedAt ||
+							row.lastScheduledFor !== plan.lastScheduledFor ||
+							row.lastSession !== plan.lastSession)
+					)
+						return null;
+					// 手动运行恰好占了到点的毫秒时，自动任务仍须推进，不能一直卡在这个时间。
+					if ((await tx.get(runs, { schedule: id, scheduledFor })) !== undefined) {
+						if (plan) tx.update(table, { id }, { nextRunAt: plan.nextRunAt });
+						return null;
+					}
+					// 按计划时间保留最新的 RUNS_KEPT 条。迟到的记录不能挤掉较新的手动运行。
 					const kept = await tx.page(runs, runsOf(id), RUNS_KEPT);
-					const oldest = kept.items.at(-1);
-					if (oldest !== undefined)
-						tx.deleteWhere(
-							runs,
-							(row) => and(eq(row.schedule, id), lte(row.scheduledFor, oldest.scheduledFor)),
-						);
-					tx.put(runs, { schedule: id, scheduledFor, status, startedAt, session: "", error: "" });
-					tx.update(table, { id }, {
-						...(nextRunAt === undefined ? {} : { nextRunAt }),
-						lastScheduledFor: scheduledFor,
-						lastStatus: status,
-						lastStartedAt: startedAt,
-						lastSession: "",
-						lastError: "",
-					});
-					return true;
+					const oldest = kept.items[RUNS_KEPT - 1];
+					if (oldest === undefined || scheduledFor > oldest.scheduledFor) {
+						if (oldest) tx.delete(runs, { schedule: id, scheduledFor: oldest.scheduledFor });
+						tx.put(runs, { schedule: id, scheduledFor, status, startedAt, session: "", error: "" });
+					}
+					tx.update(
+						table,
+						{ id },
+						{
+							...(plan && { nextRunAt: plan.nextRunAt }),
+							lastScheduledFor: scheduledFor,
+							lastStatus: status,
+							lastStartedAt: startedAt,
+							lastError: "",
+						},
+					);
+					return viewOf(row);
 				}, ctx),
-			settle: ({ id, scheduledFor, status, session, error, remember }, ctx) =>
+			settle: ({ id, scheduledFor, status, session, error, place, mode }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
 					if (row === undefined) return null;
 					tx.update(runs, { schedule: id, scheduledFor }, { status, session, error });
-					tx.update(table, { id }, {
-						lastStatus: status,
-						lastSession: session,
-						lastError: error,
-						...(remember && session !== "" ? { session } : {}),
-					});
+					if (row.lastScheduledFor !== scheduledFor) return null;
+					const sameTarget = row.place === place && row.mode === mode && session !== "";
+					tx.update(
+						table,
+						{ id },
+						{
+							lastStatus: status,
+							lastError: error,
+							// 独立保留最近一次实际使用的会话，连续跳过和历史淘汰都不会丢掉判忙依据。
+							...(sameTarget && { lastSession: session }),
+							...(sameTarget && mode === "same" && { session }),
+						},
+					);
 					return null;
-				}, ctx),
-			lastSession: ({ schedule }, ctx) =>
-				self.tx(async (tx) => {
-					const page = await tx.page(runs, runsOf(schedule), 10);
-					const found = page.items.find((row) => row.session !== "")?.session;
-					return found === undefined ? null : (found as SessionId);
 				}, ctx),
 			runRows: ({ schedule }, ctx) =>
 				self.tx(async (tx) => {
@@ -376,12 +414,27 @@ function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 				return person;
 			};
 			const deps: Deps = { store, things, host: () => runtime.value.host };
+			const update = async ({ id, fields }: ScheduleChange, ctx: Context) => {
+				const owner = ownerPerson();
+				const clean = checked(fields);
+				if (clean.place !== undefined) await checkPlace(things, clean.place, ctx);
+				const change = { id, fields: clean };
+				if (clean.cron === undefined && clean.timezone === undefined && !clean.enabled)
+					return store.update({ owner, change }, ctx);
+				const row = await store.get({ id }, ctx);
+				if (row === null) throw notFound();
+				const cron = clean.cron ?? row.cron;
+				const timezone = clean.timezone ?? row.timezone;
+				const plan = { cron, timezone, nextRunAt: nextAfter(cron, timezone) };
+				return store.update({ owner, change, plan }, ctx);
+			};
 			return {
 				list,
 				editable,
 				create: async (input, ctx) => {
 					const owner = ownerPerson();
-					const { clean, next } = checked(input);
+					const clean = checked(input);
+					const next = nextAfter(clean.cron, clean.timezone);
 					await checkPlace(things, clean.place, ctx);
 					await store.create(
 						{ id: uuidv7(), input: clean, owner, nextRunAt: clean.enabled ? next : NO_TIME },
@@ -389,34 +442,19 @@ function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return null;
 				},
-				update: async (change, ctx) => {
-					const owner = ownerPerson();
-					const { clean, next } = checked(change);
-					await checkPlace(things, clean.place, ctx);
-					await store.update(
-						{ change: { ...clean, id: change.id }, owner, nextRunAt: clean.enabled ? next : NO_TIME },
-						ctx,
-					);
-					return null;
-				},
+				update,
 				remove: async ({ id }, ctx) => {
 					const owner = ownerPerson();
 					await store.remove({ id, owner }, ctx);
 					return null;
 				},
 				setEnabled: async ({ id, enabled }, ctx) => {
-					const owner = ownerPerson();
-					const row = await store.get({ id }, ctx);
-					if (row === null) throw notFound();
-					const nextRunAt = enabled ? nextAfter(row.cron, row.timezone) : NO_TIME;
-					await store.setEnabled({ id, owner, enabled, nextRunAt }, ctx);
+					await update({ id, fields: { enabled } }, ctx);
 					return null;
 				},
 				runNow: async ({ id }, ctx) => {
 					ownerPerson();
-					const row = await store.get({ id }, ctx);
-					if (row === null) throw notFound();
-					await runNow(deps, row, ctx);
+					await runNow(deps, id, ctx);
 					return null;
 				},
 				runs: async ({ id }, ctx) => {
@@ -427,11 +465,7 @@ function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		{
 			admit: (_params, principal) =>
-				constant(
-					principal.kind === "person"
-						? allow({})
-						: deny("hooty: only people manage scheduled tasks"),
-				),
+				constant(principal.kind === "person" ? allow({}) : deny("hooty: only people manage scheduled tasks")),
 		},
 	);
 }
@@ -492,44 +526,47 @@ async function pass(deps: Deps, ctx: Context): Promise<void> {
 /** 处理一个到期的任务：错过跳过、上一轮还在跑跳过，否则占住这个计划时间并触发。 */
 async function dueOne(deps: Deps, row: ScheduleView, now: EpochMs, ctx: Context): Promise<void> {
 	const scheduledFor = row.nextRunAt;
-	const next = epochOf(nextOccurrence(row.cron, now, row.timezone) ?? 0);
-	if (now - scheduledFor > LATE_MS) {
-		await deps.store.claim({ id: row.id, scheduledFor, status: "missed", startedAt: now, nextRunAt: next }, ctx);
-		return;
-	}
-	if (await previousBusy(deps, row, ctx)) {
-		await deps.store.claim({ id: row.id, scheduledFor, status: "skipped", startedAt: now, nextRunAt: next }, ctx);
-		return;
-	}
-	const claimed = await deps.store.claim(
-		{ id: row.id, scheduledFor, status: "fired", startedAt: now, nextRunAt: next },
-		ctx,
-	);
-	if (!claimed) return;
-	await fire(deps, row, scheduledFor, ctx);
+	const plan = {
+		updatedAt: row.updatedAt,
+		lastScheduledFor: row.lastScheduledFor,
+		lastSession: row.lastSession,
+		nextRunAt: epochOf(nextOccurrence(row.cron, now, row.timezone) ?? 0),
+	};
+	let status: RunStatus = "fired";
+	if (now - scheduledFor > LATE_MS) status = "missed";
+	else if (await previousBusy(deps, row, ctx)) status = "skipped";
+	const claimed = await deps.store.claim({ id: row.id, scheduledFor, status, startedAt: now, plan }, ctx);
+	if (claimed && status === "fired") await fire(deps, claimed, scheduledFor, ctx);
+}
+
+/** 用户可以单独移动会话。归档或删除后，服务端也不能再持有这个工作区。 */
+async function belongsTo(deps: Deps, session: SessionId, workspace: WorkspaceId, ctx: Context): Promise<boolean> {
+	return deps.host().root(async (root) => {
+		try {
+			return (await root.get(Workspace, { workspace: session })).info.value.parent === workspace;
+		} catch (error) {
+			if (isChordError(error, "forbidden")) return false;
+			throw error;
+		}
+	}, ctx);
 }
 
 /** 上一轮是不是还在跑：同一个会话看任务记的会话，每次新建看最近一次运行建的会话。 */
 async function previousBusy(deps: Deps, row: ScheduleView, ctx: Context): Promise<boolean> {
-	const session =
-		row.mode === "same" ? row.session : await deps.store.lastSession({ schedule: row.id }, ctx);
-	if (session === null || session === "") return false;
+	const session = row.mode === "same" ? row.session : row.lastSession;
+	if (session === "") return false;
 	const facts = await deps.things.factsOf({ rows: [session] }, ctx);
 	const summary = facts[0]?.summary as { readonly run?: unknown } | null | undefined;
-	return summary?.run === "busy";
+	if (summary?.run !== "busy") return false;
+	const workspace = row.place === PI_WORKSPACE ? await deps.things.pi({}, ctx) : row.place;
+	return belongsTo(deps, session, workspace, ctx);
 }
 
 /** 立即运行一次：不检查上一轮是否在跑，也不改下一次计划时间。 */
-async function runNow(deps: Deps, row: ScheduleView, ctx: Context): Promise<void> {
+async function runNow(deps: Deps, id: string, ctx: Context): Promise<void> {
 	const scheduledFor = epochNow();
-	const claimed = await deps.store.claim({
-		id: row.id,
-		scheduledFor,
-		status: "fired",
-		startedAt: scheduledFor,
-	}, ctx);
-	if (!claimed) return;
-	await fire(deps, row, scheduledFor, ctx);
+	const claimed = await deps.store.claim({ id, scheduledFor, status: "fired", startedAt: scheduledFor }, ctx);
+	if (claimed) await fire(deps, claimed, scheduledFor, ctx);
 }
 
 /**
@@ -542,10 +579,9 @@ async function fire(deps: Deps, row: ScheduleView, scheduledFor: EpochMs, ctx: C
 	let error = "";
 	try {
 		const owner = await deps.things.owner({}, ctx);
-		// “同一个会话”用过的会话被删掉或归档了：重新建一个。
-		if (session !== "" && (await deps.things.factsOf({ rows: [session] }, ctx)).length === 0) session = "";
+		const workspace = row.place === PI_WORKSPACE ? await deps.things.pi({}, ctx) : row.place;
+		if (session !== "" && !(await belongsTo(deps, session, workspace, ctx))) session = "";
 		if (session === "") {
-			const workspace = row.place === PI_WORKSPACE ? await deps.things.pi({}, ctx) : row.place;
 			const made = await makeWorkspace(
 				deps.things,
 				SessionWorkspace,
@@ -578,7 +614,7 @@ async function fire(deps: Deps, row: ScheduleView, scheduledFor: EpochMs, ctx: C
 	}
 	// 记结果用不会被取消的上下文：服务正在停也不把这一次的记录丢掉。
 	await deps.store.settle(
-		{ id: row.id, scheduledFor, status, session: session as SessionId, error, remember: row.mode === "same" },
+		{ id: row.id, scheduledFor, status, session: session as SessionId, error, place: row.place, mode: row.mode },
 		BACKGROUND_CONTEXT,
 	);
 }
@@ -602,34 +638,35 @@ function sessionName(row: ScheduleView, scheduledFor: number): string {
 	return stamp === "" ? base : `${base} · ${stamp}`;
 }
 
-/** 检查并整理页面提交的内容，同时算出下一次触发时间。 */
-function checked<T extends ScheduleInput>(input: T): { readonly clean: T; readonly next: EpochMs } {
-	const name = input.name.trim();
+/** 新建和局部编辑共用同一套校验规则，未提交的字段留给事务里的当前值。 */
+function checked<T extends ScheduleChange["fields"]>(input: T): T {
+	const name = input.name?.trim();
 	if (name === "")
 		throw invalid("args", "hooty: a scheduled task needs a name", {
 			message: messages.message("scheduleNameNeeded"),
 		});
-	const prompt = input.prompt.trim();
+	const prompt = input.prompt?.trim();
 	if (prompt === "")
 		throw invalid("args", "hooty: a scheduled task needs something to do", {
 			message: messages.message("schedulePromptNeeded"),
 		});
-	const cron = input.cron.trim();
-	if (!parseCron(cron).ok)
+	const cron = input.cron?.trim();
+	if (cron !== undefined && !parseCron(cron).ok)
 		throw invalid("args", "hooty: the schedule isn't a valid cron expression", {
 			message: messages.message("scheduleCronInvalid"),
 		});
-	const timezone = input.timezone.trim();
-	if (!timezoneOk(timezone))
+	const timezone = input.timezone?.trim();
+	if (timezone !== undefined && !timezoneOk(timezone))
 		throw invalid("args", "hooty: unknown timezone", {
 			message: messages.message("scheduleTimezoneInvalid"),
 		});
-	const next = nextOccurrence(cron, epochNow(), timezone);
-	if (next === null)
-		throw invalid("args", "hooty: the schedule never comes due", {
-			message: messages.message("scheduleCronNever"),
-		});
-	return { clean: { ...input, name, prompt, cron, timezone }, next: epochOf(next) };
+	return {
+		...input,
+		...(name !== undefined && { name }),
+		...(prompt !== undefined && { prompt }),
+		...(cron !== undefined && { cron }),
+		...(timezone !== undefined && { timezone }),
+	};
 }
 
 /** 规则从现在起下一次触发的时间。 */
