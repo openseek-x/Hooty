@@ -242,6 +242,7 @@ export function surfaceView(x: unknown, window: string): x is View {
 	return true;
 }
 const connectionRefusals = new Set([
+	"documentIdentity", // Bound inspection stopped before entering the control tree.
 	"windowBlocked",
 	"windowsUnavailable",
 	"instanceUnavailable",

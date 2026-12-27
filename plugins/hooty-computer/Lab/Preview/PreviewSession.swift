@@ -10,9 +10,15 @@ public enum PreviewSession {
         guard getuid() == geteuid(), geteuid() != 0, Bundle.main.bundleIdentifier == PreviewPin.identifier,
             (try? PreviewTrust.inspect()) != nil
         else { exit(77) }
-        let trial = PreviewPin.identifier == "local.hooty.preview3"
+        let command: String
+        switch PreviewPin.identifier {
+        case "local.hooty.preview2": command = "--preview-inspect"
+        case "local.hooty.preview3": command = "--preview-fill"
+        case "local.hooty.preview4": command = "--preview-audit"
+        default: exit(77)
+        }
         if args == ["--preview-check"] || args == ["--preview-cli"]
-            || args == [trial ? "--preview-fill" : "--preview-inspect"]
+            || args == [command]
         {
             let mode = String(args[0].dropFirst("--preview-".count))
             Task.detached {
@@ -29,7 +35,8 @@ public enum PreviewSession {
         // The app must not attach to the everyday Pi if opened by accident.
         let home = URL.homeDirectory
         var st = stat()
-        guard !trial, args == ["--preview-workbench"], home.path == PreviewPin.home,
+        guard PreviewPin.identifier == "local.hooty.preview2", args == ["--preview-workbench"],
+            home.path == PreviewPin.home,
             ProcessInfo.processInfo.environment["HOME"] == home.path,
             ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] == home.path,
             ProcessInfo.processInfo.environment["TMPDIR"] == home.path + "/",
@@ -64,7 +71,7 @@ public enum PreviewSession {
         }
         let outcome = try await ChildProcess.run(
             copy.node, [script.path, mode], environment: environment, directory: scratch,
-            keepOutput: true, deadline: .seconds(mode == "fill" ? 250 : mode == "inspect" ? 180 : 60),
+            keepOutput: true, deadline: .seconds(mode == "fill" ? 250 : mode == "check" ? 60 : 180),
             computer: { ComputerLaunch.witness(for: copy, payload: payload, root: root) })
         // Only fixed diagnostics may leave this isolated session.
         let markers = [
@@ -73,15 +80,16 @@ public enum PreviewSession {
             "labelUnavailable", "sensitiveField", "interface_changed", "actionExpired", "actionDeclined",
             "actionNotVisible", "no_selection", "verified_fill", "postcheck_failed", "wrong_window", "no_editor",
             "windowBlocked", "windowsUnavailable", "instanceUnavailable",
-            "ready", "listed", "inspected", "declined", "missing_system_permission", "panel_not_visible",
+            "ready", "listed", "inspected", "diagnosed", "declined", "missing_system_permission",
+            "panel_not_visible",
             "host_unavailable", "locked", "foreground", "permission_unavailable", "expired", "uncertain",
             "unavailable", "blocked", "no_witness", "worker_failure", "catalog_changed", "not_found",
             "unsupported", "outOfScope", "stopped", "busy", "unknown", "empty", "permissionRevoked", "stale",
         ]
         let lines = String(decoding: outcome.output, as: UTF8.self).split(separator: "\n").map(String.init)
         for line in lines where markers.contains(line) { print("preview: " + line) }
-        guard outcome.end == .exited(0),
-            lines.last == (mode == "fill" ? "verified_fill" : mode == "inspect" ? "inspected" : "listed")
+        let expected = ["check": "listed", "fill": "verified_fill", "inspect": "inspected", "audit": "diagnosed"]
+        guard outcome.end == .exited(0), let marker = expected[mode], lines.last == marker
         else { return 79 }
         return 0
     }

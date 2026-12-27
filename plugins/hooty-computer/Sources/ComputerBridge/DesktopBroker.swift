@@ -18,9 +18,13 @@ import ComputerCore
         let trust = try DesktopTrust.inspect()
         try PilotChannel.checkBundle()
         if args.isEmpty {
-            guard getppid() == 1, NativePermission.unlocked() else { throw Refusal.outOfScope }
-            GrantManager(store: GrantStore()).show()
-            return
+            #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_AUDIT
+                throw Refusal.outOfScope
+            #else
+                guard getppid() == 1, NativePermission.unlocked() else { throw Refusal.outOfScope }
+                GrantManager(store: GrantStore()).show()
+                return
+            #endif
         }
         if args == ["--witness"] {
             try DesktopWitness.run(trust)
@@ -75,7 +79,11 @@ import ComputerCore
         guard items.count == 1, let pin = items.first, first["query"] == pin.name,
             auth.count == 3, auth["op"] == "authorize", auth["slot"] == pin.identity, let reason = auth["reason"]
         else { return try status("outOfScope") }
-        #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_TRIAL
+        #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_AUDIT
+            guard let document = try? AuditGuard.check(pin, reason: reason) else {
+                return try status("outOfScope")
+            }
+        #elseif HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_TRIAL
             guard let document = try? FillGuard.check(pin, reason: reason) else { return try status("outOfScope") }
         #endif
         let authority = try DesktopPermission(pin: pin, host: trust.digest, owner: owner)
@@ -88,47 +96,62 @@ import ComputerCore
             return try status("outOfScope")
         }
         let app = UserApplication(pin: pin, permitted: authority.require)
-        let driver: AXSurface
-        do {
-            #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_TRIAL
-                guard operation == "connect" else { return try status("outOfScope") }
-                driver = try await FillGuard.attach(app, authority, document: document)
-            #else
-                try await app.connect(allowLaunch: operation == "connect")
-                if operation == "inspect" {
-                    // Explicitly narrower than connect: no launch, editor tree,
-                    // action callbacks, command loop, or second request.
-                    let listing = try AXSurface(verify: app.requireInstance)
-                    defer { listing.stop() }
-                    let windows: [Surface.Window]
-                    do { windows = try listing.list() } catch Refusal.unsupported {
-                        return try status("windowBlocked")
-                    } catch Refusal.unavailable { return try status("windowsUnavailable") } catch Refusal.stale {
-                        return try status("windowsUnavailable")
+        #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_AUDIT
+            guard operation == "inspect" else { return try status("outOfScope") }
+            do {
+                let windows = try await AuditGuard.inspect(app, authority, document: document)
+                return try reply(Inventory(windows: windows))
+            } catch Refusal.unsupported { return try status("windowBlocked") } catch Refusal.unavailable {
+                return try status("windowsUnavailable")
+            } catch Refusal.stale { return try status("instanceUnavailable") } catch let reason as Refusal {
+                return try status(String(describing: reason))
+            } catch {
+                return try status("windowsUnavailable")
+            }
+        #else
+            let driver: AXSurface
+            do {
+                #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_TRIAL
+                    guard operation == "connect" else { return try status("outOfScope") }
+                    driver = try await FillGuard.attach(app, authority, document: document)
+                #else
+                    try await app.connect(allowLaunch: operation == "connect")
+                    if operation == "inspect" {
+                        // Explicitly narrower than connect: no launch, editor tree,
+                        // action callbacks, command loop, or second request.
+                        let listing = try AXSurface(verify: app.requireInstance)
+                        defer { listing.stop() }
+                        let windows: [Surface.Window]
+                        do { windows = try listing.list() } catch Refusal.unsupported {
+                            return try status("windowBlocked")
+                        } catch Refusal.unavailable { return try status("windowsUnavailable") } catch Refusal.stale
+                        {
+                            return try status("windowsUnavailable")
+                        }
+                        try authority.require()
+                        return try reply(Inventory(windows: windows))
                     }
-                    try authority.require()
-                    return try reply(Inventory(windows: windows))
-                }
-                driver = try AXSurface(
-                    verify: app.requireInstance,
-                    review: { change in
-                        try await authority.review(change)
-                    },
-                    menuReview: { command in
-                        try await authority.confirm(ChangeReview(name: pin.name, command: command))
-                    },
-                    effectReview: { effect in
-                        try await authority.confirm(ChangeReview(name: pin.name, effect: effect))
-                    })
-            #endif
-        } catch Refusal.stale {
-            return try status("instanceUnavailable")
-        } catch Refusal.unavailable {
-            return try status("windowsUnavailable")
-        } catch let reason as Refusal { return try status(String(describing: reason)) } catch {
-            return try status("unknown")
-        }
-        try status("connected")
-        try await SurfaceWire.serve(driver)
+                    driver = try AXSurface(
+                        verify: app.requireInstance,
+                        review: { change in
+                            try await authority.review(change)
+                        },
+                        menuReview: { command in
+                            try await authority.confirm(ChangeReview(name: pin.name, command: command))
+                        },
+                        effectReview: { effect in
+                            try await authority.confirm(ChangeReview(name: pin.name, effect: effect))
+                        })
+                #endif
+            } catch Refusal.stale {
+                return try status("instanceUnavailable")
+            } catch Refusal.unavailable {
+                return try status("windowsUnavailable")
+            } catch let reason as Refusal { return try status(String(describing: reason)) } catch {
+                return try status("unknown")
+            }
+            try status("connected")
+            try await SurfaceWire.serve(driver)
+        #endif
     }
 }

@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [app, hash] = process.argv.slice(2);
-const id = app.endsWith("/Hooty Preview 3.app")
-	? "local.hooty.preview3"
-	: "local.hooty.preview2";
+const edition = /\/Hooty Preview ([234])\.app$/.exec(app);
+assert.ok(edition);
+const id = `local.hooty.preview${edition[1]}`;
 const helper = join(app, "Contents/Helpers/Hooty Computer.app");
 const source = readFileSync(
 	join(
@@ -31,6 +31,18 @@ const { inventoryOnly, registration, verifySignature } = await load(
 	"pinned",
 );
 assert.equal(inventoryOnly, true);
+if (edition[1] === "4") {
+	const saved = process.argv;
+	try {
+		for (const mode of ["audit", "fill", "connect", "launch", "server"]) {
+			process.argv = [process.execPath, saved[1], mode];
+			const alternate = await load(source, `check-${mode}`);
+			assert.equal(alternate.inventoryOnly, true);
+		}
+	} finally {
+		process.argv = saved;
+	}
+}
 const row = {
 	application: app,
 	hash,
@@ -44,12 +56,9 @@ for (const invalid of [
 	{ id: "com.hooty.app.dev" },
 	{ id: "local.hooty.ConsentPilot" },
 	{ id: "local.hooty.preview" },
-	{
-		id:
-			id === "local.hooty.preview3"
-				? "local.hooty.preview2"
-				: "local.hooty.preview3",
-	},
+	...[2, 3, 4]
+		.filter((x) => x !== Number(edition[1]))
+		.map((n) => ({ id: `local.hooty.preview${n}` })),
 	{ approval: "approved" },
 	{ application: `${app}.copy` },
 	{ team: "OTHERTRIAL" },

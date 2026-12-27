@@ -16,7 +16,7 @@ import {
 import "@earendil-works/pi-roam/v1/testing/register";
 if (
 	process.argv.length !== 3 ||
-	!["check", "inspect", "fill"].includes(process.argv[2]) ||
+	!["check", "inspect", "fill", "audit"].includes(process.argv[2]) ||
 	process.env.HOOTY_COMPUTER_FD !== "4" ||
 	process.env.NODE_DISABLE_COMPILE_CACHE !== "1"
 ) {
@@ -24,7 +24,11 @@ if (
 	process.exit(77);
 }
 delete process.env.HOOTY_COMPUTER_FD;
-const inspect = process.argv[2] === "inspect";
+const audit = process.argv[2] === "audit";
+const inspect = process.argv[2] === "inspect" || audit;
+const purpose = audit
+	? "仅检查已打开的 Hooty 空白测试窗口的控件结构、标签安全性和编辑能力。不读正文，不启动应用，不执行变更。"
+	: "仅核验已运行的文本编辑窗口。不启动应用，不读取标题或文稿，不写入、不保存。";
 const socket = new Socket({ fd: 4, pauseOnCreate: true });
 const slot = Symbol.for("com.hooty.app.computer.witness");
 Object.defineProperty(process, slot, {
@@ -56,8 +60,8 @@ async function run() {
     if(choices.length!==1)return 'blocked';
     ${
 			inspect
-				? `const opened=await native({op:'open',candidate:choices[0].candidate,reason:'仅核验已运行的文本编辑窗口。不启动应用，不读取标题或文稿，不写入、不保存。'});
-     return opened.status==='opened'&&Array.isArray(opened.nativeWindows)?(opened.nativeWindows.length?'inspected':'empty'):opened.status;`
+				? `const opened=await native({op:'open',candidate:choices[0].candidate,reason:${JSON.stringify(purpose)}});
+     return opened.status==='opened'&&Array.isArray(opened.nativeWindows)?(opened.nativeWindows.length?'${audit ? "diagnosed" : "inspected"}':'empty'):opened.status;`
 				: `return 'listed';`
 		}`;
 			h.respond([
@@ -69,9 +73,7 @@ async function run() {
 			if (
 				(
 					await h.ask(
-						inspect
-							? "只核对文本编辑的窗口，不操作文稿。"
-							: "只确认能否发现文本编辑，不启动、不授权。",
+						inspect ? purpose : "只确认能否发现文本编辑，不启动、不授权。",
 						context,
 					)
 				).status !== "done"
@@ -96,9 +98,11 @@ try {
 		result ===
 		(process.argv[2] === "fill"
 			? "verified_fill"
-			: inspect
-				? "inspected"
-				: "listed")
+			: audit
+				? "diagnosed"
+				: inspect
+					? "inspected"
+					: "listed")
 			? 0
 			: 79;
 } catch {

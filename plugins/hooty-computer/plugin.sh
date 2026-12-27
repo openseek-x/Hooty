@@ -9,8 +9,8 @@ cli=(node --conditions=source --disable-warning=ExperimentalWarning "$ROOT/apps/
 export HOOTY_COMPUTER_TREE=0 HOOTY_COMPUTER_INTERACTION=0 HOOTY_COMPUTER_VISION=0
 case "${1:-check}" in
  preview-build) [[ $# = 1 ]] || exit 2; exec ./Lab/Preview/prepare.sh ;;
- preview-fill-build) [[ $# = 1 ]] || exit 2; exec ./Lab/Preview/prepare.sh fill ;;
- preview-select|preview-check|preview-inspect|preview-workbench|preview-fill|preview-fill-check|preview-fill-select)
+ preview-fill-build|preview-audit-build) [[ $# = 1 ]] || exit 2; cmd=${1#preview-}; exec ./Lab/Preview/prepare.sh "${cmd%-build}" ;;
+ preview-select|preview-check|preview-inspect|preview-workbench|preview-fill|preview-fill-check|preview-fill-select|preview-audit|preview-audit-check|preview-audit-select)
     cmd=${1#preview-}; shift
     exec python3 -B Lab/Preview/run.py "$cmd" "$@" ;;
  workbench-test) exec node Lab/workbench.mjs ;;
@@ -92,5 +92,5 @@ case "${1:-check}" in
     shift
     if [ "$#" -eq 0 ]; then set -- test/*.test.ts; fi
     node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=2 --test-force-exit --test-timeout=60000 --import @earendil-works/pi-roam/v1/testing/register "$@" ;;
- *) echo 'usage: ./plugin.sh preview-build|preview-fill-build|preview-select|preview-check|preview-inspect|preview-workbench|preview-fill|preview-fill-check|preview-fill-select|workbench-test|desktop-test|consent-visible|consent-build|consent-test|consent-trial|access-test|access-trial|check|test|verify|pilot-build|pilot-test|pilot-ax-test|tree-build|tree-test|tree-ax-test|interaction-build|interaction-test|interaction-ax-test|vision-build|vision-test|vision-ax-test|surface-test|native-build|native-test|native-ax-test|apps-local-test|apps-build|apps-test|apps-ax-test' >&2; exit 2 ;;
+ *) echo 'usage: ./plugin.sh preview-build|preview-audit-build|preview-fill-build|preview-select|preview-check|preview-inspect|preview-workbench|preview-fill|preview-fill-check|preview-fill-select|preview-audit|preview-audit-check|preview-audit-select|workbench-test|desktop-test|consent-visible|consent-build|consent-test|consent-trial|access-test|access-trial|check|test|verify|pilot-build|pilot-test|pilot-ax-test|tree-build|tree-test|tree-ax-test|interaction-build|interaction-test|interaction-ax-test|vision-build|vision-test|vision-ax-test|surface-test|native-build|native-test|native-ax-test|apps-local-test|apps-build|apps-test|apps-ax-test' >&2; exit 2 ;;
 esac

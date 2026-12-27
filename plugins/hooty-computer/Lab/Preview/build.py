@@ -22,6 +22,7 @@ REPO = ROOT.parents[1]
 ART = ROOT / ".artifacts"
 PIN = ART / "current-preview2.path"
 FILL = ART / "current-preview3.path"
+AUDIT = ART / "current-preview4.path"
 
 
 def document_pin():
@@ -94,15 +95,34 @@ def code(path):
 
 def main():
     check(
-        sys.argv[2:] in ([], ["fill"]) and len(sys.argv) >= 2 and os.getuid() == os.geteuid() != 0,
+        sys.argv[2:] in ([], ["fill"], ["audit"])
+        and len(sys.argv) >= 2
+        and os.getuid() == os.geteuid() != 0,
         "preview-build only",
     )
     fill = sys.argv[2:] == ["fill"]
-    pinfile = FILL if fill else PIN
-    product = "Hooty Preview 3" if fill else "Hooty Preview 2"
-    display = "Hooty Computer Preview 3" if fill else "Hooty Computer Preview 2"
-    identifier = "local.hooty.preview3" if fill else "local.hooty.preview2"
-    fixture = document_pin() if fill else None
+    audit = sys.argv[2:] == ["audit"]
+    version = 4 if audit else 3 if fill else 2
+    pinfile = {2: PIN, 3: FILL, 4: AUDIT}[version]
+    product = f"Hooty Preview {version}"
+    display = f"Hooty Computer Preview {version}"
+    identifier = f"local.hooty.preview{version}"
+    fixture = document_pin() if fill or audit else None
+    if audit:
+        # This investigation must reuse the original pin, not enroll a replacement.
+        check(FILL.is_file() and not FILL.is_symlink(), "original trial is missing")
+        previous = Path(FILL.read_text().strip())
+        check(
+            previous.parent.parent == ART
+            and previous.resolve() == previous
+            and previous.name == "Hooty Preview 3.app",
+            "invalid original trial",
+        )
+        origin = previous.parent / "source/plugins/hooty-computer/Sources/ComputerBridge/FillPin.swift"
+        check(
+            origin.resolve() == origin and origin.is_file() and origin.read_text() == fixture,
+            "not the same fixture as the fill trial",
+        )
     source = Path(sys.argv[1]).absolute()
     check(
         source.parent == ART
@@ -143,6 +163,7 @@ def main():
         "probe.mjs",
         "fill.mjs",
         "FillGuard.swift",
+        "AuditGuard.swift",
         "build.py",
     ):
         path = templates / name
@@ -174,14 +195,16 @@ def main():
         '.executableTarget(name: "ComputerBridge", dependencies: ["ComputerCore"])',
         '.executableTarget(name: "ComputerBridge", dependencies: ["ComputerCore"], swiftSettings: [.define("HOOTY_LOCAL_PREVIEW")])',
     )
-    if fill:
+    if fill or audit:
+        condition = "HOOTY_DOCUMENT_AUDIT" if audit else "HOOTY_DOCUMENT_TRIAL"
+        guard = "AuditGuard.swift" if audit else "FillGuard.swift"
         replace(
             plugin / "Package.swift",
             '.define("HOOTY_LOCAL_PREVIEW")',
-            '.define("HOOTY_LOCAL_PREVIEW"),.define("HOOTY_DOCUMENT_TRIAL")',
+            f'.define("HOOTY_LOCAL_PREVIEW"),.define("{condition}")',
         )
         bridge = plugin / "Sources/ComputerBridge"
-        shutil.copyfile(templates / "FillGuard.swift", bridge / "FillGuard.swift")
+        shutil.copyfile(templates / guard, bridge / guard)
         (bridge / "FillPin.swift").write_text(fixture)
     # No updater or third-party framework is linked by this ad-hoc build.
     # Do not grant an exception to hardened library validation.
@@ -277,8 +300,13 @@ def main():
         replace(policy, '"@PREVIEW_APP@"', json.dumps(str(app)))
         replace(policy, "@PREVIEW_KEY@", key)
         shutil.copyfile(templates / "probe.mjs", pi / "preview.mjs")
+        if fill or audit:
+            check(document_pin() == fixture, "fixture changed")
+            replace(policy, 'const id = "local.hooty.preview2";', f'const id = "{identifier}";')
+        if audit:
+            replace(policy, "const auditTrial = false;", "const auditTrial = true;")
+            check(not os.path.lexists(pi / "preview-fill.mjs"), "unexpected fill program")
         if fill:
-            replace(policy, 'const id = "local.hooty.preview2";', 'const id = "local.hooty.preview3";')
             replace(policy, "const fillTrial = false;", "const fillTrial = true;")
             choice = pi / "preview-fill.mjs"
             check(not os.path.lexists(choice) and document_pin() == fixture, "changed fill inputs")
@@ -301,7 +329,7 @@ def main():
     )
     print("Ad-hoc identities verified. No credentials or permissions used.", flush=True)
     print("Preview candidate:", app, flush=True)
-    command = "preview-fill-select" if fill else "preview-select"
+    command = "preview-audit-select" if audit else "preview-fill-select" if fill else "preview-select"
     print("Validate and select with: ./plugin.sh", command, shlex.quote(str(app)))
 
 

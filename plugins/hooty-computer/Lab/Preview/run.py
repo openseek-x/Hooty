@@ -9,7 +9,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from build import ART, FILL, LAB, PIN, check, code, document_pin
+from build import ART, AUDIT, FILL, LAB, PIN, check, code, document_pin
 
 
 def environment(home):
@@ -24,12 +24,13 @@ def environment(home):
     }
 
 
-def validate(app, fill=False):
+def validate(app, version):
     stage = app.parent
     check(
         stage.parent == ART
         and re.fullmatch(r"preview\.[a-z0-9_]{8}", stage.name)
-        and app.name == ("Hooty Preview 3.app" if fill else "Hooty Preview 2.app")
+        and version in (2, 3, 4)
+        and app.name == f"Hooty Preview {version}.app"
         and app.resolve() == app
         and stage.stat().st_uid == os.geteuid()
         and stage.stat().st_mode & 0o077 == 0,
@@ -41,7 +42,7 @@ def validate(app, fill=False):
     hashes = [code(path) for path in (app, node, helper)]
     check(hashes == profile["hashes"], "preview changed")
     for path, suffix, digest in zip((app, node, helper), ("", ".node", ".computer"), hashes):
-        identifier = "local.hooty.preview3" if fill else "local.hooty.preview2"
+        identifier = f"local.hooty.preview{version}"
         spec = f'identifier "{identifier}{suffix}" and cdhash H"{digest}"'
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", f"-R={spec}", path], check=True)
     rights = subprocess.check_output(
@@ -66,8 +67,8 @@ guard s?[kCGSessionOnConsoleKey as String] as? Bool == true,
     )
 
 
-def verify(app, fill=False):
-    profile, helper, node = validate(app, fill)
+def verify(app, version):
+    profile, helper, node = validate(app, version)
     bridge = helper / "Contents/MacOS/ComputerBridge"
     main = app / "Contents/MacOS" / app.stem
     print("Strict nested signature check: preview, node and unentitled host OK.", flush=True)
@@ -88,7 +89,22 @@ def verify(app, fill=False):
             denied(bridge, flag)
         for flag in ("--desktop", "--desktop-relay", "--pilot"):
             denied(bridge, flag, str(uuid.uuid4()).upper(), str(os.getpid()))
-        if fill:
+        if version == 4:
+            denied(bridge)
+            denied(main, "--preview-connect")
+            denied(main, "--preview-launch")
+            denied(main, "--preview-fill")
+            denied(main, "--preview-audit", "another")
+            denied(main, "--preview-inspect")
+            package = app / "Contents/Resources/runtime/pi-roam/node_modules/@earendil-works/pi-roam"
+            check(
+                not os.path.lexists(package / "preview-fill.mjs"), "fill program in diagnostic package"
+            )
+            print(
+                "Diagnostic only: launch, connect, fill, inventory and extra arguments refused.",
+                flush=True,
+            )
+        if version == 3:
             denied(main, "--preview-fill", "another")
             denied(main, "--preview-inspect")
         denied(main, "--preview-workbench")  # unpinned HOME
@@ -122,24 +138,28 @@ def main():
     check(os.geteuid() == os.getuid() != 0, "run as local user")
     args = sys.argv[1:]
     fill = bool(args and args[0] in ("fill-select", "fill-check", "fill"))
-    pointer = FILL if fill else PIN
-    if len(args) == 2 and args[0] in ("select", "fill-select"):
+    audit = bool(args and args[0] in ("audit-select", "audit-check", "audit"))
+    version = 4 if audit else 3 if fill else 2
+    pointer = {2: PIN, 3: FILL, 4: AUDIT}[version]
+    if len(args) == 2 and args[0] in ("select", "fill-select", "audit-select"):
         app = Path(args[1]).absolute()
         check(not os.path.lexists(pointer), "existing preview protected")
-        verify(app, fill)
+        verify(app, version)
         with pointer.open("x") as target:
             target.write(str(app) + "\n")
         print("Verified preview selected. No application authorization requested.")
         return
     check(
-        args in (["check"], ["inspect"], ["workbench"], ["fill"], ["fill-check"]), "invalid preview mode"
+        args
+        in (["check"], ["inspect"], ["workbench"], ["fill"], ["fill-check"], ["audit"], ["audit-check"]),
+        "invalid preview mode",
     )
     check(pointer.is_file() and not pointer.is_symlink(), "no verified preview")
     app = Path(pointer.read_text().strip())
-    if args in (["check"], ["fill-check"]):
-        verify(app, fill)
+    if args in (["check"], ["fill-check"], ["audit-check"]):
+        verify(app, version)
         return
-    profile, _, _ = validate(app, fill)
+    profile, _, _ = validate(app, version)
     unlocked()
     binary = app / "Contents/MacOS" / app.stem
     if fill:
@@ -148,16 +168,30 @@ def main():
             "fill session already consumed",
         )
         document_pin()
-    if args == ["inspect"] or fill:
+    if audit:
+        check(not os.path.lexists(app.parent / "diagnosis.json"), "diagnosis already consumed")
+        document_pin()
+    if args == ["inspect"] or fill or audit:
         with tempfile.TemporaryDirectory(prefix="hp-read.", dir="/private/tmp") as home:
             result = subprocess.run(
-                [binary, "--preview-fill" if fill else "--preview-inspect"],
+                [binary, {2: "--preview-inspect", 3: "--preview-fill", 4: "--preview-audit"}[version]],
                 cwd=home,
                 env=environment(home),
                 stdin=subprocess.DEVNULL,
                 timeout=300 if fill else 240,
                 check=False,
             )
+            if audit and result.returncode == 0:
+                report = app.parent / "diagnosis.json"
+                check(
+                    report.is_file()
+                    and report.resolve() == report
+                    and report.stat().st_uid == os.getuid()
+                    and report.stat().st_mode & 0o077 == 0
+                    and report.stat().st_nlink == 1
+                    and 0 < report.stat().st_size <= 65536,
+                    "no private report",
+                )
             raise SystemExit(result.returncode)
     home = Path(profile["home"])
     check(re.fullmatch(r"/private/tmp/hpv-[a-f0-9]{12}", str(home)), "bad isolated home")

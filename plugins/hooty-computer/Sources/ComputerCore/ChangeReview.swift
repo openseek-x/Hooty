@@ -83,11 +83,19 @@ package struct ChangeReview {
 }
 
 extension PermissionFlow {
-    @MainActor package static func application(name: String, identifier: String, reason: String, canRemember: Bool)
+    @MainActor package static func application(
+        name: String, identifier: String, reason: String, canRemember: Bool, readOnly: Bool = false
+    )
         throws -> ConsentWindow
     {
         guard plain(name, limit: 80), plain(identifier, limit: 160), plain(reason, limit: 160) else {
             throw Refusal.outOfScope
+        }
+        if readOnly {
+            guard !canRemember else { throw Refusal.outOfScope }
+            return ConsentWindow(
+                message: "允许 Hooty 只读检查「\(name)」吗？",
+                detail: "已验签：\(identifier)\n\n\(reason)\n\n只限本次连接。仅输出控件类别与检查结果，不记录标题、路径、标签原文或正文。不截屏、不填写、不保存。")
         }
         let duration = canRemember ? "默认仅本次连接。可在 Hooty Computer 的许可管理中撤销记住的许可。" : "仅本次连接有效，不会记住此许可。"
         return ConsentWindow(

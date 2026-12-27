@@ -187,7 +187,8 @@ import AppKit
     private func inventory() throws -> [Window] {
         try check()
         var result: [Window] = []
-        for el in try elements(app, kAXWindowsAttribute, limit: 16) {
+        // A bound diagnostic must not even enumerate another window's metadata.
+        for el in try elements(app, kAXWindowsAttribute, limit: audit == nil ? 16 : 1) {
             try owned(el)
             guard !result.contains(where: { CFEqual(el, $0.element) }),
                 try read(el, kAXRoleAttribute) as? String == kAXWindowRole,
@@ -529,7 +530,10 @@ import AppKit
                 try checkDocument(root)
                 if let audit {
                     audit.at(.characterCount, i)
-                    guard let raw = try read(items[i].element, kAXNumberOfCharactersAttribute),
+                    let number = try classify(.documentValue) {
+                        try read(items[i].element, kAXNumberOfCharactersAttribute)
+                    }
+                    guard let raw = number,
                         CFGetTypeID(raw) == CFNumberGetTypeID(), let count = raw as? Int, count >= 0
                     else { throw Refusal.documentValue }
                     guard count == 0 else { throw Refusal.documentNotEmpty }

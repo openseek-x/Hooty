@@ -11,13 +11,18 @@ const id = "local.hooty.preview2";
 const helper = join(app, "Contents/Helpers/Hooty Computer.app");
 // Preview 2 only lists windows outside the CLI server. Preview 3 also has
 // a different *native* host: no launch and one signed-in empty document.
+// Preview 4 does not even have a server exception. The helper independently
+// refuses a connect request and terminates after a single bound inspection.
+const auditTrial = false;
 const fillTrial = false;
-export const inventoryOnly = !(
-	process.argv.length === 3 &&
-	(fillTrial
-		? process.argv[2] === "fill"
-		: process.connected && process.argv[2] === "server")
-);
+export const inventoryOnly =
+	auditTrial ||
+	!(
+		process.argv.length === 3 &&
+		(fillTrial
+			? process.argv[2] === "fill"
+			: process.connected && process.argv[2] === "server")
+	);
 export interface Registration {
 	application: string;
 	id: string;

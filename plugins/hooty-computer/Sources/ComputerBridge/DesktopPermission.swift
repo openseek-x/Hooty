@@ -41,20 +41,29 @@ import ComputerCore
                 return !Task.isCancelled
             },
             confirm: {
-                let available: Bool
-                do {
-                    switch try self.store.decision(self.identity, renewed: renewed) {
-                    case .reuse(let generation):
-                        remembered = generation
-                        return .granted
-                    case .prompt(let canRemember): available = canRemember
-                    }
-                } catch { return .outOfScope }
-                guard self.online,
-                    let panel = try? PermissionFlow.application(
-                        name: self.pin.name, identifier: self.pin.applicationID, reason: reason,
-                        canRemember: available), NSApp.setActivationPolicy(.accessory)
-                else { return .expired }
+                #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_AUDIT
+                    guard self.online,
+                        let panel = try? PermissionFlow.application(
+                            name: self.pin.name, identifier: self.pin.applicationID,
+                            reason: reason, canRemember: false, readOnly: true),
+                        NSApp.setActivationPolicy(.accessory)
+                    else { return .expired }
+                #else
+                    let available: Bool
+                    do {
+                        switch try self.store.decision(self.identity, renewed: renewed) {
+                        case .reuse(let generation):
+                            remembered = generation
+                            return .granted
+                        case .prompt(let canRemember): available = canRemember
+                        }
+                    } catch { return .outOfScope }
+                    guard self.online,
+                        let panel = try? PermissionFlow.application(
+                            name: self.pin.name, identifier: self.pin.applicationID, reason: reason,
+                            canRemember: available), NSApp.setActivationPolicy(.accessory)
+                    else { return .expired }
+                #endif
                 defer { NSApp.setActivationPolicy(.prohibited) }
                 let response = await panel.present(for: .seconds(75)) { self.online && self.evidence != .missing }
                 switch response {

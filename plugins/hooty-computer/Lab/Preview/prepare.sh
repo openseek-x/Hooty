@@ -7,7 +7,7 @@ source ../../scripts/env.sh
 set -u
 case "$#:${1:-}" in
  0:) pointer=.artifacts/current-preview2.path ;;
- 1:fill) pointer=.artifacts/current-preview3.path; python3 -B -c 'import sys;sys.path.insert(0,"Lab/Preview");from build import document_pin;document_pin()' ;;
+ 1:fill|1:audit) pointer=.artifacts/current-preview3.path; if [[ $1 = audit ]]; then pointer=.artifacts/current-preview4.path;fi; python3 -B -c 'import sys;sys.path.insert(0,"Lab/Preview");from build import document_pin;document_pin()' ;;
  *) exit 2 ;;
 esac
 umask 022

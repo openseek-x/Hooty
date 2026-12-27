@@ -43,6 +43,12 @@ import ComputerCore
                     left.width >= 70, right.width >= 70, left.height > 15, right.height > 15,
                     !no.isHiddenOrHasHiddenAncestor, !yes.isHiddenOrHasHiddenAncestor, !check.window.isVisible
                 else { throw Refusal.stale }
+                let audit = try PermissionFlow.application(
+                    name: "编辑器", identifier: "org.example.editor", reason: "检查测试窗口", canRemember: false,
+                    readOnly: true)
+                guard audit.messageText.contains("只读"), audit.remember == nil, !audit.window.isVisible,
+                    !audit.buttons[1].isEnabled, audit.informativeText.contains("不截屏、不填写、不保存")
+                else { throw Refusal.unavailable }
                 let remembered = try PermissionFlow.application(
                     name: "编辑器", identifier: "org.example.editor", reason: "检查空白文稿", canRemember: true)
                 let once = try PermissionFlow.application(

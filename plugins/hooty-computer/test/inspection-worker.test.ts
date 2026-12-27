@@ -97,6 +97,7 @@ it("real Worker: one already-running inventory only; blocked UI, missing instanc
 				"empty",
 				"windowBlocked",
 				"windowsUnavailable",
+				"documentIdentity",
 				"instanceUnavailable",
 				"declined",
 			]) {
