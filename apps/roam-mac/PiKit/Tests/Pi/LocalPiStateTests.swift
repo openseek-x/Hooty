@@ -70,6 +70,7 @@ import Testing
 		("failed", .failed(.timedOut)), ("stopAsked", .stopAsked), ("stopEnded", .stopEnded), ("leftOff", .leftOff),
 		("older", .compared(older: true)), ("notOlder", .compared(older: false)), ("gone", .gone),
 		("restartAsked", .restartAsked), ("seenStopped", .seen(running: false)),
+		("updateDeferred", .updateDeferred),
 	]
 
 	@Test func everyStateIsReachedAsListed() {

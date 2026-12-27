@@ -13,9 +13,10 @@ fi
 cli=(node --disable-warning=ExperimentalWarning --conditions=source "$ROOT/apps/roam/src/bin.ts")
 case "${1:-}" in
   check)
+    node scripts/pi-upgrade.mjs installed
     for plugin in hooty-ui hooty-browser; do "${cli[@]}" plugin check "$ROOT/plugins/$plugin"; done
     node_modules/.bin/biome check --error-on-warnings plugins/hooty-browser extensions/hooty-chrome \
-      scripts/browser-backup.test.mjs scripts/test/bundled-browser.test.mjs \
+      scripts/browser-backup.test.mjs scripts/test/bundled-browser.test.mjs scripts/pi-upgrade.mjs scripts/test/pi-upgrade.test.mjs \
       apps/roam-mac/scripts/{bundle-chromium.ts,hooty-plugins.ts,pins/chromium.ts,smoke-browser.mjs}
     node_modules/.bin/tsc --noEmit --ignoreConfig --target esnext --module nodenext --types node --strict \
       --allowImportingTsExtensions --skipLibCheck apps/roam-mac/scripts/{bundle-chromium,hooty-plugins}.ts
@@ -53,6 +54,7 @@ case "${1:-}" in
     git diff --stat "$base" -- apps
     exit "$failed" ;;
   start|apply)
+    node --conditions=source --disable-warning=ExperimentalWarning scripts/pi-upgrade.mjs "$1" "$dev"
     # 开发时连本机的云端。没开云端也不影响，不登录就不会连。
     export PI_ROAM_RADIUS_GATEWAY=${PI_ROAM_RADIUS_GATEWAY:-http://127.0.0.1:8480}
     export PI_ROAM_RADIUS_SHELL=${PI_ROAM_RADIUS_SHELL:-$PI_ROAM_RADIUS_GATEWAY}

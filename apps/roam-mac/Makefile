@@ -15,8 +15,11 @@ NODE ?= $(or $(PI_ROAM_NODE),$(wildcard /opt/homebrew/opt/node@26/bin/node),node
 PI ?=
 
 APP_BIN := build/dd/Build/Products/Debug/Hooty Dev.app/Contents/MacOS/Hooty Dev
-PI_ROAM = cd "$(CHECKOUT)" && $(NODE) --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
+# 与 PiHome 的默认目录一致。预览脚本显式传入的主目录同时用于命令行和窗口。
+PI_HOME := $(or $(CFFIXED_USER_HOME),$(HOME)/.hooty-dev)
+PI_ROAM = cd "$(CHECKOUT)" && HOME="$(PI_HOME)" "$(NODE)" --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
 PI_ARGS = $(if $(PI),--pi "$(PI)")
+START_PORT = $(if $(filter-out default,$(PI)),,--port 0)
 
 .PHONY: build run start stop status checkout-ready clean
 
@@ -32,12 +35,12 @@ build:
 
 # Hooty needs Node 26.15.1 or newer and the checkout's dependencies; without them the Pi would never answer.
 checkout-ready:
-	@$(NODE) -e 'const [a,b,c]=process.versions.node.split(".").map(Number);process.exit(a>26||(a===26&&(b>15||(b===15&&c>=1)))?0:1)' \
-		|| { echo "Hooty needs Node 26.15.1 or newer ($(NODE) is $$($(NODE) --version)); pass NODE=<path>"; exit 1; }
+	@"$(NODE)" -e 'const [a,b,c]=process.versions.node.split(".").map(Number);process.exit(a>26||(a===26&&(b>15||(b===15&&c>=1)))?0:1)' \
+		|| { echo "Hooty needs Node 26.15.1 or newer ($(NODE) is $$("$(NODE)" --version)); pass NODE=<path>"; exit 1; }
 	@test -d "$(REPO_ROOT)/node_modules" || { echo "Run in $(REPO_ROOT): npm ci --ignore-scripts"; exit 1; }
 
 start: checkout-ready
-	$(PI_ROAM) start $(PI_ARGS)
+	$(PI_ROAM) start $(PI_ARGS) $(START_PORT)
 
 stop:
 	$(PI_ROAM) stop $(PI_ARGS)

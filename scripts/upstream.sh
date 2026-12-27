@@ -3,9 +3,10 @@
 # 用法：scripts/upstream.sh v1.11.0
 # 只更新 upstream 分支，不碰当前分支和工作区。之后自己合并：git merge upstream
 set -euo pipefail
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 REPO=${PI_REPO:-https://github.com/earendil-works/pi.git}
 tag=${1:?用法：scripts/upstream.sh <版本标签，例如 v1.11.0>}
+node --conditions=source --disable-warning=ExperimentalWarning "$ROOT/scripts/pi-upgrade.mjs" upgrade
 apps=(roam roam-mac roam-windows)
 
 work=$(mktemp -d)

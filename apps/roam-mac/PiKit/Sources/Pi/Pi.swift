@@ -94,8 +94,7 @@ extension Pi {
 	/// The folder of the data directories of a Mac's Pis, each named as its Pi, for the home folder `home`:
 	/// `<home>/Library/Application Support/Pi/pis` (`packages/env/docs/paths.md`).
 	///
-	/// No variable moves it, as none moves Pi Roam's on macOS: the app started from Finder sees no shell's, and must
-	/// find the Pi `pi-roam` in Terminal runs.
+	/// 目录由 PiHome 统一选择，和传给命令的 HOME 一致。
 	static func pisFolder(home: URL) -> URL {
 		home.appending(path: "Library/Application Support/Pi/pis", directoryHint: .isDirectory)
 	}
@@ -123,7 +122,7 @@ extension Pi.ID {
 
 	/// How a window reaches it where no source says: a Pi of this Mac at its data directory in the Pis folder of `home`,
 	/// a Radius Pi through the default Pi's Radius connection (RadiusConnection.swift).
-	func presumedRoute(home: URL = .homeDirectory) -> Pi.Route {
+	func presumedRoute(home: URL = PiHome.current.directory) -> Pi.Route {
 		switch self {
 		case .local(let name):
 			.socket(dataDirectory: Pi.dataDirectory(of: name, home: home))
@@ -139,10 +138,12 @@ extension Pi.ID {
 	/// for a Radius Pi, which runs elsewhere.
 	///
 	/// A name Pi Roam takes needs no quoting: it holds nothing the shell reads.
-	var command: String? {
+	var command: String? { command(in: .current) }
+
+	func command(in home: PiHome) -> String? {
 		switch self {
-		case .local(Pi.defaultName): "pi-roam"
-		case .local(let name) where Pi.isPiName(name): "pi-roam --pi \(name)"
+		case .local(Pi.defaultName): ([home.command] + home.startFlags(for: Pi.defaultName)).joined(separator: " ")
+		case .local(let name) where Pi.isPiName(name): "\(home.command) --pi \(name)"
 		case .local, .radius: nil
 		}
 	}

@@ -10,23 +10,12 @@ Pi Roam's page needs), Apple Silicon only.
 
 ## Build and run
 
-Start a Pi from this checkout (in `apps/roam`, with Node 26.15.1 or newer: `node --conditions=source
---disable-warning=ExperimentalWarning src/bin.ts`), then:
-
-```sh
-cd apps/roam-mac
-xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Products/Debug/Pi Roam Dev.app
-open "build/dd/Build/Products/Debug/Pi Roam Dev.app"
-```
-
-Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs and runs the app in the
-foreground; `make run PI=<name>` starts the Pi of that name instead, which the window's switcher lists; `make stop`
-stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data directory
-`~/Library/Application Support/Pi/pis/default`, where Pi Roam on macOS keeps it: `packages/env/docs/paths.md`; no
-variable moves it); the window's switcher and the Dock's menu list this Mac's other Pis, as `pi-roam list --json` gives
-them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To show the Pis of
-another home, launch the app with `CFFIXED_USER_HOME=<home>`: every `pi-roam` the app runs gets its home folder as
-`HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
+Run `make run` in `apps/roam-mac` with Node 26.15.1 or newer. It builds Hooty Dev, starts the default Pi
+from this checkout unless it is already running, and runs the app in the foreground. Use `make run PI=<name>`
+for another Pi, `make status` to check the default Pi and `make stop` to stop it. For Xcode, run `make start`
+first, then open `Pi.xcodeproj` and run the app. The default dev home is `~/.hooty-dev`. Set
+`CFFIXED_USER_HOME` to the same private test home for both commands and the app to use an existing fixture.
+See "Variants" for how the app selects its Pis. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
 one with `pi-roam`, a named Pi's cover the command that starts it. It lists the Pis with its checkout's `pi-roam`, from
 source (after `npm ci --ignore-scripts && npm run build` at the root), on the first Node on the login shell's `PATH`,
 else Homebrew's. The packaged app starts its own default Pi, and a named Pi when the person picks it ("Starting the Pi",
@@ -269,7 +258,7 @@ start one with `pi-roam`).
   lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run), and runs the
   copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi), as a person's `pi-roam` starts it. All of a run's
   starts share the one copy. It runs in the login shell's environment (`LoginEnvironment.swift`: the agent's tools find
-  what the person's Terminal finds), read while the runtime is copied, with the app's home folder as `HOME`, from the
+  what the person's Terminal finds), read while the runtime is copied, with the selected Pi home as `HOME`, from that
   home folder; its output, which carries an owner link, is never read. The copy is made once per run and shared with the
   `pi-roam` that lists this Mac's Pis (`RuntimeCopies.swift`). `pi-roam start` waits for a Pi that is starting and
   leaves a supervisor that runs in charge. The supervisor has a session of its own, so the Pi outlives the app's quit;
@@ -311,8 +300,8 @@ The app comes in two variants, side by side on one Mac, each defined once, in `C
 
 | | dev | public |
 | -- | -- | -- |
-| App | `Pi Roam Dev.app`, named "Pi Roam Dev" | `Pi Roam.app`, named "Pi Roam" |
-| Bundle id and URL scheme | `com.earendil.pi-roam.dev` | `com.earendil.pi-roam` |
+| App | `Hooty Dev.app` | `Hooty.app` |
+| Bundle id and URL scheme | `com.hooty.app.dev` | `com.hooty.app` |
 | Icon | Hooty owl in `App/AppIcon.icon` | Hooty owl in `App/AppIcon.icon` |
 | Files (CI, dl) | `Pi-Roam-Dev.dmg`, `Pi-Roam-Dev-<version>.dmg` | `Pi-Roam.dmg`, `Pi-Roam-<version>.dmg` |
 | dl.earendil.com app and channels | `pi-roam-mac-dev`: `nightly`, `test` | `pi-roam-mac`: `stable` |
@@ -320,22 +309,18 @@ The app comes in two variants, side by side on one Mac, each defined once, in `C
 | GitHub environment (its Sparkle key) | `pi-roam-mac-dev-release`, no reviewers | `pi-roam-mac-release`, its reviewers approve `publish-app` and `publish-cli` together |
 | Sparkle key pair | its own | its own |
 
-Both variants run the same Pis, Pi Roam's own on this Mac, as `pi-roam` in Terminal does: by name (`pi-roam
-[--pi <name>]`, listed with `pi-roam list --json`), their data in `~/Library/Application Support/Pi/pis`, their config
-and plugins in `~/.config/pi`, the default Pi on 8799. They share the runtime copies too
-(`~/Library/Application Support/Pi/runtime/<key>/`): each build is copied under the hash of its manifest, and nothing
-removes a copy but the staging folders of a crashed one, under the copies' lock (`Runtime.swift`), so neither app takes
-away the copy the other's Pi runs from (pruning, ERNDL-1385, is to keep every copy a running Pi uses). With both apps
-open, a Pi runs once: the app that finds it running uses it as it is (its start's `ask`, `LocalPi.swift`), whichever
-app or command started it, whatever build it runs from; a stop from either app (its switch, or Stop as it quits) stops
-it for both, and the other's windows wait for it as for any Pi that went away. Each app keeps its own user defaults
-(its bundle id's): which Pis it switched on, its windows, its menu bar item.
+The public app uses the user’s home, as `pi-roam` in Terminal does. Hooty Dev uses `~/.hooty-dev`
+(`PiHome.swift`). An explicit `CFFIXED_USER_HOME` selects a test home for either variant. All paths below
+are relative to that selected home. Local names resolve under `Library/Application Support/Pi/pis`,
+configuration and plugins under `.config/pi`, and runtime copies under `Library/Application Support/Pi/runtime`.
+The same home is used for listing, starting, stopping, comparing builds, restoring window routes and asking the
+default Pi about its Radius account. The public default port is 8799. Dev starts its default Pi with `--port 0`
+to let the system choose a free port. A restart inherits the previous listener options.
 
-**For testers of the earlier dev app** (`Pi Roam.app` with the bundle id `com.earendil.pi.dev`, updating from
-`https://dl.earendil.com/pi-mac-dev/nightly`): it gets no update to either variant, as Sparkle updates an app only
-from its own feed to its own bundle id. Install Pi Roam Dev fresh from its channel's DMG, then move the old app to the
-Trash. Its Pis are the new apps' Pis too (`~/Library/Application Support/Pi/pis`, their config in `~/.config/pi`):
-nothing to move.
+Existing data stays in place. A new Dev home starts with no sign-in. Within one home, the app still attaches
+to an already running Pi of the same name, including one started in Terminal. Use a separate test home when
+running a source build alongside the packaged Dev app. The home selection does not restrict the system
+permissions of the user's tools.
 
 The app names itself by its display name wherever it says its own name (`AppName.swift`, read once): About, Quit,
 Allow … to Open at Login…, the menu bar item's VoiceOver name, the move to Applications' alerts and the update reminder
@@ -517,7 +502,9 @@ read-only disk image, where Sparkle cannot replace the app, yet a failed check c
   restart is the new copy's `pi-roam restart --replacing <the server's pid>`, once the copy is made and its Node ran,
   and only if an older build still runs then; one that fails and leaves the old server running leaves the Pi outdated,
   its reason in the app's log. Never offered for a Pi Roam the app did not start (the command-line install, a checkout),
-  nor to an older build. Waiting for running commands, the backup and the rollback are ERNDL-1385's.
+  nor to an older build. An update restart checks the current server again after copying and warming the new runtime.
+  A Pi still starting, applying plugins or keeping session workers stays outdated. An open conversation alone can keep
+  a worker alive. Finish tasks, close those conversations, then choose **Restart Pi to Update** when idle.
 - **Open windows:** After a successful update restart, each window with a document from that Pi reloads it in place.
   This picks up the new page code even if the old page reconnected first. The session address, sign-in and saved draft
   text survive. Finish uploads and save unfinished edits before restarting. A regular start or a failed restart leaves

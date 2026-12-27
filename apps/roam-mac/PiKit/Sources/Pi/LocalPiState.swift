@@ -171,6 +171,8 @@ struct LocalPiMachine: Equatable {
 		case warmed
 		/// `pi-roam start` or `pi-roam restart` ended, or there was nothing older left to restart: the Pi runs.
 		case startEnded
+		/// 旧进程正在使用，用户之后仍能从菜单更新。
+		case updateDeferred
 		/// The Pi to restart runs no more.
 		case gone
 		/// A step failed.
@@ -247,6 +249,9 @@ struct LocalPiMachine: Equatable {
 			return [restarts ? .restart(copy, environment: environment) : .start(copy, environment: environment)]
 		case (.starting, .startEnded):
 			state = .started
+			return []
+		case (.starting, .updateDeferred) where restarts:
+			state = .outdated
 			return []
 		case (.copying, .failed(let failure)), (.warming, .failed(let failure)), (.starting, .failed(let failure)):
 			state = .failed(failure)

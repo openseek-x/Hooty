@@ -57,7 +57,7 @@ public final class LocalPis {
 	static func forApp(payload: URL?, copies: RuntimeCopies) -> LocalPis {
 		LocalPis(defaults: .standard) { name in
 			LocalPi(
-				name: name, dataDirectory: Pi.dataDirectory(of: name, home: .homeDirectory), payload: payload,
+				name: name, dataDirectory: Pi.dataDirectory(of: name, home: PiHome.current.directory), payload: payload,
 				copies: copies)
 		}
 	}

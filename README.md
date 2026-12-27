@@ -14,6 +14,18 @@ npm run stop     # 只停止 Hooty 开发实例
 
 打开 `npm run dev` 输出的 `Open` 链接，进去就是新会话，直接输入任务。该链接具有所有者权限，勿分享或提交。预览工作台不需要配置模型；发送真实任务需在开发实例内添加模型。不要将该实例暴露到公网。
 
+### Mac 上的 Pi 归属
+
+| 入口 | 默认数据位置 | 端口与更新范围 |
+|---|---|---|
+| Hooty 正式版 | `~/Library/Application Support/Pi/pis/default` | 默认 8799。更新只处理当前主目录内由桌面运行包启动的 Pi |
+| Hooty Dev、`apps/roam-mac` 的 `make` | `~/.hooty-dev/Library/Application Support/Pi/pis/default` | 新启动的 default 选空闲端口。独立保存登录、插件、运行包和数据库 |
+| `npm run dev` | 当前仓库的 `.local/dev` | 独立端口。源码与底层依赖由当前仓库提供 |
+
+首次进入隔离后的 Dev 需要单独登录，正式版的会话与凭据留在原处。已有预览和 UI 测试可显式设置 `CFFIXED_USER_HOME` 指定测试目录，勿指向正式版主目录。隔离按 Pi 文件和服务划分，操作系统用户及其系统权限不变。
+
+桌面安装更新后，后台 Pi 可能仍在运行旧包。选择 **Restart Now** 后，有会话进程或插件更新的 Pi 保留更新入口。会话进程也可能只是在显示历史。结束任务、关闭相关会话并等插件更新完成后，选择 **Restart Pi to Update**。长期使用的个人 Pi 应从仓库外的固定运行包启动，保留自己的数据目录和配套插件。该实例需要单独升级。
+
 ## 目录
 
 - `apps/roam/`：[Pi 官方仓库](https://github.com/earendil-works/pi)里的 Pi Roam，正式版本 `v1.12.0`（`145f6b3a1f9239e82e587ad60a17290227ae1b55`），加了下面列的改动。它的底层包（`pi-durable`、`pi-ai`、`chord` 等）从 npm 安装，版本和它配套，不在本仓库里。
@@ -33,6 +45,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `src/server.ts`、`test/apply.test.ts`、`test/mutations.ts` | 源码版本变化时，在更新任何插件前要求重启。同步修正重启目录测试的匹配位置 | 热加载前的检查由服务进程执行 |
 | `plugins/radius/{account-sign-in,commands,pi-relay,radius-api}.ts`、`plugins/radius/test/` | 列举、打开和按链接查找 Pi 时，区分凭据被拒和临时网络故障，旧请求不影响新登录 | 只有内置账号服务能核对请求使用的登录和凭据 |
 | `../roam-mac/PiKit/` 的 `RadiusSource`、`PageModel`、`PiPage` 和相关测试 | [个人机器连接](apps/roam/docs/development-records/2026-12-27-修复个人机器连接与会话加载.md)刷新失败时撤下旧绿点，等待账号登录时保留登录入口 | 设备菜单和窗口连接状态由原生客户端管理 |
+| `../roam-mac/Makefile`、`PiKit` 的 `PiHome`、`Pi`、`PiRoamCommand`、`ThisMacSource`、`LocalPi*`、`RuntimeCopies`、`CommandChannel`、`ServerUpdate`、文案和测试 | Dev 使用独立的 Pi 目录和端口，重启更新前核对服务是否空闲 | 查找实例、选择运行包和重启都在插件启动前由原生端决定 |
 | `plugins/transcript/list/plain-list.tsx`、`plain-list.module.css` | WebKit 补入历史消息时保持当前阅读位置，避免长会话首次上滑连跳多屏 | 历史分页和滚动定位由会话列表内部控制 |
 | `plugins/transcript/list/`、`plugins/transcript/transcript-view.tsx` | [长对话左侧的轮次导航](apps/roam/docs/development-records/2026-12-26-长对话轮次导航.md)支持悬停预览、点击跳转和当前位置高亮 | 列表只渲染部分消息，插件拿不到已加载的完整轮次和列表的定位方法 |
 | `../roam-mac/PiKit/Sources/Pi/ComputerLaunch.swift`、`../roam-mac/scripts/hooty-plugins.ts` | 本机开发版可用固定的自签名证书启动 Computer Use，只在 `HOOTY_LOCAL_DEV` 下编译；打包清单加入 `live.ts` | 签名核对和打包由桌面外壳负责 |
@@ -73,7 +86,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 ## 升级上游
 
-只跟正式版本，整版合并，再去掉不要的；每次只挑几处合，以后会越来越难合。先停止开发实例并备份 `.local/dev/`，然后：
+只跟正式版本，整版合并，再去掉不要的。先确认使用当前源码的所有 Pi 没有在途任务，分别停机并备份数据目录、相邻的密钥目录和配套插件。`npm run stop` 只管 `.local/dev`。`npm run upstream` 和 `npm run setup` 会检查当前用户从本仓库运行的 Pi 服务和 supervisor，发现仍在运行的实例就停止操作，保留所有进程。直接执行 Git 合并、`npm install` 或 `npm ci` 会绕过脚本检查，整个升级期间不要启动源码实例。
 
 ```sh
 npm run upstream -- <新版本标签>            # 更新本地 upstream 分支，不碰当前文件
@@ -81,6 +94,8 @@ git merge upstream                          # 和我们的改动合并，有冲�
 npm install --ignore-scripts                # 底层包跟着换成配套版本，并更新 package-lock.json
 npm run setup && npm run check              # 重装、检查，最后看一遍页面
 ```
+
+`setup` 安装后以及 `check`、`dev`、`apply` 时会按 `apps/roam/package.json` 核对 Chord 和各个 Pi 直接依赖的实际版本。启动和热更新还会在同步插件前核对目标实例的 PID、运行版本和更新状态。逐个启动升级后的实例，核对版本、设备列表和会话。旧进程不会因文件更新而自动切换版本。
 
 - 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
 - `upstream` 分支只保留上游内容，导入脚本会清空 Google AI Ultra 的两个上游 OAuth 固定值，避免它们进入历史。合并时保留 Hooty 从服务环境读取客户端配置的实现。

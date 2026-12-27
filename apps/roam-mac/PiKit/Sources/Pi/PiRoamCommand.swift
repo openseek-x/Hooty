@@ -11,10 +11,7 @@
 // refresh. A Debug build reads it once, for its Node, and keeps it for the run. Its probes of the file system (the
 // checkout's pi-roam, the Node on the `PATH`) run off the main actor.
 //
-// Every pi-roam the app runs, this one and the start's (LocalPi.swift), has `HOME` set to the app's home folder
-// (`piRoamEnvironment`): the app finds the default Pi under `URL.homeDirectory`, which `CFFIXED_USER_HOME` moves, while
-// pi-roam reads `HOME`, which the app's and the login shell's environments keep at the real one. So both agree on where
-// this Mac's Pis are, also for an app given a home of its own (the UI tests' temporary home).
+// 每个命令都使用 PiHome 选定的目录。登录 shell 可能重置 HOME，所以在创建子进程前再设置。
 
 import Darwin
 import Foundation
@@ -44,7 +41,7 @@ final class PiRoamCommand {
 
 	/// Which pi-roam it is.
 	let program: Program
-	/// The home folder pi-roam runs with and from: the app's (`URL.homeDirectory`).
+	/// 当前环境下的 Pi 主目录。
 	private let home: URL
 	/// The Node a checkout's pi-roam runs with when the login shell's `PATH` has none.
 	private let fallbackNode: URL
@@ -56,7 +53,7 @@ final class PiRoamCommand {
 	/// The pi-roam `program` names, run with `home` as its home folder (the app's; a test's own); a checkout's runs
 	/// with the Node on the `PATH` of what `environment` gives, else `fallbackNode` (Homebrew's).
 	init(
-		_ program: Program, home: URL = .homeDirectory, fallbackNode: URL = PiRoamCommand.homebrewNode,
+		_ program: Program, home: URL = PiHome.current.directory, fallbackNode: URL = PiRoamCommand.homebrewNode,
 		environment: @escaping @Sendable () async -> [String: String] = { await LoginEnvironment.read() }
 	) {
 		self.program = program
@@ -99,6 +96,11 @@ final class PiRoamCommand {
 				piRoamEnvironment(ProcessInfo.processInfo.environment, home: home)
 			)
 		case .checkout(let checkout):
+			// Debug 没有运行包复制步骤，首次列举前需有可用的工作目录。
+			if home == PiHome.current.directory && home != .homeDirectory {
+				try FileManager.default.createDirectory(
+					at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+			}
 			let bin = checkout.appending(path: "apps/roam/src/bin.ts", directoryHint: .notDirectory)
 			guard await Self.exists(bin) else { throw PiRoamCommandError.noCheckout(checkout) }
 			let node = try await checkoutNode()
@@ -147,9 +149,8 @@ final class PiRoamCommand {
 	}
 }
 
-/// `environment` with `HOME` the home folder `home` (the app's, `URL.homeDirectory`), without its trailing slash, for
-/// a pi-roam the app runs: pi-roam finds this Mac's Pis under `HOME`, the app under its home folder.
-func piRoamEnvironment(_ environment: [String: String], home: URL = .homeDirectory) -> [String: String] {
+/// 与原生端使用同一目录，去掉 HOME 末尾的斜杠。
+func piRoamEnvironment(_ environment: [String: String], home: URL = PiHome.current.directory) -> [String: String] {
 	var path = home.path(percentEncoded: false)
 	while path.count > 1, path.hasSuffix("/") { path.removeLast() }
 	var environment = environment

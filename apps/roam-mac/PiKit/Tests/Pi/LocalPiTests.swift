@@ -66,6 +66,22 @@ import Testing
 		#expect(run.contains("|mark=login|"), "in the login environment, as a start")
 	}
 
+	@Test(arguments: [#""workers":[456]"#, #""workers":[],"applying":{"on":"plugins","since":1}"#])
+	func aBusyPiKeepsTheUpdateAvailableWithoutRestarting(_ activity: String) async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		let older = try OlderServer(fixture, committedAt: "2026-11-30T15:04:05Z", activity: activity)
+		defer { older.socket.close() }
+		let pi = fixture.localPi(older.socket.directory)
+		pi.startAsked()
+		try await until("the older build found") { pi.state == .outdated }
+		pi.restartAsked()
+		try await settled(pi)
+		#expect(pi.state == .outdated)
+		#expect(!pi.machine.restartedForUpdate)
+		#expect(!fixture.runs.contains { $0.contains(" restart ") })
+	}
+
 	@Test(arguments: [LocalPiState.started, .stopped])
 	func aRestartAnsweredLateReplacesNoNewerServerAndStartsNoStoppedOne(_ end: LocalPiState) async throws {
 		let fixture = try StandInRuntime()

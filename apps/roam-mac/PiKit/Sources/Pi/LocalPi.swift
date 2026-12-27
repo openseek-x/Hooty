@@ -164,8 +164,8 @@ final class LocalPi {
 		case .compare(let payload):
 			let (channel, copies) = (channel, copies)
 			Task {
-				guard let pid = try? await channel.serverPid() else { return }
-				apply(.compared(older: await copies.runsOlder(pid, than: payload)))
+				guard let server = try? await channel.serverProcess() else { return }
+				apply(.compared(older: await copies.runsOlder(server.pid, than: payload)))
 			}
 		case .copy(let payload):
 			let environment = environment
@@ -192,7 +192,11 @@ final class LocalPi {
 				apply(.failed(.node))
 			}
 		case .start(let copy, let environment):
-			Task { apply(await started(copy, by: "start", [], environment, deadline: startDeadline)) }
+			Task {
+				apply(
+					await started(
+						copy, by: "start", PiHome.current.startFlags(for: name), environment, deadline: startDeadline))
+			}
 		case .restart(let copy, let environment):
 			Task { apply(await restarted(copy, environment)) }
 		case .stop(let payload):
@@ -211,8 +215,13 @@ final class LocalPi {
 	private func restarted(_ copy: RuntimeCopy, _ environment: [String: String]) async -> LocalPiMachine.Event {
 		let pid: pid_t
 		do {
-			pid = try await channel.serverPid()
+			let server = try await channel.serverProcess()
+			pid = server.pid
 			guard let payload = machine.payload, await copies.runsOlder(pid, than: payload) else { return .startEnded }
+			guard server.idle else {
+				Logger.localPi.info("local Pi: update deferred while the Pi is in use")
+				return .updateDeferred
+			}
 		} catch CommandChannelError.noPi {
 			return .gone
 		} catch {
@@ -235,7 +244,8 @@ final class LocalPi {
 		do {
 			outcome = try await ChildProcess.run(
 				copy.node, Self.arguments(copy, name, command) + flags,
-				environment: piRoamEnvironment(ComputerLaunch.environment(environment)), directory: .homeDirectory,
+				environment: piRoamEnvironment(ComputerLaunch.environment(environment)),
+				directory: PiHome.current.directory,
 				deadline: deadline,
 				computer: {
 					// A restart can hand over to another process: never give it the socket.
@@ -268,7 +278,7 @@ final class LocalPi {
 			let outcome = try await ChildProcess.run(
 				copy.node, Self.arguments(copy, name, "stop"),
 				environment: piRoamEnvironment(ComputerLaunch.environment(ProcessInfo.processInfo.environment)),
-				directory: .homeDirectory,
+				directory: PiHome.current.directory,
 				deadline: Self.stopDeadline)
 			Logger.localPi.info(
 				"local Pi \(name, privacy: .public): pi-roam stop ended \(String(describing: outcome.end), privacy: .public)"

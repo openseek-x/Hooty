@@ -51,7 +51,7 @@ enum ServerUpdateAlert {
 		alert.messageText = String(localized: "Restart Pi to finish updating?", bundle: .module)
 		alert.informativeText = String(
 			localized:
-				"Open windows will reload. Save unfinished edits first. Commands and uploads may be interrupted.",
+				"Open windows will reload. Save unfinished edits and finish uploads first. Pis with open sessions or plugin updates will wait. When they’re idle, choose Restart Pi to Update.",
 			bundle: .module)
 		alert.addButton(withTitle: String(localized: "Restart Now", bundle: .module))
 		alert.addButton(withTitle: String(localized: "Later", bundle: .module)).keyEquivalent = "\u{1b}"

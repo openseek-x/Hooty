@@ -27,10 +27,10 @@ final class RuntimeCopies {
 		self.programOf = programOf
 	}
 
-	/// The copies the app makes, in `~/Library/Application Support/Pi/runtime/`.
-	static func forApp() -> RuntimeCopies {
-		let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-		return RuntimeCopies(root: support.appending(path: "Pi/runtime", directoryHint: .isDirectory))
+	/// 只比较当前环境下的运行包，不能用开发包重启正式版的 Pi。
+	static func forApp(home: PiHome = .current) -> RuntimeCopies {
+		RuntimeCopies(
+			root: home.directory.appending(path: "Library/Application Support/Pi/runtime", directoryHint: .isDirectory))
 	}
 
 	/// The payload the bundle carries (`Contents/Resources/runtime/` with its `MANIFEST`), if any: a Release build

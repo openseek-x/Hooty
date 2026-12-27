@@ -12,13 +12,16 @@ struct OlderServer {
 
 	/// The copy `older-<pid>` in the fixture's root, its build made at `committedAt`, and its server `pid`, its socket in
 	/// `directory` (a fresh one unless given).
-	init(_ fixture: StandInRuntime, pid: pid_t = 4242, committedAt: String, in directory: URL? = nil) throws {
+	init(
+		_ fixture: StandInRuntime, pid: pid_t = 4242, committedAt: String, in directory: URL? = nil,
+		activity: String = #""workers":[]"#
+	) throws {
 		let copy = fixture.root.appending(path: "older-\(pid)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
 		try Data(#"{ "commit": "old", "committedAt": "\#(committedAt)", "node": "v26.13.1" }"#.utf8)
 			.write(to: copy.appending(path: "build.json", directoryHint: .notDirectory))
 		socket = try HeldSocket(
-			status: #"{"kind":"running","pid":\#(pid),"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#,
+			status: #"{"kind":"running","pid":\#(pid),\#(activity),"port":8789,"version":"0.0.1","startedAt":1}"#,
 			command: nil, in: directory)
 	}
 }

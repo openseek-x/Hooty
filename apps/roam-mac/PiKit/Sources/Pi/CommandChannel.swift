@@ -4,7 +4,7 @@
 // port (`status`: the effect `ask`), and a fresh one-time owner link (the sign-in plugin's command `owner-link`: the
 // effect `redeem`), which the app redeems to sign the Pi's data store in as the owner (PageSignIn.swift). The start's
 // model asks it too, at launch and at the person's Start Pi, before it starts a Pi (LocalPi.swift), and which process
-// serves the Pi, to compare its build with the app's (`serverPid`). The directory's
+// serves the Pi, to compare its build with the app's (`serverProcess`). The directory's
 // sources run the Radius plugin's commands through it (RadiusCommands.swift): any server command, by its name, with its
 // arguments, its answer's value decoded as the caller reads it.
 //
@@ -54,13 +54,17 @@ struct CommandChannel: Hashable {
 		return URL(string: "http://127.0.0.1:\(port)")!
 	}
 
-	/// Asks for the pid of the Pi's server, also of one that only starts.
-	@concurrent func serverPid() async throws -> pid_t {
+	/// 同一次查询确认进程和更新时机，有 worker 时无法区分打开的会话与运行中的任务。
+	@concurrent func serverProcess() async throws -> (pid: pid_t, idle: Bool) {
 		let status = try await ask(#"{"kind":"status"}"#)
 		guard ["running", "starting"].contains(status["kind"] as? String),
 			let pid = HostBridgeWire.number(status["pid"]).flatMap({ pid_t(exactly: $0) }), pid > 1
 		else { throw CommandChannelError.unexpected("a status without a pid") }
-		return pid
+		let applying = status["applying"]
+		let idle =
+			status["kind"] as? String == "running" && (status["workers"] as? [Any])?.isEmpty == true
+			&& (applying == nil || applying is NSNull)
+		return (pid, idle)
 	}
 
 	/// Asks for a fresh owner link of the Pi at `origin` (as `origin()` gave it), which uses up the one before: the

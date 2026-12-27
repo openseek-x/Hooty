@@ -49,7 +49,7 @@ final class ThisMacSource: PiSource {
 	/// This Mac's Pis as `pi-roam` lists them, the default Pi in the home folder `home` (the app's) always among them,
 	/// their Radius server ids kept in `defaults`.
 	init(
-		roam: PiRoamCommand, home: URL = .homeDirectory, defaults: UserDefaults = .standard,
+		roam: PiRoamCommand, home: URL = PiHome.current.directory, defaults: UserDefaults = .standard,
 		deadline: Duration = ThisMacSource.deadline
 	) {
 		self.roam = roam
