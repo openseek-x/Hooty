@@ -6,18 +6,19 @@ import Foundation
 /// Only a private, newly empty, local test document can be bound this way.
 package struct BoundDocument: Sendable {
     let url: URL
-    let text: String
+    // nil is an inspection-only binding; it can never mint a write receipt.
+    let text: String?
     private let device: dev_t
     private let inode: ino_t
     private let modified: Int64
 
-    package init(url: URL, device: dev_t, inode: ino_t, modified: Int64, text: String) throws {
+    package init(url: URL, device: dev_t, inode: ino_t, modified: Int64, text: String? = nil) throws {
         guard url.isFileURL, url.host?.isEmpty != false, url.baseURL == nil, url.query == nil,
             url.fragment == nil, url.path.hasPrefix("/private/tmp/"),
             url.pathComponents.count == 5, !url.pathComponents.contains(".."), !url.pathComponents.contains("."),
             !url.path.contains("//"), !url.path.utf8.contains(0),
             PermissionFlow.plain(url.lastPathComponent, limit: 96),
-            !ControlLabels.sensitive(url.lastPathComponent), Surface.valid(text)
+            !ControlLabels.sensitive(url.lastPathComponent), text.map(Surface.valid) ?? true
         else { throw Refusal.outOfScope }
         self.url = url
         self.device = device

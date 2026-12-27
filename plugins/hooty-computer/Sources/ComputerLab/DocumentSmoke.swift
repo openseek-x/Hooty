@@ -39,6 +39,32 @@ import ComputerCore
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         try await Task.sleep(for: .milliseconds(125))
+        let readOnly = try BoundDocument(
+            url: url, device: st.st_dev, inode: st.st_ino,
+            modified: Int64(st.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(st.st_mtimespec.tv_nsec))
+        func inspect(_ status: String, _ step: String) throws {
+            let data = try AXSurface.diagnose(verify: { getpid() }, document: readOnly).data
+            let raw = String(decoding: data, as: UTF8.self)
+            guard
+                !["private/tmp", url.lastPathComponent, "Body", "not empty", "snapshot", "\"ref\"", "\"value\""]
+                    .contains(where: raw.contains),
+                let result = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                result["status"] as? String == status,
+                result["step"] as? String == step
+            else { throw Refusal.unavailable }
+        }
+        do {
+            _ = try AXSurface.diagnose(verify: { getpid() }, document: document)
+            throw Refusal.unavailable
+        } catch Refusal.outOfScope {}
+        do {
+            _ = try AXSurface(verify: { getpid() }, review: { _ in throw Refusal.unavailable }, document: readOnly)
+            throw Refusal.unavailable
+        } catch Refusal.outOfScope {}
+        do {
+            _ = try AXSurface.diagnose(verify: { getpid() }, document: readOnly)
+            throw Refusal.unavailable
+        } catch Refusal.documentIdentity {}
         var count = 0
         let driver = try AXSurface(
             verify: { getpid() },
@@ -62,12 +88,14 @@ import ComputerCore
             throw Refusal.unavailable
         } catch Refusal.documentIdentity {}
         window.representedURL = url
+        try inspect("compatibleMetadata", "complete")
         let extra = NSTextField(string: "")
         window.contentView?.addSubview(extra)
         do {
             _ = try driver.observe(id)
             throw Refusal.unavailable
         } catch Refusal.documentLayout {}
+        try inspect("documentLayout", "layout")
         extra.removeFromSuperview()
         let otherEditor = field()
         window.contentView?.addSubview(otherEditor)
@@ -75,13 +103,19 @@ import ComputerCore
             _ = try driver.observe(id)
             throw Refusal.unavailable
         } catch Refusal.documentEditors {}
+        try inspect("documentEditors", "singleEditor")
         otherEditor.removeFromSuperview()
         editor.string = "not empty"
         do {
             _ = try driver.observe(id)
             throw Refusal.unavailable
         } catch Refusal.documentNotEmpty {}
+        try inspect("documentNotEmpty", "characterCount")
+        guard editor.string == "not empty", count == 0 else { throw Refusal.stale }
         editor.string = ""
+        print(
+            "Read-only document: identity, callback exclusion, extra control, multiple editors, empty and nonempty without AXValue passed."
+        )
         func perform(_ text: String) async throws -> Outcome {
             let frame = try driver.observe(id)
             return try await driver.performReviewed(

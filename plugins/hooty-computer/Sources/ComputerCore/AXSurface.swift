@@ -68,6 +68,7 @@ import AppKit
     private var createdEditor: (id: UUID, field: Item, written: Bool)?
     // A file-bound editor is never chosen from a window title or array order.
     private let document: BoundDocument?
+    private let audit: DocumentAudit?
     private var originalField: Item?
     private var filled = false
     private var pending: Pending?
@@ -110,10 +111,13 @@ import AppKit
         now: @escaping () -> ContinuousClock.Instant = { .now }
     ) throws {
         if let document {
-            guard review != nil, menuReview == nil, effectReview == nil else { throw Refusal.outOfScope }
+            guard (review != nil) == (document.text != nil), menuReview == nil, effectReview == nil else {
+                throw Refusal.outOfScope
+            }
             try document.checkFile()
         }
         self.document = document
+        self.audit = document != nil && document?.text == nil ? DocumentAudit() : nil
         let pid = try verify()
         guard pid > 1 else { throw Refusal.outOfScope }
         self.pid = pid
@@ -149,20 +153,33 @@ import AppKit
         guard AXUIElementGetPid(el, &owner) == .success, owner == pid else { throw Refusal.outOfScope }
     }
     private func read(_ el: AXUIElement, _ key: String, optional: Bool = false) throws -> CFTypeRef? {
+        if let audit, !DocumentAudit.readable.contains(key) {
+            audit.at(.forbiddenRead)
+            throw Refusal.outOfScope
+        }
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(el, key as CFString, &value)
+        if result != .success && !(optional && (result == .attributeUnsupported || result == .noValue)) {
+            _ = audit?.result(result)
+        }
         if optional && (result == .attributeUnsupported || result == .noValue) { return nil }
         guard result == .success, let value else { throw Refusal.unavailable }
         return value
     }
     private func elements(_ el: AXUIElement, _ key: String, limit: Int) throws -> [AXUIElement] {
         var count = 0
-        guard AXUIElementGetAttributeValueCount(el, key as CFString, &count) == .success,
-            count >= 0, count <= limit
+        if audit != nil && key != kAXWindowsAttribute && key != kAXChildrenAttribute { throw Refusal.outOfScope }
+        let status = AXUIElementGetAttributeValueCount(el, key as CFString, &count)
+        _ = audit?.result(status)
+        guard status == .success, count >= 0, count <= limit
         else { throw Refusal.unsupported }
+        if key == kAXChildrenAttribute { audit?.childCount(count) }
         if count == 0 { return [] }
+        if key == kAXChildrenAttribute { audit?.last(.childrenList) }
         var array: CFArray?
-        guard AXUIElementCopyAttributeValues(el, key as CFString, 0, count, &array) == .success,
+        let copy = AXUIElementCopyAttributeValues(el, key as CFString, 0, count, &array)
+        _ = audit?.result(copy)
+        guard copy == .success,
             let group = array as? [AXUIElement], group.count == count
         else { throw Refusal.stale }
         return group
@@ -204,6 +221,7 @@ import AppKit
     }
     private func resolve(_ id: UUID) throws -> AXUIElement {
         guard let target = windows[id], !target.minimized else { throw Refusal.stale }
+        audit?.at(.inventory)
         let current = try inventory()
         guard current.count == windows.count,
             windows.values.allSatisfy({ previous in current.contains(where: previous.matches) })
@@ -216,6 +234,7 @@ import AppKit
     }
     private func checkDocument(_ root: AXUIElement) throws {
         guard let document else { return }
+        audit?.at(.identity)
         try check()
         do { try document.check(read(root, kAXDocumentAttribute)) } catch Refusal.outOfScope {
             throw Refusal.documentIdentity
@@ -244,12 +263,19 @@ import AppKit
             ].contains(role)
         {
             var attrs: CFArray?
-            guard AXUIElementCopyAttributeNames(el, &attrs) == .success,
+            audit?.last(.attributes)
+            let status = AXUIElementCopyAttributeNames(el, &attrs)
+            _ = audit?.result(status)
+            guard status == .success,
                 let values = attrs as? [String], values.count <= 256
             else { throw Refusal.unavailable }
             names = Set(values)
+            audit?.metadata(names)
+            audit?.last(.enabled)
             var flag: CFTypeRef?
-            switch AXUIElementCopyAttributeValue(el, kAXEnabledAttribute as CFString, &flag) {
+            let state = AXUIElementCopyAttributeValue(el, kAXEnabledAttribute as CFString, &flag)
+            _ = audit?.result(state)
+            switch state {
             case .attributeUnsupported:
                 guard !names.contains(kAXEnabledAttribute) else { throw Refusal.unsupported }
             case .success:
@@ -259,21 +285,37 @@ import AppKit
             }
             if toggle || role == kAXCheckBoxRole || role == kAXRadioButtonRole {
                 var raw: CFArray?
-                guard AXUIElementCopyActionNames(el, &raw) == .success, let values = raw as? [String],
+                audit?.last(.actions)
+                let result = AXUIElementCopyActionNames(el, &raw)
+                _ = audit?.result(result)
+                guard result == .success, let values = raw as? [String],
                     values.count <= 64
                 else { throw Refusal.unavailable }
                 actions = Set(values)
             } else if [kAXTextFieldRole, kAXTextAreaRole, kAXRowRole, kAXScrollBarRole].contains(role) {
                 let key = role == kAXRowRole ? kAXSelectedAttribute : kAXValueAttribute
                 if names.contains(key) {
-                    guard AXUIElementIsAttributeSettable(el, key as CFString, &settable) == .success
+                    audit?.last(.settable)
+                    let result = AXUIElementIsAttributeSettable(el, key as CFString, &settable)
+                    _ = audit?.result(result)
+                    guard result == .success
                     else { throw Refusal.unavailable }
                 }
             }
+        } else if let audit {
+            // Attribute names only. Never copy the value of a passive node.
+            var raw: CFArray?
+            if AXUIElementCopyAttributeNames(el, &raw) == .success, let values = raw as? [String],
+                values.count <= 256
+            {
+                audit.metadata(Set(values))
+            }
         }
+        audit?.last(.capability)
         let capability = try Surface.Capabilities(
             role: role, subrole: sub, enabled: enabled, attributes: names,
             settable: settable.boolValue, actions: actions, parent: container)
+        audit?.capability(enabled, settable.boolValue, capability.operation == .fill)
         return Item(
             element: el, parent: parent, role: role, subrole: sub, capability: capability, attributes: names)
     }
@@ -291,6 +333,7 @@ import AppKit
             // AppKit sometimes advertises AXDescription on an unlabelled
             // editor and then returns .failure rather than .noValue. A failed
             // read cannot establish that the field has no sensitive label.
+            audit?.mark(key == kAXDescriptionAttribute ? .description : .placeholder)
             let raw: CFTypeRef?
             do { raw = try read(item.element, key, optional: true) } catch Refusal.unavailable {
                 throw Refusal.labelUnavailable
@@ -364,14 +407,18 @@ import AppKit
             guard !stopped, !Task.isCancelled, now() < until else { throw Refusal.stopped }
         }
         func visit(_ el: AXUIElement, parent: Int, depth: Int) throws {
+            audit?.at(.bounds)
             try guardLive()
             try owned(el)
             guard depth <= 12, items.count < 128, !items.contains(where: { CFEqual(el, $0.element) }),
                 let role = try read(el, kAXRoleAttribute) as? String, (parent == -1) == (role == kAXWindowRole)
             else { throw Refusal.unsupported }
+            audit?.begin(role, parent: parent)
             let sub = try read(el, kAXSubroleAttribute, optional: true)
             guard sub == nil || sub is String else { throw Refusal.unsupported }
             let subrole = sub as? String
+            audit?.subrole(subrole)
+            audit?.last(.role)
             if role == "AXSecureTextField" || subrole == kAXSecureTextFieldSubrole { throw Refusal.sensitiveField }
             let container = parent < 0 ? nil : items[parent].capability
             if container?.role == "scrollBar" {
@@ -395,9 +442,11 @@ import AppKit
                 else { throw Refusal.outOfScope }
                 return  // System window tiling menu, not app content.
             }
+            audit?.last(.childrenCount)
             let children = try classify(.documentChildren) {
                 try elements(el, kAXChildrenAttribute, limit: 128 - items.count)
             }
+            audit?.last(.unexpectedContainer)
             guard
                 children.isEmpty || role == kAXScrollBarRole
                     || NativeNode.Role(rawValue: next.capability.role)?.container == true
@@ -419,9 +468,15 @@ import AppKit
             // Ordinary document windows can have a non-interactive proxy icon.
             // No fields, controls or value readers except the single editor.
             let editors = items.filter { $0.role == kAXTextAreaRole }
-            guard items.allSatisfy({ $0.allowedInEditor || ($0.parent == 0 && $0.role == kAXImageRole) })
-            else { throw Refusal.documentLayout }
+            if let bad = items.firstIndex(where: {
+                !$0.allowedInEditor && !($0.parent == 0 && $0.role == kAXImageRole)
+            }) {
+                audit?.at(.layout, bad)
+                throw Refusal.documentLayout
+            }
+            audit?.at(.singleEditor)
             guard editors.count == 1, let editor = editors.first else { throw Refusal.documentEditors }
+            audit?.at(.writable, items.firstIndex(where: { $0.role == kAXTextAreaRole }))
             guard editor.capability.operation == .fill, editor.attributes.contains(kAXNumberOfCharactersAttribute)
             else { throw Refusal.documentReadOnly }
             try checkDocument(root)
@@ -450,6 +505,7 @@ import AppKit
                 node.capability.operation != nil
                     || [kAXTextFieldRole, kAXTextAreaRole, kAXRadioButtonRole, kAXRowRole].contains(node.role)
             else { continue }
+            audit?.at(.label, i)
             guard CFEqual(try read(node.element, kAXWindowAttribute), root) else { throw Refusal.outOfScope }
             if node.role == kAXRowRole || node.role == kAXRadioButtonRole {
                 guard CFEqual(try read(node.element, kAXParentAttribute), items[node.parent].element)
@@ -471,7 +527,16 @@ import AppKit
                     throw Refusal.stale
                 }
                 try checkDocument(root)
-                let expected = filled ? Data(document.text.utf8) : Data()
+                if let audit {
+                    audit.at(.characterCount, i)
+                    guard let raw = try read(items[i].element, kAXNumberOfCharactersAttribute),
+                        CFGetTypeID(raw) == CFNumberGetTypeID(), let count = raw as? Int, count >= 0
+                    else { throw Refusal.documentValue }
+                    guard count == 0 else { throw Refusal.documentNotEmpty }
+                    return []  // No AXValue, no offer and no receipt, not even for the empty string.
+                }
+                guard let text = document.text else { throw Refusal.outOfScope }
+                let expected = filled ? Data(text.utf8) : Data()
                 let state = try classify(.documentValue) { try value(items[i], blankEditor: !filled) }
                 guard state == .text(expected) else { throw Refusal.stale }
                 items[i].state = state
@@ -504,7 +569,39 @@ import AppKit
         try guardLive()
         return items
     }
+    /// No transport loop or executable snapshot. Only the private host receives
+    /// the fixed vocabulary report. Discard partial data on loss of permission,
+    /// a different file, a different window, cancellation or a stale process.
+    package static func diagnose(verify: @escaping @MainActor () throws -> pid_t, document: BoundDocument) throws
+        -> (data: Data, windows: [Surface.Window])
+    {
+        guard document.text == nil else { throw Refusal.outOfScope }
+        let driver = try AXSurface(verify: verify, document: document)
+        defer { driver.stop() }
+        let windows = try driver.list()
+        guard windows.count == 1, let window = windows.first, !window.minimized, let audit = driver.audit else {
+            throw Refusal.outOfScope
+        }
+        let report: DocumentAudit.Report
+        do {
+            _ = try driver.scan(window.ref)
+            audit.at(.complete)
+            report = audit.report(nil)
+        } catch let cause as Refusal {
+            switch cause {
+            case .documentHierarchy, .documentChildren, .documentRole, .documentLayout, .documentEditors,
+                .documentReadOnly, .documentLabel, .documentNotEmpty, .documentValue, .labelUnavailable,
+                .sensitiveField:
+                report = audit.report(cause)
+                _ = try driver.resolve(window.ref)
+            default: throw cause
+            }
+        }
+        try driver.check()
+        return (try JSONEncoder().encode(report), windows)
+    }
     public func observe(_ window: UUID) throws -> Surface.Snapshot {
+        guard audit == nil else { throw Refusal.outOfScope }
         try enter()
         defer { busy = false }
         pending = nil
@@ -538,7 +635,8 @@ import AppKit
             receipt.items[index].operation == action.operation, let state = receipt.items[index].state
         else { throw Refusal.stale }
         if let document {
-            guard !filled, case .fill(let text) = action, text.utf8.elementsEqual(document.text.utf8)
+            guard !filled, let expected = document.text, case .fill(let text) = action,
+                text.utf8.elementsEqual(expected.utf8)
             else { throw Refusal.outOfScope }
         }
         return Plan(receipt: receipt, index: index, desired: try state.applying(action, reviewed: review != nil))
