@@ -148,14 +148,20 @@ import AppKit
         pendingMenu = nil
         pendingEffect = nil
     }
+    // The interactive driver keeps its original terminal outOfScope result.
+    // Only the single-shot, read-only diagnostic distinguishes failed guards.
+    private func denied(_ gate: DocumentGate) throws -> Never {
+        guard audit != nil else { throw Refusal.outOfScope }
+        throw gate
+    }
     private func owned(_ el: AXUIElement) throws {
         var owner: pid_t = 0
-        guard AXUIElementGetPid(el, &owner) == .success, owner == pid else { throw Refusal.outOfScope }
+        guard AXUIElementGetPid(el, &owner) == .success, owner == pid else { try denied(.elementOwner) }
     }
     private func read(_ el: AXUIElement, _ key: String, optional: Bool = false) throws -> CFTypeRef? {
         if let audit, !DocumentAudit.readable.contains(key) {
             audit.at(.forbiddenRead)
-            throw Refusal.outOfScope
+            throw DocumentGate.attributeDenied
         }
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(el, key as CFString, &value)
@@ -168,9 +174,15 @@ import AppKit
     }
     private func elements(_ el: AXUIElement, _ key: String, limit: Int) throws -> [AXUIElement] {
         var count = 0
-        if audit != nil && key != kAXWindowsAttribute && key != kAXChildrenAttribute { throw Refusal.outOfScope }
+        if audit != nil && key != kAXWindowsAttribute && key != kAXChildrenAttribute {
+            throw DocumentGate.attributeDenied
+        }
         let status = AXUIElementGetAttributeValueCount(el, key as CFString, &count)
         _ = audit?.result(status)
+        if audit != nil, key == kAXWindowsAttribute, status == .success {
+            if count > 1 { throw DocumentGate.severalWindows }
+            if count == 0 { throw DocumentGate.noWindow }
+        }
         guard status == .success, count >= 0, count <= limit
         else { throw Refusal.unsupported }
         if key == kAXChildrenAttribute { audit?.childCount(count) }
@@ -440,7 +452,7 @@ import AppKit
             if role == kAXButtonRole, subrole == kAXZoomButtonSubrole {
                 guard parent == 0, CFEqual(try read(root, kAXZoomButtonAttribute), el),
                     CFEqual(try read(el, kAXWindowAttribute), root)
-                else { throw Refusal.outOfScope }
+                else { try denied(.zoomOwner) }
                 return  // System window tiling menu, not app content.
             }
             audit?.last(.childrenCount)
@@ -507,7 +519,7 @@ import AppKit
                     || [kAXTextFieldRole, kAXTextAreaRole, kAXRadioButtonRole, kAXRowRole].contains(node.role)
             else { continue }
             audit?.at(.label, i)
-            guard CFEqual(try read(node.element, kAXWindowAttribute), root) else { throw Refusal.outOfScope }
+            guard CFEqual(try read(node.element, kAXWindowAttribute), root) else { try denied(.editorOwner) }
             if node.role == kAXRowRole || node.role == kAXRadioButtonRole {
                 guard CFEqual(try read(node.element, kAXParentAttribute), items[node.parent].element)
                 else { throw Refusal.outOfScope }
@@ -583,9 +595,8 @@ import AppKit
         let driver = try AXSurface(verify: verify, document: document)
         defer { driver.stop() }
         let windows = try driver.list()
-        guard windows.count == 1, let window = windows.first, !window.minimized, let audit = driver.audit else {
-            throw Refusal.outOfScope
-        }
+        let window = try DocumentGate.single(windows)
+        guard let audit = driver.audit else { throw Refusal.outOfScope }
         let report: DocumentAudit.Report
         do {
             _ = try driver.scan(window.ref)

@@ -1,6 +1,18 @@
 @preconcurrency import ApplicationServices
 import Foundation
 
+/// No structural report may leave a failed scope check. A diagnostic can
+/// communicate *which guard* stopped it, never an element, PID or value.
+package enum DocumentGate: String, Error, CaseIterable {
+    case noWindow, severalWindows, minimizedWindow, elementOwner, zoomOwner, editorOwner, attributeDenied
+    static func single(_ windows: [Surface.Window]) throws -> Surface.Window {
+        guard let only = windows.first else { throw Self.noWindow }
+        guard windows.count == 1 else { throw Self.severalWindows }
+        guard !only.minimized else { throw Self.minimizedWindow }
+        return only
+    }
+}
+
 /// Passive diagnostic for a *bound* local fixture only. Nothing here is a
 /// selector, title, identifier or field value. Unknown AX strings collapse to
 /// one constant, including strings delivered by an untrusted application.

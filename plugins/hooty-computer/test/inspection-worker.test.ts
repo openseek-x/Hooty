@@ -16,6 +16,12 @@ import {
 	fauxToolCall,
 } from "@earendil-works/pi-roam/v1/worker";
 import { directory, type Transport } from "../host/catalog.ts";
+import {
+	beforeInspectionIssue,
+	blocks,
+	explain,
+	mayResume,
+} from "../host/interrupt.ts";
 import { runtime } from "../host/runtime.ts";
 import { tool } from "./agent-choice.ts";
 import { plugin } from "./setup.ts";
@@ -55,7 +61,12 @@ it("real Worker: one already-running inventory only; blocked UI, missing instanc
 						if (q.op === "discover")
 							return { status: "catalog", entries: [{ name, identity }] };
 						if (q.op === "authorize")
-							return { status: reply === "declined" ? "declined" : "granted" };
+							return {
+								status:
+									reply === "declined" || beforeInspectionIssue(reply)
+										? reply
+										: "granted",
+							};
 						if (q.op === "inspect") {
 							assert.equal(q.slot, identity);
 							closed = true;
@@ -98,6 +109,18 @@ it("real Worker: one already-running inventory only; blocked UI, missing instanc
 				"windowBlocked",
 				"windowsUnavailable",
 				"documentIdentity",
+				"auditBinding",
+				"auditOriginalInstance",
+				"auditFile",
+				"auditAuthority",
+				"auditAttachment",
+				"noWindow",
+				"severalWindows",
+				"minimizedWindow",
+				"elementOwner",
+				"zoomOwner",
+				"editorOwner",
+				"attributeDenied",
 				"instanceUnavailable",
 				"declined",
 			]) {
@@ -113,11 +136,24 @@ it("real Worker: one already-running inventory only; blocked UI, missing instanc
 				assert.ok(result);
 				assert.equal(result.isError, false);
 				assert.equal(result.text.trimEnd().split("\n").at(-1), reply);
+				if (!["empty", "inspected"].includes(reply)) {
+					assert.ok(blocks(reply));
+					assert.ok(explain(reply));
+					assert.equal(mayResume(reply), false);
+				}
 				assert.deepEqual(calls, [
 					"discover",
 					"discover",
 					"authorize",
-					...(reply === "declined" ? [] : ["inspect"]),
+					...([
+						"declined",
+						"auditBinding",
+						"auditOriginalInstance",
+						"auditFile",
+						"auditAuthority",
+					].includes(reply)
+						? []
+						: ["inspect"]),
 				]);
 			}
 			assert.deepEqual([h.errors, server.errors], [[], []]);

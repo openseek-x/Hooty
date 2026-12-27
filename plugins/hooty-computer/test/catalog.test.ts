@@ -452,3 +452,36 @@ it("desktop: a proven attach separates list refusal from an uncertain launch; no
 		]);
 	}
 });
+
+it("desktop: inspect refusals belong only to their exact read-only phase and cannot resume", async (t) => {
+	for (const [narrow, early, late, expected] of [
+		[false, "auditBinding", "listed", "permission_unavailable"],
+		[true, "editorOwner", "listed", "permission_unavailable"],
+		[true, "auditOriginalInstance", "listed", "auditOriginalInstance"],
+		[true, "granted", "noWindow", "noWindow"],
+		[true, "granted", "auditFile", "unknown"],
+		[true, "granted", "noWindow:private-name", "unknown"],
+		[false, "granted", "noWindow", "unknown"],
+		[false, "granted", "documentIdentity", "unknown"],
+	] as const) {
+		const { state, steps, first, open, desk, use } = registry(t, narrow);
+		state.decision = early;
+		state.listing = late;
+		assert.deepEqual(await open(await first()), { status: expected });
+		assert.deepEqual(steps, [
+			"1:discover",
+			"2:discover",
+			"2:authorize",
+			...(early !== "granted"
+				? []
+				: narrow
+					? ["2:inspect"]
+					: ["2:connect", "2:windows"]),
+		]);
+		assert.equal((await use({ op: "candidates" })).status, "stopped");
+		assert.ok(desk.begin("scope", "2"));
+		assert.deepEqual(await use({ op: "resume" }, "2"), {
+			status: "no_checkpoint",
+		});
+	}
+});

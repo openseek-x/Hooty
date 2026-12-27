@@ -1,5 +1,6 @@
 import type { Intent } from "../contract.ts";
 import type { Authorize, Permission } from "./access.ts";
+import { beforeInspectionIssue } from "./interrupt.ts";
 import type { SurfacePort } from "./surface.ts";
 import type { endpoint } from "./surface-pipe.ts";
 
@@ -102,6 +103,7 @@ function surface(
 ): SurfacePort {
 	let ready = false;
 	return {
+		inventoryOnly,
 		get closed() {
 			return pipe.closed;
 		},
@@ -188,6 +190,12 @@ export function directory(source: Transport, owner: () => string): Directory {
 				);
 				if (signal.aborted || principal !== owner())
 					return { status: "expired" };
+				if (
+					source.inventoryOnly === true &&
+					result &&
+					beforeInspectionIssue(result)
+				)
+					return { status: result };
 				switch (result) {
 					case "granted":
 						bound = true;

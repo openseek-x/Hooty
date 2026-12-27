@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Answer, NativeRequest } from "../contract.ts";
 import { AccessRequests, type Authorize } from "./access.ts";
-import { documentIssue } from "./interrupt.ts";
+import { documentIssue, inspectionIssue } from "./interrupt.ts";
 
 type View = NonNullable<Answer["surface"]>;
 type Windows = NonNullable<Answer["nativeWindows"]>;
@@ -49,6 +49,7 @@ type Command =
 // Implemented by the trusted host. Never accept a launch path, PID, raw AX
 // target, callback or registration from a caller of a model or panel RPC.
 export interface SurfacePort {
+	readonly inventoryOnly?: boolean;
 	readonly closed?: boolean;
 	send(command: Command): Promise<unknown>;
 	close(): void;
@@ -242,7 +243,6 @@ export function surfaceView(x: unknown, window: string): x is View {
 	return true;
 }
 const connectionRefusals = new Set([
-	"documentIdentity", // Bound inspection stopped before entering the control tree.
 	"windowBlocked",
 	"windowsUnavailable",
 	"instanceUnavailable",
@@ -657,6 +657,16 @@ export class Surfaces {
 			}
 			const answer = await live.port.send(cmd);
 			if (!current()) return { status: dispatched ? "unknown" : "stopped" };
+			if (
+				only(answer, ["status"]) &&
+				typeof answer.status === "string" &&
+				q.op === "open" &&
+				live.port.inventoryOnly === true &&
+				(answer.status === "documentIdentity" || inspectionIssue(answer.status))
+			) {
+				this.close(t);
+				return { status: answer.status };
+			}
 			if (
 				only(answer, ["status"]) &&
 				typeof answer.status === "string" &&

@@ -46,8 +46,11 @@ import ComputerCore
             let data = try AXSurface.diagnose(verify: { getpid() }, document: readOnly).data
             let raw = String(decoding: data, as: UTF8.self)
             guard
-                !["private/tmp", url.lastPathComponent, "Body", "not empty", "snapshot", "\"ref\"", "\"value\""]
-                    .contains(where: raw.contains),
+                ![
+                    "private/tmp", url.lastPathComponent, "Body", "not empty", "verification code", "snapshot",
+                    "\"ref\"", "\"value\"",
+                ]
+                .contains(where: raw.contains),
                 let result = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                 result["status"] as? String == status,
                 result["step"] as? String == step
@@ -65,6 +68,26 @@ import ComputerCore
             _ = try AXSurface.diagnose(verify: { getpid() }, document: readOnly)
             throw Refusal.unavailable
         } catch Refusal.documentIdentity {}
+        // Suppress our own window before acquiring any interactive receipt.
+        // Never reuse an AX reference across ordering a window out and back in.
+        window.orderOut(nil)
+        do {
+            _ = try AXSurface.diagnose(verify: { getpid() }, document: readOnly)
+            throw Refusal.unavailable
+        } catch DocumentGate.noWindow {}
+        window.orderFrontRegardless()
+        let decoy = NSWindow(
+            contentRect: NSMakeRect(-20000, -20000, 220, 120), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        decoy.alphaValue = 0
+        decoy.ignoresMouseEvents = true
+        decoy.orderFrontRegardless()
+        do {
+            _ = try AXSurface.diagnose(verify: { getpid() }, document: readOnly)
+            throw Refusal.unavailable
+        } catch DocumentGate.severalWindows {}
+        decoy.orderOut(nil)
+        try await Task.sleep(for: .milliseconds(125))
         var count = 0
         let driver = try AXSurface(
             verify: { getpid() },
@@ -89,6 +112,27 @@ import ComputerCore
         } catch Refusal.documentIdentity {}
         window.representedURL = url
         try inspect("compatibleMetadata", "complete")
+        editor.setAccessibilityLabel("verification code")
+        try inspect("sensitiveField", "description")
+        editor.setAccessibilityLabel("Body")
+        editor.isEditable = false
+        try inspect("documentReadOnly", "writable")
+        editor.isEditable = true
+        let passive = try AXSurface(verify: { getpid() }, document: readOnly)
+        guard let only = try passive.list().first?.ref else { throw Refusal.unavailable }
+        do {
+            _ = try passive.observe(only)
+            throw Refusal.unavailable
+        } catch Refusal.outOfScope {}
+        do {
+            _ = try passive.perform(.fill("not accepted"), snapshot: UUID(), ref: UUID())
+            throw Refusal.unavailable
+        } catch Refusal.stale {}
+        passive.stop()
+        guard editor.string.isEmpty, count == 0 else { throw Refusal.stale }
+        print(
+            "Read-only gates: zero and multiple windows, sensitive and noneditable fields, observation and forged writes refused."
+        )
         let extra = NSTextField(string: "")
         window.contentView?.addSubview(extra)
         do {

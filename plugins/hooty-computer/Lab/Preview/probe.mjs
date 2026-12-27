@@ -55,6 +55,7 @@ async function run() {
     const connection=await tools.hooty__computer__tools__status({});
     if(connection.status!=='needs_grant')return connection.status;
     const found=await native({op:'candidates',intent:'text',query:'TextEdit'});
+    ${audit ? "if(found.status==='outOfScope')return 'auditDiscovery';" : ""}
     if(found.status!=='listed')return found.status;
     const choices=found.candidates.filter(x=>x.name==='TextEdit'&&x.candidate);
     if(choices.length!==1)return 'blocked';

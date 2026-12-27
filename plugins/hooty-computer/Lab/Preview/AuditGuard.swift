@@ -4,6 +4,9 @@ import AppKit
 import ComputerCore
 
 @MainActor enum AuditGuard {
+    // Distinct from the post-consent window checks in DocumentGate. The
+    // caller can never send a stage, reason code, permission or raw AX key.
+    enum Block: String, Error { case auditBinding, auditOriginalInstance, auditFile }
     private static let report = URL(fileURLWithPath: PreviewPin.app).deletingLastPathComponent()
         .appendingPathComponent("diagnosis.json")
     // This fixture was opened into a freshly launched background process.
@@ -24,18 +27,29 @@ import ComputerCore
             pin.location.path == "/System/Applications/TextEdit.app",
             reason == "仅检查已打开的 Hooty 空白测试窗口的控件结构、标签安全性和编辑能力。不读正文，不启动应用，不执行变更。",
             !FileManager.default.fileExists(atPath: report.path)
-        else { throw Refusal.outOfScope }
-        _ = try existingInstance(pin)
-        return try BoundDocument(
-            url: URL(fileURLWithPath: FillPin.file, isDirectory: false),
-            device: FillPin.device, inode: FillPin.inode, modified: FillPin.modified)
+        else { throw Block.auditBinding }
+        do { _ = try existingInstance(pin) } catch { throw Block.auditOriginalInstance }
+        do {
+            return try BoundDocument(
+                url: URL(fileURLWithPath: FillPin.file, isDirectory: false),
+                device: FillPin.device, inode: FillPin.inode, modified: FillPin.modified)
+        } catch { throw Block.auditFile }
     }
     static func inspect(_ app: UserApplication, _ authority: DesktopPermission, document: BoundDocument)
         async throws -> [Surface.Window]
     {
         try await app.connect(allowLaunch: false)
         guard try existingInstance(app.pin) == app.requireInstance() else { throw Refusal.stale }
-        let result = try AXSurface.diagnose(verify: app.requireInstance, document: document)
+        let result: (data: Data, windows: [Surface.Window])
+        do { result = try AXSurface.diagnose(verify: app.requireInstance, document: document) } catch let gate
+            as DocumentGate
+        {
+            // Do not release even a fixed window classification after a
+            // cancellation, revocation, replaced file or lost process.
+            try document.checkFile()
+            _ = try app.requireInstance()
+            throw gate
+        }
         try document.checkFile()
         try authority.require()
         guard result.data.count <= 65536 else { throw Refusal.unsupported }

@@ -75,6 +75,10 @@ public enum PreviewSession {
             computer: { ComputerLaunch.witness(for: copy, payload: payload, root: root) })
         // Only fixed diagnostics may leave this isolated session.
         let markers = [
+            "auditDiscovery", "auditBinding", "auditOriginalInstance", "auditFile", "auditAuthority",
+            "auditAttachment",
+            "noWindow", "severalWindows", "minimizedWindow", "elementOwner", "zoomOwner", "editorOwner",
+            "attributeDenied",
             "documentIdentity", "documentHierarchy", "documentChildren", "documentRole", "documentLayout",
             "documentEditors", "documentReadOnly", "documentLabel", "documentNotEmpty", "documentValue",
             "labelUnavailable", "sensitiveField", "interface_changed", "actionExpired", "actionDeclined",

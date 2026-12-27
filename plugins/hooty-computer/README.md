@@ -63,6 +63,7 @@ Mac 主程序检查自身、宿主签名和运行时副本的整份 `MANIFEST` �
 - `./plugin.sh preview-audit-build` 仅接受与上一版一致的原始空白测试文件，独立生成 `local.hooty.preview4.computer`。`preview-audit-select` / `preview-audit-check` 不请求权限。旧三版不覆盖、不重签。测试模型没有填写程序、持久许可或通用工作台入口。
 - 仅本人已同意且在场时运行一次 `./plugin.sh preview-audit`。只连接当初打开文件的现有后台进程，只接受 `inspect`。先核对唯一普通窗口和 `AXDocument`，与写入版复用控件检查，但不读标题、正文或选中内容；安全标签只在本机检查，不输出。不会进入操作循环。遇到未核实的身份、撤权、锁屏或断开不交付结构。
 - `diagnosed` 只表示完成诊断，并非可填写。控件类别、能力标志和检查结果只保存在隔离目录的 `diagnosis.json`（0600、独占创建），不返回给模型；未知角色收敛为 `other`。只有 `compatibleMetadata` 表示通过已检查的元数据条件，不能证明 AXValue 可读写。不得自动续跑填写流程。
+- 已签名第四版的 `outOfScope` 不能区分进程身份、窗口状态和归属校验，也不是“用户拒绝”。后续源码将 `auditBinding / auditOriginalInstance / auditFile / auditAuthority` 与只读连接后的 `noWindow / severalWindows / minimizedWindow / elementOwner / zoomOwner / editorOwner / attributeDenied` 分开。只在对应阶段接受这些无值的拒绝码，不生成操作、部分报告或续作书签。源码变化不会修改已签名的试用宿主。
 
 ## 验证与复现
 

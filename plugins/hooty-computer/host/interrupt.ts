@@ -15,7 +15,32 @@ const documentIssues = {
 };
 export const documentIssue = (status: string) =>
 	Object.hasOwn(documentIssues, status);
+// A refusal never confers an app token. Keep failures before a grant
+// distinct from failures of the authenticated inspect-only channel.
+const beforeInspection = {
+	auditBinding: "只读任务、应用或试用范围不匹配，未进入授权。",
+	auditOriginalInstance: "原测试进程已退出、在前台或不能唯一核实，未进入授权。",
+	auditFile: "无法核对原空白测试文件，未进入授权。",
+	auditAuthority: "授权期间无法重新核实目标身份，未连接应用。",
+};
+const duringInspection = {
+	auditAttachment: "只读连接未通过范围检查，已停止。",
+	noWindow: "原进程没有返回窗口，无法核对原测试文稿。不会重新打开或另建文稿。",
+	severalWindows: "原进程返回了多个窗口，未读取窗口内容或改选。",
+	minimizedWindow: "唯一窗口处于最小化状态，未恢复或操作该窗口。",
+	elementOwner: "无法核验窗口或控件所属进程，未返回界面结构。",
+	zoomOwner: "无法确认缩放按钮属于原窗口，未返回界面结构。",
+	editorOwner: "无法确认编辑区属于原窗口，未返回界面结构。",
+	attributeDenied: "只读检查触及未获准的属性，已在读取前阻止。",
+};
+export type BeforeInspection = keyof typeof beforeInspection;
+export const beforeInspectionIssue = (s: string): s is BeforeInspection =>
+	Object.hasOwn(beforeInspection, s);
+export const inspectionIssue = (s: string) =>
+	Object.hasOwn(duringInspection, s);
 const issues: Record<string, string> = {
+	...beforeInspection,
+	...duringInspection,
 	...documentIssues,
 	interfaceConfirmed:
 		"目标应用的界面已显示这次操作成功。本次操作已结束；没有独立验证对方收到、远端发布或永久删除，不会重复操作。",
@@ -75,6 +100,8 @@ const issues: Record<string, string> = {
 	no_checkpoint: "没有可以安全继续的检查点，请重新确认任务。",
 };
 export const blocks = (status: string) =>
+	beforeInspectionIssue(status) ||
+	inspectionIssue(status) ||
 	documentIssue(status) ||
 	[
 		"actionDeclined",

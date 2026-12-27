@@ -28,3 +28,18 @@ import Testing
     #expect(DocumentAudit.readable.contains(kAXDocumentAttribute))
     #expect(DocumentAudit.readable.contains(kAXNumberOfCharactersAttribute))
 }
+
+@Test func singleWindowNeverSelectsFromMultipleOrMinimizedWindows() throws {
+    let one = Surface.Window(ref: UUID(), width: 300, height: 150, minimized: false)
+    let hidden = Surface.Window(ref: UUID(), width: 300, height: 150, minimized: true)
+    #expect(throws: DocumentGate.noWindow) { try DocumentGate.single([]) }
+    #expect(throws: DocumentGate.severalWindows) { try DocumentGate.single([hidden, one]) }
+    #expect(throws: DocumentGate.minimizedWindow) { try DocumentGate.single([hidden]) }
+    #expect(try DocumentGate.single([one]).ref == one.ref)
+    let names = Set(DocumentGate.allCases.map(\.rawValue))
+    #expect(
+        names == [
+            "noWindow", "severalWindows", "minimizedWindow", "elementOwner", "editorOwner", "zoomOwner",
+            "attributeDenied",
+        ])
+}

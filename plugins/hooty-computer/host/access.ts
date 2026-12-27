@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Answer } from "../contract.ts";
+import type { BeforeInspection } from "./interrupt.ts";
 import type { SurfacePort } from "./surface.ts";
 
 // Trusted local binding only. Neither the worker nor any client can supply a
@@ -8,6 +9,7 @@ export type Permission =
 	| { status: "granted"; port?: SurfacePort }
 	| {
 			status:
+				| BeforeInspection
 				| "declined"
 				| "missing_system_permission"
 				| "permission_unavailable"

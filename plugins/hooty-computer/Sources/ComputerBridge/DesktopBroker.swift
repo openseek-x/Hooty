@@ -80,14 +80,18 @@ import ComputerCore
             auth.count == 3, auth["op"] == "authorize", auth["slot"] == pin.identity, let reason = auth["reason"]
         else { return try status("outOfScope") }
         #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_AUDIT
-            guard let document = try? AuditGuard.check(pin, reason: reason) else {
-                return try status("outOfScope")
-            }
+            let document: BoundDocument
+            do { document = try AuditGuard.check(pin, reason: reason) } catch let failure as AuditGuard.Block {
+                return try status(failure.rawValue)
+            } catch { return try status("outOfScope") }
         #elseif HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_TRIAL
             guard let document = try? FillGuard.check(pin, reason: reason) else { return try status("outOfScope") }
         #endif
         let authority = try DesktopPermission(pin: pin, host: trust.digest, owner: owner)
         let decision = await authority.authorize(reason)
+        #if HOOTY_LOCAL_PREVIEW && HOOTY_DOCUMENT_AUDIT
+            if decision == "outOfScope" { return try status("auditAuthority") }
+        #endif
         try status(decision)
         guard decision == "granted" else { return }
         guard let next = await read(), next.count == 2, next["slot"] == pin.identity,
@@ -101,6 +105,8 @@ import ComputerCore
             do {
                 let windows = try await AuditGuard.inspect(app, authority, document: document)
                 return try reply(Inventory(windows: windows))
+            } catch let gate as DocumentGate { return try status(gate.rawValue) } catch Refusal.outOfScope {
+                return try status("auditAttachment")
             } catch Refusal.unsupported { return try status("windowBlocked") } catch Refusal.unavailable {
                 return try status("windowsUnavailable")
             } catch Refusal.stale { return try status("instanceUnavailable") } catch let reason as Refusal {
