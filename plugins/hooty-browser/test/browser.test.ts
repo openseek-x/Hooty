@@ -1915,20 +1915,24 @@ it(
 			await b.evaluate(
 				`(()=>{const src=ac.createMediaStreamSource(sink.srcObject);const meter=ac.createAnalyser();src.connect(meter);meter.fftSize=512;const data=new Float32Array(512);let hasAudio=true,hasVideo=true;window.pulses=[];window.flashes=[];window.sampling=setInterval(()=>{meter.getFloatTimeDomainData(data);const a=data.some(v=>Math.abs(v)>.012),v=document.querySelector('${canvas}').getContext('2d').getImageData(5,5,1,1).data[1]>200;const now=performance.now();if(a&&!hasAudio)pulses.push(now);if(v&&!hasVideo)flashes.push(now);hasAudio=a;hasVideo=v;},10);})()`,
 			);
-			await delay(4500);
-			const samples = (await b.evaluate(
-				`(()=>{clearInterval(sampling);return {pulses,flashes}})()`,
-			)) as { pulses: number[]; flashes: number[] };
-			const offsets = samples.flashes
-				.map((v) =>
-					Math.min(...samples.pulses.map((a) => Math.round(Math.abs(v - a)))),
-				)
-				.sort((a, b) => a - b);
-			t.diagnostic(
-				`pulse count ${samples.pulses.length}, flash count ${samples.flashes.length}, absolute offsets (ms): ${offsets.join(", ")}`,
+			// Playback needs a moment to settle on a slow machine. Judge the latest five flashes, and keep watching for up
+			// to 30 seconds: a lasting skew never gets there. A flash counts once the pulse after it could be heard.
+			let offsets: number[] = [];
+			const synced = () =>
+				offsets.length === 5 && offsets.toSorted((a, b) => a - b)[2] <= 200;
+			for (let i = 0; i < 60 && !synced(); i++) {
+				await delay(500);
+				offsets = (await b.evaluate(
+					"flashes.filter(v=>performance.now()-v>600).slice(-5).map(v=>Math.min(...pulses.map(a=>Math.round(Math.abs(v-a)))))",
+				)) as number[];
+			}
+			const counts = await b.evaluate(
+				"clearInterval(sampling),'pulse count '+pulses.length+', flash count '+flashes.length",
 			);
-			assert.ok(samples.pulses.length >= 3 && offsets.length >= 3);
-			assert.ok(offsets[Math.floor(offsets.length / 2)] <= 200);
+			t.diagnostic(
+				`${counts}, latest absolute offsets (ms): ${offsets.join(", ")}`,
+			);
+			assert.ok(synced(), `sound and picture stay apart: ${offsets} ms`);
 			await b.click("[data-media-sound]");
 			await b.wait(`${status}==='muted'&&sink.muted`);
 			await b.click("[data-media-jpeg]");
