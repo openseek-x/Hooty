@@ -280,6 +280,7 @@ type TabRuntime = {
 	castEpoch?: number;
 	frameSeq: number;
 	frameTimer?: ReturnType<typeof setTimeout>;
+	sizeSent?: number;
 	lastFrame: Buffer | undefined;
 	abort: AbortController | undefined;
 };
@@ -1184,11 +1185,7 @@ export class BrowserHost {
 		if (!valid() || !layout) throw refused();
 		let image: string | undefined;
 		if (region) {
-			const result = await this.#send<{ data?: string }>(
-				tab,
-				"Page.captureScreenshot",
-				{ format: "jpeg", quality: 86, fromSurface: true },
-			);
+			const result = await this.#screenshot(tab, 86);
 			if (
 				!valid() ||
 				!result.data ||
@@ -1283,12 +1280,7 @@ export class BrowserHost {
 			return;
 		tab.viewport = next;
 		tab.lastFrame = undefined;
-		await this.#send(tab, "Emulation.setDeviceMetricsOverride", {
-			width: next.width,
-			height: next.height,
-			deviceScaleFactor: 1,
-			mobile: false,
-		});
+		await this.#applyViewport(tab);
 		if (tab.viewport !== next || tab.closed) return;
 		this.#publishTab(tab);
 		this.#ensureFrame(tab);
@@ -1610,11 +1602,7 @@ export class BrowserHost {
 					message: messages.message("sensitive"),
 				});
 			this.#requireEpoch(tab, taskId, epoch);
-			const result = await this.#send<{ data?: string }>(
-				tab,
-				"Page.captureScreenshot",
-				{ format: "jpeg", quality: 70 },
-			);
+			const result = await this.#screenshot(tab, 70);
 			this.#requireEpoch(tab, taskId, epoch);
 			if (revision !== tab.documentRev || typeof result.data !== "string")
 				throw invalid("args", "browser: screenshot failed");
@@ -1884,12 +1872,7 @@ export class BrowserHost {
 		await this.#send(tab, "Network.enable");
 
 		await this.#send(tab, "Page.setLifecycleEventsEnabled", { enabled: true });
-		await this.#send(tab, "Emulation.setDeviceMetricsOverride", {
-			width: tab.viewport.width,
-			height: tab.viewport.height,
-			deviceScaleFactor: 1,
-			mobile: false,
-		});
+		await this.#applyViewport(tab);
 		await this.#send(tab, "Page.setInterceptFileChooserDialog", {
 			enabled: true,
 		});
@@ -2823,6 +2806,31 @@ export class BrowserHost {
 		for (const viewer of tab.viewers)
 			if (viewer.visible?.() !== false) viewer.sendFrame(frame);
 	}
+	#applyViewport(tab: TabRuntime) {
+		tab.sizeSent = (tab.sizeSent ?? 0) + 1;
+		return this.#send(tab, "Emulation.setDeviceMetricsOverride", {
+			...tab.viewport,
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
+	}
+	// When a screenshot ends, Chromium puts back the size the page had when it began. That undoes a size sent
+	// meanwhile, and a page of the wrong size shows no more pictures. Send the current size again.
+	async #screenshot(tab: TabRuntime, quality: number) {
+		const before = tab.sizeSent;
+		try {
+			return await this.#send<{ data?: string }>(
+				tab,
+				"Page.captureScreenshot",
+				{ format: "jpeg", quality, fromSurface: true },
+			);
+		} finally {
+			if (tab.sizeSent !== before && !tab.closed)
+				void this.#applyViewport(tab)
+					.then(() => this.#ensureFrame(tab))
+					.catch(() => {});
+		}
+	}
 	#ensureFrame(tab: TabRuntime) {
 		clearTimeout(tab.frameTimer);
 		if (tab.closed || !tab.viewers.size) return;
@@ -2838,11 +2846,7 @@ export class BrowserHost {
 				return;
 			const viewport = tab.viewport,
 				rev = tab.documentRev;
-			void this.#send<{ data?: string }>(tab, "Page.captureScreenshot", {
-				format: "jpeg",
-				quality: 84,
-				fromSurface: true,
-			})
+			void this.#screenshot(tab, 84)
 				.then(({ data }) => {
 					if (
 						data &&
@@ -2871,11 +2875,7 @@ export class BrowserHost {
 			if (stale()) return;
 			// When a background target is activated, Chromium can restore the native window-sized compositor
 			// surface while retaining its narrower DOM layout. Reassert the tab's CSS viewport before the first frame.
-			await this.#send(tab, "Emulation.setDeviceMetricsOverride", {
-				...tab.viewport,
-				deviceScaleFactor: 1,
-				mobile: false,
-			});
+			await this.#applyViewport(tab);
 			if (stale()) return;
 			await this.#send(tab, "Page.startScreencast", {
 				format: "jpeg",

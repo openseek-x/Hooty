@@ -469,6 +469,62 @@ it(
 );
 
 it(
+	"keeps a new size that arrives while Chromium takes a screenshot of the page",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const url = await fixture(t);
+		const dir = await mkdtemp(join(tmpdir(), "hooty-size-"));
+		const host = new BrowserHost(dir, { set() {} });
+		t.after(async () => {
+			await host.dispose();
+			await rm(dir, { recursive: true, force: true });
+		});
+		const row = await host.userOpen("s", "a", `${url}/interactive`);
+		const { send } = ProfileChannel.prototype;
+		const resized = Promise.withResolvers<void>();
+		t.mock.method(
+			ProfileChannel.prototype,
+			"send",
+			function (this: ProfileChannel, ...args: Parameters<typeof send>) {
+				const answer = send.apply(this, args);
+				if (args[0] === "Page.captureScreenshot") {
+					t.mock.restoreAll();
+					const size = host.setViewport("s", row.tab, 300, 400);
+					// The screenshot's caller goes on first, as it does without this test.
+					void Promise.all([answer, size]).then(
+						() => setImmediate(resized.resolve),
+						resized.reject,
+					);
+				}
+				return answer;
+			},
+		);
+		const first = Promise.withResolvers<void>();
+		t.after(
+			host.addViewer("s", row.tab, {
+				sendJson() {},
+				sendFrame: () => first.resolve(),
+			}),
+		);
+		await first.promise;
+		// The page is still and its picture forgotten: the host takes a screenshot.
+		host.audience("s", row.tab);
+		await resized.promise;
+		// One right picture may have come before the screenshot ended. Only what the page shows from now on counts.
+		host.audience("s", row.tab);
+		const shown = Promise.withResolvers<void>();
+		t.after(
+			host.addViewer("s", row.tab, {
+				sendJson() {},
+				// Only a picture of the current size is ever sent.
+				sendFrame: () => shown.resolve(),
+			}),
+		);
+		await shown.promise;
+	},
+);
+
+it(
 	"finds literal text across inline elements and excludes private, stale and callback visits",
 	{ skip: BROWSER_SKIP },
 	async (t) => {

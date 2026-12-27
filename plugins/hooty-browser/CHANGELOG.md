@@ -5,6 +5,7 @@
 - Fix a crash when the macOS client opens the system print panel. Give each PDF operation its own print info and check its print session before running it. No default printer is required. This fix is in the native client, not the Pi server.
 - Send the sharp still again when the video repeats an unchanged frame. The page no longer stays blurred after it settles.
 - Ask for the picture again when Chromium refuses it while it swaps pages. The live view no longer stays on "Connecting" after a navigation.
+- Keep a pane resize that arrives while Chromium takes a screenshot. The page no longer stays at the old size with a frozen picture.
 
 ## [0.8.2] — development preview
 
