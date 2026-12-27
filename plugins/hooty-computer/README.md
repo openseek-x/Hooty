@@ -29,7 +29,7 @@
 - 正常工具只有 `status`、`native` 和 `request_user`。`status` 只查看启动通道和当前连接状态；`needs_grant` 不代表钥匙串里没有许可。`host_unavailable` 表示缺少可信 Mac 宿主，不应要求本人给其他进程授权。
 - `native` 的请求有 `apps`、`open`、`windows`、`read`、`screenshot`、`act`。`act` 支持 `click`、`contextMenu`、`setText`、`type`、`selectText`、`key`、`scroll`、`select`、`adjust`、`menu`。
 - `selectText` 按原文选中输入框里的一段文字，出现多次时必须用 `occurrence` 指明第几处。`key` 的 `times` 可连按 2–50 次，只限方向键、Tab、Home、End、翻页、删除，以及 Command 加 `=`、`-`、`[`、`]`。窗口、焦点或风险中途变化就停下，用 `pressed` 返回实际次数。
-- 会话开头有一小段 `mac_apps` 提示，告诉模型直接使用内置功能。只在 `native` 可用时出现。
+- 会话开头有一小段 `mac_apps` 提示，告诉模型直接使用内置功能。只在签名程序已随服务启动时出现；没有 Developer ID 的发行版不会显示，也不会让模型避开其他电脑操作技能。
 - 后台激活使用 macOS 的非公开接口（`LiveFocus.swift`）。系统升级后可能失效；取不到接口时返回失败，不会改为切到前台。这类接口不能用于 Mac App Store 版本。
 - 先读看得见的控件，最多 1500 个；屏幕外的只在总数不到 500 时补读。文字最多 24000 个字符，超出时标 `partial`。每份快照只能用一次，120 秒后过期。最多同时打开 8 个应用。
 - `verified` 表示已经回读到变化，`sent` 表示已发出但没有确认，需要看返回的界面。

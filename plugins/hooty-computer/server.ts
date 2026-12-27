@@ -115,6 +115,7 @@ export default defineFacet((host) => {
 				},
 			);
 			return {
+				host: constant(desk.hosted),
 				begin: async ({ conversation, run }) => {
 					const scope = scopeOf(session, conversation);
 					if (active.has(scope) || !desk.begin(scope, key(run)))

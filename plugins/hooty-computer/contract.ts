@@ -434,11 +434,12 @@ export const MacAnswer = obj({
 export type MacAnswer = Static<typeof MacAnswer>;
 const bound = { conversation: ConversationKey, run: Token };
 export const WorkerDesk = computer.remote("desk", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId, worker: Token },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: {},
+	// 签名程序是否随本次服务启动。没有它时功能不可用，不能让模型放弃其他办法。
+	state: { host: bool() },
 	methods: {
 		begin: method(obj(bound)),
 		finish: method(obj(bound)),

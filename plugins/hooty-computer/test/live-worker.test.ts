@@ -177,24 +177,37 @@ const r=await ask({op:'open',app:'TextEdit',reason:'写清单'});return JSON.str
 	}
 });
 
-it("real Worker: the first request already names the built-in tool, before any tool is looked up", async () => {
+it("real Worker: the first request names the built-in tool only when the signed host is there", async (t) => {
+	for (const hosted of [true, false])
+		await t.test(hosted ? "with the host" : "without it", () => prompted(hosted));
+});
+async function prompted(hosted: boolean) {
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
 		context,
 	);
 	try {
+		if (hosted) {
+			const desk = await until(
+				await server.host.registry(runtime, context),
+				(x) => !!x,
+				within("live", context),
+			);
+			desk?.bindDirectory({
+				dispose() {},
+				lookup: async () => ({ status: "listed", entries: [] }),
+			});
+		}
 		const h = await testHarness(server, { plugins: [plugin] }, context);
 		try {
 			h.respond([fauxAssistantMessage("done")]);
 			await h.ask("写清单", context);
-			assert.match(
-				h.sections().get("mac_apps") ?? "",
-				/hooty__computer__tools__native/,
-			);
+			const shown = h.sections().get("mac_apps") ?? "";
+			assert.equal(shown.includes("hooty__computer__tools__native"), hosted);
 		} finally {
 			await h.close(context);
 		}
 	} finally {
 		await server.close(context);
 	}
-});
+}

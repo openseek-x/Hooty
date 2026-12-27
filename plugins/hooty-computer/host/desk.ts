@@ -80,6 +80,9 @@ export class Desk {
 		this.directory = directory;
 		this.live = new Live(directory);
 	}
+	get hosted() {
+		return this.directory !== undefined;
+	}
 	private async discover(
 		scope: string,
 		run: string,
