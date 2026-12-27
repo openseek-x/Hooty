@@ -10,7 +10,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [app, hash] = process.argv.slice(2);
-const id = "local.hooty.preview2";
+const id = app.endsWith("/Hooty Preview 3.app")
+	? "local.hooty.preview3"
+	: "local.hooty.preview2";
 const helper = join(app, "Contents/Helpers/Hooty Computer.app");
 const source = readFileSync(
 	join(
@@ -42,6 +44,12 @@ for (const invalid of [
 	{ id: "com.hooty.app.dev" },
 	{ id: "local.hooty.ConsentPilot" },
 	{ id: "local.hooty.preview" },
+	{
+		id:
+			id === "local.hooty.preview3"
+				? "local.hooty.preview2"
+				: "local.hooty.preview3",
+	},
 	{ approval: "approved" },
 	{ application: `${app}.copy` },
 	{ team: "OTHERTRIAL" },

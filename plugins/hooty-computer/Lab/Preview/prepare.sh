@@ -5,11 +5,15 @@ set -eo pipefail
 cd "$(dirname "$0")/../.."
 source ../../scripts/env.sh
 set -u
-[ "$#" = 0 ] || exit 2
+case "$#:${1:-}" in
+ 0:) pointer=.artifacts/current-preview2.path ;;
+ 1:fill) pointer=.artifacts/current-preview3.path; python3 -B -c 'import sys;sys.path.insert(0,"Lab/Preview");from build import document_pin;document_pin()' ;;
+ *) exit 2 ;;
+esac
 umask 022
 [[ ! -L .artifacts ]] || exit 2
 mkdir -p .artifacts
-[[ ! -e .artifacts/current-preview2.path && ! -L .artifacts/current-preview2.path ]] || { echo 'Existing preview protected.' >&2; exit 2; }
+[[ ! -e "$pointer" && ! -L "$pointer" ]] || { echo 'Existing preview protected.' >&2; exit 2; }
 work=$(mktemp -d "$PWD/.artifacts/preview-build.XXXXXX")
 parts=$(mktemp -d /private/tmp/hooty-cu-preview.XXXXXX)
 trap 'rm -rf -- "$parts"' EXIT
@@ -45,4 +49,4 @@ done
 rm -rf -- "$work/node_modules" "$work/apps/roam/node_modules"
 printf '%s\n' "$commit" > "$work/preview-source"
 cd "$ROOT/plugins/hooty-computer"
-python3 -B Lab/Preview/build.py "$work"
+python3 -B Lab/Preview/build.py "$work" "$@"

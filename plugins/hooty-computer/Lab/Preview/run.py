@@ -9,7 +9,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from build import ART, LAB, PIN, check, code
+from build import ART, FILL, LAB, PIN, check, code, document_pin
 
 
 def environment(home):
@@ -24,12 +24,12 @@ def environment(home):
     }
 
 
-def validate(app):
+def validate(app, fill=False):
     stage = app.parent
     check(
         stage.parent == ART
         and re.fullmatch(r"preview\.[a-z0-9_]{8}", stage.name)
-        and app.name == "Hooty Preview 2.app"
+        and app.name == ("Hooty Preview 3.app" if fill else "Hooty Preview 2.app")
         and app.resolve() == app
         and stage.stat().st_uid == os.geteuid()
         and stage.stat().st_mode & 0o077 == 0,
@@ -41,7 +41,8 @@ def validate(app):
     hashes = [code(path) for path in (app, node, helper)]
     check(hashes == profile["hashes"], "preview changed")
     for path, suffix, digest in zip((app, node, helper), ("", ".node", ".computer"), hashes):
-        spec = f'identifier "local.hooty.preview2{suffix}" and cdhash H"{digest}"'
+        identifier = "local.hooty.preview3" if fill else "local.hooty.preview2"
+        spec = f'identifier "{identifier}{suffix}" and cdhash H"{digest}"'
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", f"-R={spec}", path], check=True)
     rights = subprocess.check_output(
         ["/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", helper], stderr=subprocess.DEVNULL
@@ -65,10 +66,10 @@ guard s?[kCGSessionOnConsoleKey as String] as? Bool == true,
     )
 
 
-def verify(app):
-    profile, helper, node = validate(app)
+def verify(app, fill=False):
+    profile, helper, node = validate(app, fill)
     bridge = helper / "Contents/MacOS/ComputerBridge"
-    main = app / "Contents/MacOS/Hooty Preview 2"
+    main = app / "Contents/MacOS" / app.stem
     print("Strict nested signature check: preview, node and unentitled host OK.", flush=True)
     with tempfile.TemporaryDirectory(prefix="hp-lab.", dir="/private/tmp") as scratch:
         home = Path(scratch)
@@ -87,13 +88,16 @@ def verify(app):
             denied(bridge, flag)
         for flag in ("--desktop", "--desktop-relay", "--pilot"):
             denied(bridge, flag, str(uuid.uuid4()).upper(), str(os.getpid()))
+        if fill:
+            denied(main, "--preview-fill", "another")
+            denied(main, "--preview-inspect")
         denied(main, "--preview-workbench")  # unpinned HOME
         denied(main, "--preview-check", "TextEdit")  # callers cannot add a target
         clone = home / app.name
         subprocess.run(["/bin/cp", "-cR", app, clone], check=True)
         subprocess.run(["/bin/cp", app.parent / "Hooty Preview.binding", home], check=True)
         check(code(clone) == profile["hashes"][0], "clone must actually have the same signature")
-        denied(clone / "Contents/MacOS/Hooty Preview 2", "--preview-check")
+        denied(clone / "Contents/MacOS" / app.stem, "--preview-check")
         print(
             "Refused: six direct helper entry points, wrong HOME, extra target and relocated signed bundle.",
             flush=True,
@@ -117,31 +121,41 @@ def main():
     os.umask(0o077)
     check(os.geteuid() == os.getuid() != 0, "run as local user")
     args = sys.argv[1:]
-    if len(args) == 2 and args[0] == "select":
+    fill = bool(args and args[0] in ("fill-select", "fill-check", "fill"))
+    pointer = FILL if fill else PIN
+    if len(args) == 2 and args[0] in ("select", "fill-select"):
         app = Path(args[1]).absolute()
-        check(not os.path.lexists(PIN), "existing preview protected")
-        verify(app)
-        with PIN.open("x") as target:
+        check(not os.path.lexists(pointer), "existing preview protected")
+        verify(app, fill)
+        with pointer.open("x") as target:
             target.write(str(app) + "\n")
         print("Verified preview selected. No application authorization requested.")
         return
-    check(args in (["check"], ["inspect"], ["workbench"]), "expected check, inspect or workbench")
-    check(PIN.is_file() and not PIN.is_symlink(), "no verified preview")
-    app = Path(PIN.read_text().strip())
-    if args == ["check"]:
-        verify(app)
+    check(
+        args in (["check"], ["inspect"], ["workbench"], ["fill"], ["fill-check"]), "invalid preview mode"
+    )
+    check(pointer.is_file() and not pointer.is_symlink(), "no verified preview")
+    app = Path(pointer.read_text().strip())
+    if args in (["check"], ["fill-check"]):
+        verify(app, fill)
         return
-    profile, _, _ = validate(app)
+    profile, _, _ = validate(app, fill)
     unlocked()
-    binary = app / "Contents/MacOS/Hooty Preview 2"
-    if args == ["inspect"]:
+    binary = app / "Contents/MacOS" / app.stem
+    if fill:
+        check(
+            not os.path.lexists(app.parent / "turn") and not os.path.lexists(app.parent / "review-used"),
+            "fill session already consumed",
+        )
+        document_pin()
+    if args == ["inspect"] or fill:
         with tempfile.TemporaryDirectory(prefix="hp-read.", dir="/private/tmp") as home:
             result = subprocess.run(
-                [binary, "--preview-inspect"],
+                [binary, "--preview-fill" if fill else "--preview-inspect"],
                 cwd=home,
                 env=environment(home),
                 stdin=subprocess.DEVNULL,
-                timeout=240,
+                timeout=300 if fill else 240,
                 check=False,
             )
             raise SystemExit(result.returncode)

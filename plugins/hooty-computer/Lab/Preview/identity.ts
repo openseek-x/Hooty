@@ -9,12 +9,14 @@ const app = "@PREVIEW_APP@";
 const publicKey = "@PREVIEW_KEY@";
 const id = "local.hooty.preview2";
 const helper = join(app, "Contents/Helpers/Hooty Computer.app");
-// Only the real detached CLI server is a normal workbench. The signed
-// headless probe must be unable to start a missing target or read a tree.
+// Preview 2 only lists windows outside the CLI server. Preview 3 also has
+// a different *native* host: no launch and one signed-in empty document.
+const fillTrial = false;
 export const inventoryOnly = !(
-	process.connected &&
 	process.argv.length === 3 &&
-	process.argv[2] === "server"
+	(fillTrial
+		? process.argv[2] === "fill"
+		: process.connected && process.argv[2] === "server")
 );
 export interface Registration {
 	application: string;

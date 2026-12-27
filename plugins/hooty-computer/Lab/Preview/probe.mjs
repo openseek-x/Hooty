@@ -1,4 +1,4 @@
-// Only two sealed, offline requests. This is the packaged Worker with a
+// Only sealed, offline requests. This is the packaged Worker with a
 // deterministic test model. No web login, application list, titles or content
 // are printed. The test profile contains no grant or authority factory.
 import { Socket } from "node:net";
@@ -16,7 +16,7 @@ import {
 import "@earendil-works/pi-roam/v1/testing/register";
 if (
 	process.argv.length !== 3 ||
-	!["check", "inspect"].includes(process.argv[2]) ||
+	!["check", "inspect", "fill"].includes(process.argv[2]) ||
 	process.env.HOOTY_COMPUTER_FD !== "4" ||
 	process.env.NODE_DISABLE_COMPILE_CACHE !== "1"
 ) {
@@ -40,6 +40,13 @@ async function run() {
 	try {
 		const h = await testHarness(server, { plugins: [plugin] }, context);
 		try {
+			if (process.argv[2] === "fill") {
+				const { trial } = await import("./preview-fill.mjs");
+				const result = await trial(h);
+				return h.errors.length || server.errors.length
+					? "worker_failure"
+					: result;
+			}
 			const code = `const native=request=>tools.hooty__computer__tools__native({request});
     const connection=await tools.hooty__computer__tools__status({});
     if(connection.status!=='needs_grant')return connection.status;
@@ -85,7 +92,15 @@ async function run() {
 try {
 	const result = await run();
 	console.log(result);
-	process.exitCode = result === (inspect ? "inspected" : "listed") ? 0 : 79;
+	process.exitCode =
+		result ===
+		(process.argv[2] === "fill"
+			? "verified_fill"
+			: inspect
+				? "inspected"
+				: "listed")
+			? 0
+			: 79;
 } catch {
 	console.log("worker_failure");
 	process.exitCode = 79;

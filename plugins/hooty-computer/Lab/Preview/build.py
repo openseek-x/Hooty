@@ -10,6 +10,7 @@ import re
 import secrets
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,50 @@ ROOT = LAB.parents[1]
 REPO = ROOT.parents[1]
 ART = ROOT / ".artifacts"
 PIN = ART / "current-preview2.path"
+FILL = ART / "current-preview3.path"
+
+
+def document_pin():
+    # Only the fixture created for the earlier one-window inspection. No
+    # caller-supplied name, argument, symlink, inode or document contents.
+    source = ART / "preview2/empty-fixture.path"
+    check(
+        source.resolve() == source
+        and source.is_file()
+        and source.stat().st_uid == os.getuid()
+        and source.stat().st_mode & 0o077 == 0
+        and source.stat().st_size <= 256,
+        "missing private fixture",
+    )
+    path = source.read_text().removesuffix("\n")
+    check(
+        re.fullmatch(
+            r"/private/tmp/hooty-blank-[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}/Hooty 窗口测试\.txt",
+            path,
+        ),
+        "unexpected fixture",
+    )
+    file = Path(path)
+    info = file.lstat()
+    folder = file.parent.lstat()
+    check(
+        file.resolve() == file
+        and stat.S_ISREG(info.st_mode)
+        and info.st_uid == folder.st_uid == os.getuid()
+        and stat.S_IMODE(info.st_mode) == 0o600
+        and stat.S_IMODE(folder.st_mode) == 0o700
+        and info.st_nlink == 1
+        and info.st_size == 0
+        and abs(info.st_mtime - info.st_birthtime) < 0.000001,
+        "fixture changed",
+    )
+    return (
+        "import Darwin\nenum FillPin { "
+        f"static let file = {json.dumps(path, ensure_ascii=False)}; "
+        f"static let device:dev_t = {info.st_dev}; static let inode:ino_t = {info.st_ino}; "
+        f"static let modified:Int64 = {info.st_mtime_ns} "
+        "}\n"
+    )
 
 
 def check(cond, reason):
@@ -48,7 +93,16 @@ def code(path):
 
 
 def main():
-    check(len(sys.argv) == 2 and os.getuid() == os.geteuid() != 0, "preview-build only")
+    check(
+        sys.argv[2:] in ([], ["fill"]) and len(sys.argv) >= 2 and os.getuid() == os.geteuid() != 0,
+        "preview-build only",
+    )
+    fill = sys.argv[2:] == ["fill"]
+    pinfile = FILL if fill else PIN
+    product = "Hooty Preview 3" if fill else "Hooty Preview 2"
+    display = "Hooty Computer Preview 3" if fill else "Hooty Computer Preview 2"
+    identifier = "local.hooty.preview3" if fill else "local.hooty.preview2"
+    fixture = document_pin() if fill else None
     source = Path(sys.argv[1]).absolute()
     check(
         source.parent == ART
@@ -58,7 +112,7 @@ def main():
         and source.stat().st_mode & 0o077 == 0,
         "unexpected archive",
     )
-    check(not os.path.lexists(PIN), "Existing preview protected")
+    check(not os.path.lexists(pinfile), "Existing preview protected")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     check((source / "preview-source").read_text().strip() == commit, "changed payload commit")
     base = source / "apps/roam-mac"
@@ -69,7 +123,7 @@ def main():
     mac = temp / "apps/roam-mac"
     plugin = temp / "plugins/hooty-computer"
     kit = mac / "PiKit"
-    app = stage / "Hooty Preview 2.app"
+    app = stage / (product + ".app")
     print("Preview staging:", stage, flush=True)
     os.umask(0o022)
     (temp / "apps").mkdir(parents=True)
@@ -87,6 +141,8 @@ def main():
         "PreviewCLI.swift",
         "identity.ts",
         "probe.mjs",
+        "fill.mjs",
+        "FillGuard.swift",
         "build.py",
     ):
         path = templates / name
@@ -104,8 +160,8 @@ def main():
     )
     check(not os.path.lexists(pi / "preview.mjs"), "preview already staged")
     config = mac / "Config/App.xcconfig"
-    replace(config, "PI_PRODUCT_NAME_dev = Hooty Dev", "PI_PRODUCT_NAME_dev = Hooty Preview 2")
-    replace(config, "PI_BUNDLE_ID_dev = com.hooty.app.dev", "PI_BUNDLE_ID_dev = local.hooty.preview2")
+    replace(config, "PI_PRODUCT_NAME_dev = Hooty Dev", f"PI_PRODUCT_NAME_dev = {product}")
+    replace(config, "PI_BUNDLE_ID_dev = com.hooty.app.dev", f"PI_BUNDLE_ID_dev = {identifier}")
     with config.open("a") as f:
         f.write("\nSWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) HOOTY_LOCAL_PREVIEW\n")
     replace(
@@ -118,6 +174,15 @@ def main():
         '.executableTarget(name: "ComputerBridge", dependencies: ["ComputerCore"])',
         '.executableTarget(name: "ComputerBridge", dependencies: ["ComputerCore"], swiftSettings: [.define("HOOTY_LOCAL_PREVIEW")])',
     )
+    if fill:
+        replace(
+            plugin / "Package.swift",
+            '.define("HOOTY_LOCAL_PREVIEW")',
+            '.define("HOOTY_LOCAL_PREVIEW"),.define("HOOTY_DOCUMENT_TRIAL")',
+        )
+        bridge = plugin / "Sources/ComputerBridge"
+        shutil.copyfile(templates / "FillGuard.swift", bridge / "FillGuard.swift")
+        (bridge / "FillPin.swift").write_text(fixture)
     # No updater or third-party framework is linked by this ad-hoc build.
     # Do not grant an exception to hardened library validation.
     replace(
@@ -136,17 +201,17 @@ def main():
     replace(
         mac / "scripts/sign-app.sh",
         'sign=(scripts/bounded 300 codesign --force --sign "$identity")',
-        '[[ "$identity" == - && "$bundle_id" == local.hooty.preview2 ]] || exit 1\nsign=(scripts/bounded 300 codesign --force --sign - --options runtime --timestamp=none)',
+        f'[[ "$identity" == - && "$bundle_id" == {identifier} ]] || exit 1\nsign=(scripts/bounded 300 codesign --force --sign - --options runtime --timestamp=none)',
     )
     replace(
         mac / "scripts/build-computer.sh",
         "<key>CFBundleDisplayName</key><string>Hooty Computer</string>",
-        "<key>CFBundleDisplayName</key><string>Hooty Computer Preview 2</string>",
+        f"<key>CFBundleDisplayName</key><string>{display}</string>",
     )
     replace(
         mac / "scripts/build-computer.sh",
         "<key>CFBundleName</key><string>Hooty Computer</string>",
-        "<key>CFBundleName</key><string>Hooty Computer Preview 2</string>",
+        f"<key>CFBundleName</key><string>{display}</string>",
     )
     # Preview GUI gets a named Pi, dynamic port, a pinned HOME and no login shell.
     replace(
@@ -195,6 +260,7 @@ def main():
             literal = json.dumps(str(app), ensure_ascii=False)
             pin = (
                 f"enum PreviewPin {{ static let uid:UInt32 = {os.getuid()}; "
+                f'static let identifier = "{identifier}"; '
                 f'static let app = {literal}, key = "{key}", home = "{home}" }}\n'
             )
             (folder / "PreviewPin.swift").write_text(pin)
@@ -211,12 +277,17 @@ def main():
         replace(policy, '"@PREVIEW_APP@"', json.dumps(str(app)))
         replace(policy, "@PREVIEW_KEY@", key)
         shutil.copyfile(templates / "probe.mjs", pi / "preview.mjs")
+        if fill:
+            replace(policy, 'const id = "local.hooty.preview2";', 'const id = "local.hooty.preview3";')
+            replace(policy, "const fillTrial = false;", "const fillTrial = true;")
+            choice = pi / "preview-fill.mjs"
+            check(not os.path.lexists(choice) and document_pin() == fixture, "changed fill inputs")
+            shutil.copyfile(templates / "fill.mjs", choice)
+            replace(choice, '"@PREVIEW_TURN@"', json.dumps(str(stage / "turn")))
         subprocess.run(["./scripts/build-app.sh"], cwd=mac, env=env, check=True)
-        (mac / "build/Hooty Preview 2.app/Contents/Frameworks").mkdir(exist_ok=True)
-        subprocess.run(
-            ["./scripts/sign-app.sh", "build/Hooty Preview 2.app"], cwd=mac, env=env, check=True
-        )
-        (mac / "build/Hooty Preview 2.app").rename(app)
+        (mac / f"build/{product}.app/Contents/Frameworks").mkdir(exist_ok=True)
+        subprocess.run(["./scripts/sign-app.sh", f"build/{product}.app"], cwd=mac, env=env, check=True)
+        (mac / f"build/{product}.app").rename(app)
         helper = app / "Contents/Helpers/Hooty Computer.app"
         hashes = [code(x) for x in (app, app / "Contents/Resources/runtime/node/bin/node", helper)]
         signature, _ = once.communicate(("HootyPreview-v1:" + ":".join(hashes) + "\n").encode())
@@ -230,7 +301,8 @@ def main():
     )
     print("Ad-hoc identities verified. No credentials or permissions used.", flush=True)
     print("Preview candidate:", app, flush=True)
-    print("Validate and select with: ./plugin.sh preview-select", shlex.quote(str(app)))
+    command = "preview-fill-select" if fill else "preview-select"
+    print("Validate and select with: ./plugin.sh", command, shlex.quote(str(app)))
 
 
 if __name__ == "__main__":

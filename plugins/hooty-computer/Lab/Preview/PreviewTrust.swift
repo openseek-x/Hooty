@@ -10,11 +10,11 @@ import Security
 struct PreviewTrust: Sendable {
     private enum Denied: Error { case invalid }
     let application: URL
-    let identifier = "local.hooty.preview2"
+    let identifier = PreviewPin.identifier
     let team = "LOCALTRIAL"  // protocol tag; never used as a macOS Team ID
     let parentHash, nodeHash, helperHash: Data
     let digest: String
-    private static let id = "local.hooty.preview2"
+    private static let id = PreviewPin.identifier
     private static func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
     private static func record(_ disk: SecStaticCode, id: String) throws -> Data {
         var info: CFDictionary?
