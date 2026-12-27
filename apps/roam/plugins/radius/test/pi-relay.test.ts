@@ -148,8 +148,18 @@ describe("a Radius server id", () => {
 	});
 
 	it("answers unreachable for a listing of another shape", async () => {
-		w.radius.breakListing({ servers: "none" });
+		w.radius.breakListing("pi", { servers: "none" });
 		assert.deepEqual(await lookUp(uuidv7()), UNREACHABLE, "a listing of another shape: the answer");
+	});
+
+	it("answers signedOut on a refused bearer", async () => {
+		w.radius.refusing = true;
+		try {
+			assert.deepEqual(await lookUp(uuidv7()), { kind: "signedOut", relay: "pi.radius" });
+		} finally {
+			w.radius.refusing = false;
+			await run("radius-logout");
+		}
 	});
 
 	it("answers signedOut while the Pi isn't signed in", async () => {

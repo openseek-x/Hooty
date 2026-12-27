@@ -275,6 +275,10 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 
 ## Apply and restart
 
+For a server running from a checkout, Apply and targeted rollouts first compare the checkout's Pi Roam version
+with the running server's. A mismatch stops the rollout with `version changed: restart first` before any plugin is
+rebuilt or replaced. Otherwise a plugin could start using new contracts on a server still serving the old ones.
+
 | Changed | What happens |
 | --- | --- |
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |

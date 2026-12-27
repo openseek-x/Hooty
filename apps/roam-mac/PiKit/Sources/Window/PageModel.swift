@@ -171,6 +171,8 @@ final class PageModel: SignInGroup.Member {
 	/// Whether someone can see the window (the app active, the window not minimized): a connection that backs off asks
 	/// nothing while no one can.
 	@ObservationIgnored private(set) var watched = true
+	/// Whether to keep the directory’s sign-in action on the cover until the account changes.
+	@ObservationIgnored private var needsSignIn = false
 
 	isolated deinit {
 		if signing { SignInGroup.leave(storeID) }
@@ -287,9 +289,16 @@ final class PageModel: SignInGroup.Member {
 	/// The person turned to the window (it became key, or the app active): a connection that backs off waits from its
 	/// first wait again, and the Pi is asked at once while the window waits for it.
 	func attended() {
-		guard case .backingOff = connection.waiting else { return }
+		guard case .backingOff = connection.waiting, !needsSignIn else { return }
 		backoff = nil
 		askAgain()
+	}
+
+	/// The directory refreshes on activation and on opening the menu, also after a browser sign-in.
+	func follow(needsSignIn: Bool) {
+		guard self.needsSignIn != needsSignIn else { return }
+		self.needsSignIn = needsSignIn
+		if !needsSignIn && watched { attended() }
 	}
 
 	/// Whether someone can see the window (`watched`: the app active, the window not minimized): a connection that
@@ -648,12 +657,12 @@ final class PageModel: SignInGroup.Member {
 		}
 	}
 
-	/// Whether the waits for the Pi pause: no one can see the window, and its connection backs off.
+	/// A connection that backs off pauses while out of sight or waiting for the account to sign in.
 	///
 	/// A wait that ends while they pause asks nothing; the person seeing the window again asks at once (`follow(watched:)`).
 	private var pausesWaits: Bool {
 		guard case .backingOff = connection.waiting else { return false }
-		return !watched
+		return !watched || needsSignIn
 	}
 
 	/// What `effect` brings back, if anything.

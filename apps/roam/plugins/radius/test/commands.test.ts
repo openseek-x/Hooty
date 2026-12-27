@@ -15,10 +15,12 @@
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type JsonValue, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type JsonValue, until, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { OneThing, ServerCommands } from "@earendil-works/pi-roam/v1/server";
+import { within } from "@earendil-works/pi-roam/v1/testing";
 import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
+import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { RadiusAccount } from "../contract.ts";
 import { BEARER } from "./radius.ts";
@@ -48,6 +50,62 @@ async function run(name: string, args?: JsonValue): Promise<unknown> {
 async function signOut(): Promise<void> {
 	await run("radius-logout");
 }
+
+/** Wait for a new sign-in even when the old one has access. */
+async function signInAgain(): Promise<void> {
+	const access = await w.t.host.registry(RadiusAccess, context);
+	const first = access.value;
+	await run("radius-login");
+	await until(access, (now) => now !== undefined && now !== first, within("a fresh sign-in", context));
+}
+
+describe("a refused Pi request", () => {
+	for (const name of ["radius-pis", "radius-open"]) {
+		it(`${name} answers signedOut on a 401 and asks for a fresh sign-in`, async () => {
+			w.radius.refusing = true;
+			try {
+				const args = name === "radius-open" ? { server: uuidv7(), path: "/" } : undefined;
+				assert.deepEqual(await run(name, args), { kind: "signedOut" });
+				assert.partialDeepStrictEqual(await run("radius-status"), { status: "signInAgain", why: "sessionEnded" });
+			} finally {
+				w.radius.refusing = false;
+			}
+			assert.deepEqual(await run("radius-pis"), { kind: "signedOut" });
+			await signInAgain();
+			assert.partialDeepStrictEqual(await run("radius-pis"), { kind: "pis" });
+		});
+	}
+
+	it("a late 401 cannot end a newer sign-in with the same bearer", async () => {
+		const requests = w.radius.listings();
+		const release = w.radius.holdListing();
+		w.radius.refusing = true;
+		const listing = run("radius-pis");
+		try {
+			await eventually(async () => assert.equal(w.radius.listings(), requests + 1));
+			w.radius.refusing = false;
+			await signInAgain();
+		} finally {
+			w.radius.refusing = false;
+			release();
+		}
+		assert.deepEqual(await listing, { kind: "signedOut" });
+		assert.partialDeepStrictEqual(await run("radius-pis"), { kind: "pis" }, "the fresh sign-in still lists Pis");
+	});
+
+	it("a failed listing leaves the sign-in usable", async () => {
+		w.radius.listingDown = true;
+		try {
+			await assert.rejects(
+				run("radius-pis"),
+				(error: { details?: { message?: { key?: string } } }) => error.details?.message?.key === "radiusFailed",
+			);
+		} finally {
+			w.radius.listingDown = false;
+		}
+		assert.partialDeepStrictEqual(await run("radius-pis"), { kind: "pis" });
+	});
+});
 
 describe("radius-pis", () => {
 	it("lists the owner's own Pis in the sign-in's organization and the Pis shared with them in any, with name, status and the host bridge", async () => {
@@ -113,7 +171,7 @@ describe("radius-pis", () => {
 	});
 
 	it("fails on an answer of another shape, without showing the bearer", async () => {
-		w.radius.breakListing({ servers: [{ serverId: uuidv7(), kind: "pi", status: "sleeping", echo: BEARER }] });
+		w.radius.breakListing("pi", { servers: [{ serverId: uuidv7(), kind: "pi", status: "sleeping", echo: BEARER }] });
 		await assert.rejects(run("radius-pis"), (error: Error) => {
 			assert.equal(String(error).includes(BEARER), false, "the bearer is in no failure");
 			return true;

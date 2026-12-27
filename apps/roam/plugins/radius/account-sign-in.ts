@@ -33,6 +33,7 @@ import {
 	unknown,
 	until,
 	uuidv7,
+	type Writable,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { type Attempt, AttemptId, type SignInWay } from "@earendil-works/pi-roam/v1/auth";
@@ -51,14 +52,14 @@ import {
 	CommandSignInState,
 	CommandStart,
 } from "./command-sign-in.ts";
-import { RadiusAccess } from "./contract.server.ts";
+import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { AccountState, RadiusAccount } from "./contract.ts";
 import { RadiusCredential } from "./credential.ts";
 import { identityOf, memberNameOf } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { LOGIN_FLOW } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
-import { nameOf, radiusError } from "./problems.ts";
+import { isRadiusError, nameOf, problemOf, radiusError } from "./problems.ts";
 import { Queue } from "./queue.ts";
 import { loadRadius } from "./radius-provider.ts";
 import { RadiusRemote } from "./remote.ts";
@@ -92,7 +93,7 @@ export type CarriedSignIn = Static<typeof CarriedSignIn>;
  * are a restore's carry-over (`restore-carry-over.ts`).
  */
 export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		account: AccountState,
@@ -104,6 +105,7 @@ export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
 		/** Starts the commands' sign-in as `CommandStart` says, ending the one under way. */
 		startCommandSignIn: method(CommandStart),
 		token: method(obj({ signIn: str() }), str()),
+		refused: method(obj({ signIn: str(), hash: str() })),
 		/** The current sign-in with its credential; `null` signed out, asked to sign in again, or unreadable here. */
 		carried: method(obj({}), union([CarriedSignIn, nul()])),
 		/**
@@ -183,7 +185,8 @@ export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 			const account = self.get(OneThing, { kind: RadiusAccount.name });
 			const runtime = self.registry(ServerRuntime);
 			const live = Promise.withResolvers<Context>();
-			const flow = new SignInFlow(kept, credentials, configuredGateway());
+			const checked = self.writable<BearerCheck | null>(null);
+			const flow = new SignInFlow(kept, credentials, configuredGateway(), checked);
 			// The attempt handed over last and its outcome: a second hand-over of it (a page's, the commands') waits for
 			// that one, never choosing again (which would supersede the sign-in it is making).
 			let handed:
@@ -314,7 +317,9 @@ export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 					await live.promise,
 				);
 			return {
-				account: self.derive([kept, credentials.current], ([{ state }, current]) => flow.shown(state, current)),
+				account: self.derive([kept, credentials.current, checked], ([{ state }, current, check]) =>
+					flow.shown(state, current, check),
+				),
 				access: self.derive([kept, credentials.current], ([{ state }, current]) =>
 					flow.accessOf(state, current?.signIn),
 				),
@@ -337,6 +342,10 @@ export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				},
 				token: ({ signIn }, ctx) => flow.token(signIn, ctx),
+				refused: async (bearer) => {
+					flow.refused(bearer);
+					return null;
+				},
 				carried: (_args, ctx) => flow.carried((signIn) => credentials.credential({ signIn }, ctx)),
 				carriedHeld: (_args, ctx) => flow.carried((signIn) => credentials.credentialHeld({ signIn }, ctx)),
 				adopt: async (carried, ctx) => {
@@ -382,20 +391,22 @@ function oauthOnly() {
 
 /** Only commits queue behind one another. A blocked identity request never holds up a sign-out or a new login. */
 class SignInFlow {
+	readonly #checked: Writable<BearerCheck | null>;
 	readonly #kept: HandleOf<typeof Kept>;
 	readonly #credentials: Reference<typeof RadiusCredential>;
 	readonly #gateway: string | undefined;
 	#generation = 0;
 	// Commits, one at a time.
 	readonly #line = new Queue();
-	#verified: { readonly signIn: string; readonly hash: string } | undefined;
 	#asking: { readonly signIn: string; readonly done: Promise<string> } | undefined;
 
 	constructor(
 		kept: HandleOf<typeof Kept>,
 		credentials: Reference<typeof RadiusCredential>,
 		gateway: string | undefined,
+		checked: Writable<BearerCheck | null>,
 	) {
+		this.#checked = checked;
 		this.#kept = kept;
 		this.#credentials = credentials;
 		this.#gateway = gateway;
@@ -410,13 +421,25 @@ class SignInFlow {
 		return claim.generation === this.#generation;
 	}
 
-	shown(state: State, current: Reference<typeof RadiusCredential>["current"]["value"]): AccountState {
+	/** A late 401 belongs to the exact sign-in and bearer that made the request. */
+	refused(bearer: Bearer): void {
+		const checked = this.#checked.value;
+		if (checked?.signIn === bearer.signIn && checked.hash === bearer.hash)
+			this.#checked.set({ ...bearer, status: "refused" });
+	}
+
+	shown(
+		state: State,
+		current: Reference<typeof RadiusCredential>["current"]["value"],
+		checked: BearerCheck | null,
+	): AccountState {
 		if (state.kind === "signedOut" || state.identity.signIn !== current?.signIn) return { status: "signedOut" };
 		const { gateway, organizationName: organization } = state.identity;
 		const shown = { gateway, organization, user: shownName(state.identity) };
 		if (state.kind === "otherAccount") return { status: "signInAgain", why: "otherAccount", ...shown };
 		if (gateway !== this.#gateway) return { status: "signInAgain", why: "otherGateway", ...shown };
-		if (current.status === "signInAgain") return { status: "signInAgain", why: "sessionEnded", ...shown };
+		if (current.status === "signInAgain" || (checked?.signIn === current.signIn && checked.status === "refused"))
+			return { status: "signInAgain", why: "sessionEnded", ...shown };
 		return { status: "signedIn", ...shown };
 	}
 
@@ -510,7 +533,7 @@ class SignInFlow {
 				draft.state = { kind: "signedIn", identity: { signIn, ...identity } };
 				if (made.kind === "adopted") draft.consumed = made.of;
 			}, ctx);
-			this.#verified = made.kind === "verified" ? { signIn, hash: made.hash } : undefined;
+			this.#checked.set(made.kind === "verified" ? { signIn, hash: made.hash, status: "verified" } : null);
 			return signIn;
 		});
 	}
@@ -519,7 +542,11 @@ class SignInFlow {
 	async carried(read: (signIn: string) => Promise<unknown>): Promise<CarriedSignIn | null> {
 		const { state } = this.#kept.value;
 		const current = this.#credentials.current.value;
-		if (state.kind !== "signedIn" || current?.status !== "signedIn" || state.identity.signIn !== current.signIn)
+		if (
+			state.kind !== "signedIn" ||
+			current === null ||
+			this.shown(state, current, this.#checked.value).status !== "signedIn"
+		)
 			return null;
 		const credential = await read(current.signIn);
 		if (credential === null) return null;
@@ -589,12 +616,21 @@ class SignInFlow {
 		if (answered.source !== "OAuth" || bearer === undefined) throw radiusError(messages.message("accountFailed"), "");
 		this.#usable(signIn);
 		const hash = hashOf(bearer);
-		if (this.#verified?.signIn === signIn && this.#verified.hash === hash) return bearer;
-		const who = await identityOf(gateway, bearer, context);
+		const checked = this.#checked.value;
+		if (checked?.signIn === signIn && checked.hash === hash) {
+			if (checked.status === "refused") throw radiusError(messages.message("sessionEnded"), "");
+			return bearer;
+		}
+		const who = await identityOf(gateway, bearer, context).catch((error: unknown) => {
+			if (sessionEnded(error) && this.#credentials.current.value?.signIn === signIn)
+				this.#checked.set({ signIn, hash, status: "refused" });
+			throw error;
+		});
 		if (who.principal === pointer.principal && who.organization === pointer.organization) {
 			if (shownName(pointer) === null)
 				await this.#name(pointer, who.user ?? (await memberNameOf(gateway, bearer, who, context)));
-			this.#verified = { signIn, hash };
+			this.#usable(signIn);
+			this.#checked.set({ signIn, hash, status: "verified" });
 			return bearer;
 		}
 		await this.#line.run(() =>
@@ -632,6 +668,48 @@ function oauthOf(credential: Credential, gateway: string): Extract<Credential, {
 	if (credential.type !== OAUTH) throw oauthOnly();
 	if (credential.gateway !== gateway) throw radiusError(messages.message("accountFailed"), "wrong issuing gateway");
 	return credential;
+}
+
+/** What identifies a bearer, also across a refresh of one sign-in. */
+type Bearer = { readonly signIn: string; readonly hash: string };
+type BearerCheck = Bearer & { readonly status: "verified" | "refused" };
+
+function sessionEnded(error: unknown): boolean {
+	return isRadiusError(error) && problemOf(error, messages.message("accountFailed")).message.key === "sessionEnded";
+}
+
+/** One Pi request under the current sign-in. A refused bearer asks for sign-in, just like a refused refresh. */
+export async function withPiAccess<T>(
+	account: Reference<typeof RadiusAccountSignIn>,
+	context: Context,
+	ask: (access: RadiusAccessValue, name: string) => Promise<T>,
+): Promise<T | { readonly kind: "signedOut" }> {
+	const shown = account.account.value;
+	const current = account.access.value;
+	if (shown.status !== "signedIn" || current === null) return { kind: "signedOut" };
+	const { signIn, ...access } = current;
+	let hash: string | undefined;
+	try {
+		return await ask(
+			{
+				...access,
+				token: async (ctx) => {
+					const bearer = await account.token({ signIn }, ctx);
+					hash = hashOf(bearer);
+					return bearer;
+				},
+			},
+			shown.organization,
+		);
+	} catch (error) {
+		if (context.abortSignal?.aborted) throw error;
+		if (sessionEnded(error)) {
+			if (hash !== undefined) await account.refused({ signIn, hash }, context);
+			return { kind: "signedOut" };
+		}
+		if (isRadiusError(error) && account.account.value.status !== "signedIn") return { kind: "signedOut" };
+		throw error;
+	}
 }
 
 /** Only the hash, never the verified bearer, survives the request. */

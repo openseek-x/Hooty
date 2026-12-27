@@ -33,13 +33,12 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { OneThing, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
-import { RadiusAccountSignIn } from "./account-sign-in.ts";
+import { RadiusAccountSignIn, withPiAccess } from "./account-sign-in.ts";
 import type { CommandAttempt, CommandSignInState, CommandStart } from "./command-sign-in.ts";
-import { RadiusAccess } from "./contract.server.ts";
 import { type AccountState, RadiusAccount, RadiusServerId, type RemoteStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
-import { listPis, openPi, signedInAs } from "./radius-api.ts";
+import { listPis, openPi } from "./radius-api.ts";
 import { RadiusRemote } from "./remote.ts";
 
 /** What the sign-in's commands act on. */
@@ -93,9 +92,6 @@ type StatusAnswer = SignInAnswer & {
 	readonly remote: { readonly on: boolean; readonly status: RemoteStatus; readonly reason: string | null };
 };
 
-/** What `radius-pis` and `radius-open` answer when the Pi isn't signed in to Radius (or must sign in again). */
-const SIGNED_OUT = { kind: "signedOut" } as const;
-
 /**
  * `radius-open`'s arguments: the Pi's server id, the address of its page to open (`/`, no second `/` after it), and
  * its organization's id (a shared Pi's, as `radius-pis` names it; left out: the sign-in's own, as older callers ask).
@@ -142,29 +138,26 @@ export function serveCommands(host: FacetHost<PiRoamPrincipal>): void {
 	}
 	contribute(host, radiusPlugin.id("radius-pis"), (self) => {
 		const signIn = self.get(RadiusAccountSignIn, {});
-		const access = self.registry(RadiusAccess);
 		self.contribute(ServerCommands, {
 			name: "radius-pis",
-			run: async (context) => {
-				const signedIn = signedInAs(signIn.account.value, access.value);
-				if (signedIn === undefined) return SIGNED_OUT;
-				const listing = await listPis(signedIn.access, context);
-				if (listing.kind === "notEnabled") return listing;
-				const { gateway, organization } = signedIn.access;
-				return { kind: "pis", gateway, organization: { id: organization, name: signedIn.name }, pis: listing.pis };
-			},
+			run: (context) =>
+				withPiAccess(signIn, context, async (access, name) => {
+					const listing = await listPis(access, context);
+					if (listing.kind === "notEnabled") return listing;
+					const { gateway, organization } = access;
+					return { kind: "pis", gateway, organization: { id: organization, name }, pis: listing.pis };
+				}),
 		});
 	});
 	contribute(host, radiusPlugin.id("radius-open"), (self) => {
 		const signIn = self.get(RadiusAccountSignIn, {});
-		const access = self.registry(RadiusAccess);
 		self.contribute(ServerCommands, {
 			name: "radius-open",
 			run: async (context, args) => {
 				const { server, path, organization } = checked(args);
-				const signedIn = signedInAs(signIn.account.value, access.value);
-				if (signedIn === undefined) return SIGNED_OUT;
-				return openPi(signedIn.access, organization ?? signedIn.access.organization, server, path, context);
+				return withPiAccess(signIn, context, (access) =>
+					openPi(access, organization ?? access.organization, server, path, context),
+				);
 			},
 		});
 	});

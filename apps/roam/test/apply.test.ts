@@ -111,6 +111,26 @@ async function edit(t: { after(fn: () => Promise<void>): void }, path: string, t
 }
 
 describe("an apply after an edit of Pi Roam's own code", () => {
+	it("refuses a different checkout version before reloading any plugin", BUILDS, async (t) => {
+		const server = await launched(t);
+		const manifest = await readFile(file("package.json"), "utf8");
+		const changed = { ...JSON.parse(manifest), version: "999.0.0" };
+		await edit(t, "plugins/control/answer.ts");
+		try {
+			await writeFile(file("package.json"), JSON.stringify(changed));
+			const reply = await askServer(server.dataDir, { kind: "command", name: "apply" }, ASK_MS);
+			assert.deepEqual(
+				reply,
+				{ kind: "answered", answer: { kind: "failed", error: "Error: pi-roam: version changed: restart first" } },
+				"a new checkout version needs a restart before Apply",
+			);
+		} finally {
+			await writeFile(file("package.json"), manifest);
+		}
+		const answer = await apply(server);
+		assert.ok(answer.lines.includes("server  server  reloaded"), answer.lines.join("\n"));
+	});
+
 	it("names a workers' base file and restarts nothing: the held worker keeps its pid", BUILDS, async (t) => {
 		const server = await launched(t, "probe.start");
 		const started = await askServer(server.dataDir, { kind: "command", name: "probe.start" }, ASK_MS);

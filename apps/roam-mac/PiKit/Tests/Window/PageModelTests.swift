@@ -253,6 +253,21 @@ import Testing
 		}
 	}
 
+	@Test func `account sign-in stays on the cover until the directory changes`() async throws {
+		try await backingOff { window, clock in
+			let asks = window.pi.connection.asks
+			window.model.follow(needsSignIn: true)
+			window.model.attended()
+			clock.advance(by: .seconds(5))
+			try await until("the pending wait ended") { clock.sleeping == 0 }
+			#expect(window.state == .waitingForPi && window.pi.connection.asks == asks)
+			window.model.follow(needsSignIn: false)
+			window.model.follow(needsSignIn: false)
+			try await until("asked once after sign-in") { window.pi.connection.asks == asks + 1 && clock.sleeping == 1 }
+			try await waitsOut(.seconds(5), window, clock)
+		}
+	}
+
 	@Test func `no one seeing the window pauses the waits, and seeing it again asks at once`() async throws {
 		try await backingOff { window, clock in
 			let asks = window.pi.connection.asks

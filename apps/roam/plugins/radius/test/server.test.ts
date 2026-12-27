@@ -590,6 +590,17 @@ describe("the Pi's sign-in to Radius", () => {
 		}, context);
 	});
 
+	it("asks for sign-in when the gateway refuses the stored bearer after restart", async () => {
+		await signIn();
+		radius.oauth.valid.delete("access-1");
+		t = await t.restart(context);
+		owner = await machineOwner(t, context);
+		const access = await accessUntil((value) => value !== undefined, "the access after the restart");
+		await assert.rejects(access!.token(context), saying("sessionEnded"));
+		const shown = await accountUntil((value) => value.status === "signInAgain", "the refused sign-in");
+		assert.equal(shown.status === "signInAgain" && shown.why, "sessionEnded");
+	});
+
 	it("is kept across a restart", async () => {
 		await signIn();
 		t = await t.restart(context);

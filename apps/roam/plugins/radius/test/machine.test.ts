@@ -188,7 +188,7 @@ describe("the owner's machines at Radius", () => {
 		await w.signIn();
 		// The connect's own pass first: the broken answer is the next listing's.
 		await w.sync();
-		w.radius.breakListing({ servers: [{ serverId: 7 }] });
+		w.radius.breakListing("env", { servers: [{ serverId: 7 }] });
 		await w.sync();
 		const listing = await radiusAs(w.owner, (machines, ctx) =>
 			until(machines.listing, (now) => now.kind === "failed", within("failed", ctx)),

@@ -60,6 +60,7 @@ struct PiPage: View {
 	/// The page, under the cover while it is not shown.
 	var body: some View {
 		ZStack {
+			let named = pi == .defaultPi ? nil : directory.flatMap { NamedPiLine(pi, in: $0) }
 			if let model {
 				WebView(model.page)
 					// No trackpad swipe through the history: Back and Forward are the bar's and the History menu's.
@@ -68,6 +69,13 @@ struct PiPage: View {
 					// A covered page is no accessibility target either (Astra, review round 19).
 					.accessibilityHidden(!model.state.isShown)
 					.background(WindowAccessor(model: model))
+					.onChange(of: named, initial: true) { _, line in
+						if case .signedOut = line {
+							model.pageModel.follow(needsSignIn: true)
+						} else {
+							model.pageModel.follow(needsSignIn: false)
+						}
+					}
 			}
 			let state = model?.state ?? .connecting
 			if !state.isShown {
@@ -76,7 +84,7 @@ struct PiPage: View {
 					canStart: model?.localPi?.canStart == true, signIn: { model?.pageModel.signIn() },
 					showAnyway: { model?.pageModel.showAnyway() }, start: { localPis?.switchOn(pi) },
 					askAgain: { model?.pageModel.askAgain() },
-					named: pi == .defaultPi ? nil : directory.flatMap { NamedPiLine(pi, in: $0) })
+					named: named)
 			}
 		}
 		.ignoresSafeArea()

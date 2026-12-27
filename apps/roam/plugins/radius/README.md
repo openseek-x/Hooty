@@ -37,7 +37,10 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
   `radius-status`, `radius-login` (by device code; `{ "attempt", "remote" }` under an id to follow it by, turning remote access on too once approved;
   `{ "way": "browser" }` by the system browser), `radius-logout`, `radius-remote` (`{ "on" }`, with `"signIn"` for that sign-in alone), and
   `radius-pis` and `radius-open`, which list and open the owner's other Pis and the Pis shared with the owner through
-  this Pi's sign-in (the bearer never leaves the Pi).
+  this Pi's sign-in (the bearer never leaves the Pi). If Radius refuses the bearer with 401, these commands and
+  `pi-look-up` answer `signedOut`, and the account asks for sign-in again. The refusal applies only to the sign-in
+  and bearer used for the request. A new sign-in or a newly verified token supersedes it. A connection failure or
+  server error leaves the sign-in in place.
 - **Which Pi a Radius server id names**, for the desktop apps' `pi-look-up` (the host bridge's command, asked for a
   deep link `<bundle id>://open/<server id>/<route>`): the Pi the sign-in lists with that id, the owner's own or one
   shared with the owner, named as `radius-pis` names it; `signedOut` while the Pi isn't signed

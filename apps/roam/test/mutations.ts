@@ -1913,8 +1913,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1538: a supervised server opens the directories its start resolved, also after a crash",
 		file: "src/bin.ts",
-		find: "env: { ...process.env, [PINNED_DIRS]: JSON.stringify(dirs) },",
-		replace: "env: process.env,",
+		find: "[PINNED_DIRS]: JSON.stringify(dirs),",
+		replace: "",
 		tests: ["test/command.test.ts"],
 		fails: "the restarted server opened the directories its start resolved",
 	},
@@ -3620,6 +3620,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return host;",
 		tests: ["test/command.test.ts"],
 		fails: "localhost: no host name a proxy forwards",
+	},
+	{
+		rule: "Apply refuses a checkout of another version before the server reloads",
+		file: "src/server.ts",
+		find: 'options.bases.kind === "recorded" && version() !== options.version',
+		replace: "false",
+		tests: ["test/apply.test.ts"],
+		fails: "a new checkout version needs a restart before Apply",
 	},
 	{
 		rule: "Apply accepts installs; a targeted apply never",

@@ -131,8 +131,8 @@ export type StandInRadius = {
 	readonly enrollments: unknown[];
 	/** The channels open now. */
 	open(): number;
-	/** Answers the next listing with `body` instead (wire input a test breaks). */
-	breakListing(body: unknown): void;
+	/** Answers the next listing of `kind` with `body` instead (wire input a test breaks). */
+	breakListing(kind: "pi" | "env", body: unknown): void;
 	/**
 	 * Holds the next listing's answer (made when it is asked) until the function answered is called: a listing still
 	 * out while the Pi signs in again.
@@ -162,7 +162,7 @@ export async function startRadius(): Promise<StandInRadius> {
 	const heads: unknown[] = [];
 	const enrollments: unknown[] = [];
 	const children = new Set<ChildProcessWithoutNullStreams>();
-	let broken: { body: unknown } | undefined;
+	let broken: { kind: "pi" | "env"; body: unknown } | undefined;
 	let held: PromiseWithResolvers<void> | undefined;
 	let heldConfig: PromiseWithResolvers<void> | undefined;
 	let configs = 0;
@@ -184,10 +184,19 @@ export async function startRadius(): Promise<StandInRadius> {
 	const sockets = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => [...protocols][0] ?? false });
 	const api = (request: IncomingMessage, body: string, response: ServerResponse) => {
 		const echo = `you sent: ${request.headers.authorization ?? ""}`;
+		const url = new URL(request.url ?? "/", "http://radius");
+		const asksPis =
+			request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "pi";
 		if (stand.refusing || request.headers.authorization !== `Bearer ${BEARER}`) {
+			if (asksPis && held !== undefined) {
+				listings++;
+				const hold = held;
+				held = undefined;
+				void hold.promise.then(() => answer(response, 401, { error: echo }));
+				return;
+			}
 			return answer(response, 401, { error: echo });
 		}
-		const url = new URL(request.url ?? "/", "http://radius");
 		if (/^\/v1\/servers\/[^/]+\/forwards$/.test(url.pathname)) {
 			const list = lists.get(url.pathname) ?? { version: 0, forwards: [] };
 			if (request.method === "PUT") {
@@ -219,13 +228,13 @@ export async function startRadius(): Promise<StandInRadius> {
 			return;
 		}
 		const gated = { ok: false, error: "pi_shell_not_enabled" };
-		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "pi") {
+		if (asksPis) {
 			// Without Pi of their own a person is listed the Pis shared with them alone, gated while there are none.
 			const listed = stand.piShell ? pis : pis.filter((pi) => pi.shared === true);
 			if (listed.length === 0 && !stand.piShell) return answer(response, 404, gated);
 			listings++;
 			if (stand.listingDown) return answer(response, 500, { error: echo });
-			if (broken !== undefined) {
+			if (broken?.kind === "pi") {
 				const instead = broken.body;
 				broken = undefined;
 				return answer(response, 200, instead);
@@ -260,7 +269,7 @@ export async function startRadius(): Promise<StandInRadius> {
 		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "env") {
 			listings++;
 			if (stand.listingDown) return answer(response, 500, { error: echo });
-			if (broken !== undefined) {
+			if (broken?.kind === "env") {
 				const instead = broken.body;
 				broken = undefined;
 				return answer(response, 200, instead);
@@ -378,8 +387,8 @@ export async function startRadius(): Promise<StandInRadius> {
 		heads,
 		enrollments,
 		open: () => open,
-		breakListing: (body) => {
-			broken = { body };
+		breakListing: (kind, body) => {
+			broken = { kind, body };
 		},
 		holdListing: () => {
 			const hold = Promise.withResolvers<void>();

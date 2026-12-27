@@ -13,7 +13,7 @@
 // (`RadiusSignIn`, RadiusCommands.swift). Radius not offering Pi to the account is a listing of its own, and so is a
 // default Pi without the Radius commands (an older Pi: `unknown`); the menus leave both out. While the default Pi does
 // not run, starts or does not answer, the listing keeps what it had: loading before its first answer (the app's own
-// start ends with a refresh), else failed with its Pis before; any other failure fails it the same way. Each is logged.
+// start ends with a refresh), else failed with its Pis before, their state unknown. Each failure is logged.
 
 import Foundation
 import OSLog
@@ -66,7 +66,13 @@ final class RadiusSource: PiSource {
 			let why = String(describing: error)
 			Logger.radius.error("Radius: radius-pis failed: \(why, privacy: .public)")
 			if case .loading = listing, Self.isNotRunning(error) { return }
-			listing = .failed(why: why, listing.pis)
+			// Keep the routes for a fresh ask, but a cached listing can't say which Pis still run.
+			let stale = listing.pis.map {
+				Pi(
+					id: $0.id, name: $0.name, state: .unknown, routes: $0.routes, showable: $0.showable,
+					shared: $0.shared)
+			}
+			listing = .failed(why: why, stale)
 		}
 	}
 

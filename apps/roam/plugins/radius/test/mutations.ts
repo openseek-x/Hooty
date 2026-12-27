@@ -221,6 +221,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a late sign-in cannot undo sign-out",
 	},
 	{
+		rule: "a rejected Pi bearer ends only its own sign-in",
+		file: `${R}/account-sign-in.ts`,
+		find: "await account.refused({ signIn, hash }, context);",
+		replace: "await account.refused({ signIn: account.access.value!.signIn, hash }, context);",
+		tests: [`${R}/test/commands.test.ts`],
+		fails: "the fresh sign-in still lists Pis",
+	},
+	{
 		rule: "another identity on refresh asks for a sign-in again",
 		file: `${R}/account-sign-in.ts`,
 		find: "if (who.principal === pointer.principal && who.organization === pointer.organization) {",
@@ -951,16 +959,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Radius server id is signedOut while the Pi isn't signed in",
 		file: `${R}/pi-relay.ts`,
-		find: 'if (signedIn === undefined) return { kind: "signedOut", relay };',
-		replace: "if (signedIn === undefined) return undefined;",
+		find: 'if (result.kind !== "listing") return { kind: result.kind, relay };',
+		replace:
+			'if (result.kind !== "listing") return result.kind === "signedOut" ? undefined : { kind: result.kind, relay };',
 		tests: PI_RELAY,
 		fails: "signed out: the answer",
 	},
 	{
 		rule: "a Radius server id is unreachable, not unknown, while Radius fails to list the Pis",
 		file: `${R}/pi-relay.ts`,
-		find: "\t\tif (context.abortSignal?.aborted) throw error;\n\t\treturn undefined;",
-		replace: '\t\treturn { kind: "pis", pis: [] };',
+		find: 'if (result.kind !== "listing") return { kind: result.kind, relay };',
+		replace:
+			'if (result.kind !== "listing") return result.kind === "unreachable" ? undefined : { kind: result.kind, relay };',
 		tests: PI_RELAY,
 		fails: "a listing that fails: the answer",
 	},
@@ -975,8 +985,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Radius server id names the Pi in its listed organization",
 		file: `${R}/pi-relay.ts`,
-		find: "const organization = listed.organization?.id ?? signedIn.access.organization;",
-		replace: "const organization = signedIn.access.organization;",
+		find: "const organization = listed.organization?.id ?? access.organization;",
+		replace: "const organization = access.organization;",
 		tests: PI_RELAY,
 		fails: "names a Pi shared with the owner, in its organization: the answer",
 	},

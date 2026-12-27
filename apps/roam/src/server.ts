@@ -125,7 +125,7 @@ import {
 	takeStaged,
 } from "./files.ts";
 import { HOST_PACKAGES } from "./host-packages.ts";
-import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, WEB_ENTRY } from "./install.ts";
+import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, version, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import type { ListenHost } from "./listen-hosts.ts";
@@ -691,6 +691,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				pageErrors,
 				prepare: async (ctx) => {
 					// Both Apply and targeted rollouts pass here before any build or reload, even a built-in's.
+					// A new checkout can change the contracts copied into plugins. The page guard runs after the server reload.
+					if (options.bases.kind === "recorded" && version() !== options.version) {
+						throw new Error("pi-roam: version changed: restart first");
+					}
 					options.computer?.close();
 					await reader.reconcile(ctx);
 					await checkPluginRoots(ownRoots);

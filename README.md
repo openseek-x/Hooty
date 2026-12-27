@@ -30,6 +30,9 @@ npm run stop     # 只停止 Hooty 开发实例
 
 | 文件（`apps/roam/` 下） | 改了什么 | 为什么不用插件 |
 |---|---|---|
+| `src/server.ts`、`test/apply.test.ts`、`test/mutations.ts` | 源码版本变化时，在更新任何插件前要求重启。同步修正重启目录测试的匹配位置 | 热加载前的检查由服务进程执行 |
+| `plugins/radius/{account-sign-in,commands,pi-relay,radius-api}.ts`、`plugins/radius/test/` | 列举、打开和按链接查找 Pi 时，区分凭据被拒和临时网络故障，旧请求不影响新登录 | 只有内置账号服务能核对请求使用的登录和凭据 |
+| `../roam-mac/PiKit/` 的 `RadiusSource`、`PageModel`、`PiPage` 和相关测试 | [个人机器连接](apps/roam/docs/development-records/2026-12-27-修复个人机器连接与会话加载.md)刷新失败时撤下旧绿点，等待账号登录时保留登录入口 | 设备菜单和窗口连接状态由原生客户端管理 |
 | `plugins/transcript/list/plain-list.tsx`、`plain-list.module.css` | WebKit 补入历史消息时保持当前阅读位置，避免长会话首次上滑连跳多屏 | 历史分页和滚动定位由会话列表内部控制 |
 | `plugins/transcript/list/`、`plugins/transcript/transcript-view.tsx` | [长对话左侧的轮次导航](apps/roam/docs/development-records/2026-12-26-长对话轮次导航.md)支持悬停预览、点击跳转和当前位置高亮 | 列表只渲染部分消息，插件拿不到已加载的完整轮次和列表的定位方法 |
 | `../roam-mac/PiKit/Sources/Pi/ComputerLaunch.swift`、`../roam-mac/scripts/hooty-plugins.ts` | 本机开发版可用固定的自签名证书启动 Computer Use，只在 `HOOTY_LOCAL_DEV` 下编译；打包清单加入 `live.ts` | 签名核对和打包由桌面外壳负责 |

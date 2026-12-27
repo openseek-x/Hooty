@@ -148,7 +148,7 @@ import Testing
 		#expect(source.listing == .loading)
 	}
 
-	@Test func onceItAnsweredAFailureKeepsItsPisBeforeInAFailedListing() async throws {
+	@Test func aFailedRefreshKeepsThePisWithUnknownStateUntilTheNextAnswer() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		pi.answer(
@@ -156,15 +156,21 @@ import Testing
 			with: Self.pis(#"{"server":"\#(Self.studio)","name":"studio","status":"online","hostBridge":true}"#))
 		let source = Self.source(pi)
 		await source.refresh()
-		let before = source.listing.pis
-		#expect(before.count == 1)
+		let before = try #require(source.listing.pis.first)
+		#expect(before.state == .running)
+		let stale = [Pi(id: before.id, name: before.name, state: .unknown, routes: before.routes)]
 		pi.answer("radius-pis", with: #"{"kind":"failed","error":"Error: Radius answered 500"}"#)
 		await source.refresh()
 		#expect(
-			source.listing == .failed(why: "\(CommandChannelError.unexpected("radius-pis answered failed"))", before))
+			source.listing == .failed(why: "\(CommandChannelError.unexpected("radius-pis answered failed"))", stale))
+		pi.answer(
+			"radius-pis",
+			with: Self.pis(#"{"server":"\#(Self.studio)","name":"studio","status":"online","hostBridge":true}"#))
+		await source.refresh()
+		#expect(source.listing == .loaded([before]))
 		pi.stop()
 		await source.refresh()
-		#expect(source.listing == .failed(why: "\(CommandChannelError.noPi)", before))
+		#expect(source.listing == .failed(why: "\(CommandChannelError.noPi)", stale))
 	}
 
 	@Test func aDefaultPiWithoutTheRadiusCommandsMakesItUnavailable() async throws {

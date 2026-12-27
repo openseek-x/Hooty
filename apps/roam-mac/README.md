@@ -616,7 +616,8 @@ Each window shows one Pi and can be switched to another in place:
     there (`radius-open` with its organization; the account's own open without, as older Pis take none). Signed out, its
     listing offers the default Pi's sign-in; Radius not offering Pi to the account is a listing of its own, and so is a
     default Pi without the Radius commands (an older version of Pi Roam). While the default Pi does not run or starts,
-    it stays loading until its first answer, then keeps its Pis in a failed listing.
+    it stays loading until its first answer. A failed refresh keeps the last names and routes with unknown status
+    until a fresh listing arrives. A refused account credential offers sign-in instead.
 
   A Pi listed by several sources is one Pi, shown in the section of the first source that lists it, named as that source
   says, its routes each source's in turn. Its state is the first source's, unless that source could not tell (unknown,
@@ -702,7 +703,9 @@ Each window shows one Pi and can be switched to another in place:
 - **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
   not running, not answering, no longer on this Mac; for a Radius Pi, that the default Pi is signed out of Radius, with
   Sign In to Radius… (in the person's browser), that the Pi is offline, "Waiting for <name>…" while Radius does not know
-  its status, or that it isn't in the Radius account (the account answered without it, or no longer has Pi). The default
+  its status, or that it isn't in the Radius account (the account answered without it, or no longer has Pi).
+  While the directory offers account sign-in, automatic connection attempts pause so the action stays on screen.
+  A fresh listing after sign-in resumes a visible waiting window immediately. The default
   Pi's cover says where the app's start of it is, and so does a named Pi's once a start of it was asked; before, a
   stopped named Pi's has Start Pi (a Debug build: the command that starts it, `pi-roam --pi dev`, and Copy).
 
