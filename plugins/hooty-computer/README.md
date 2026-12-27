@@ -72,6 +72,7 @@ Mac 主程序检查自身、宿主签名和运行时副本的整份 `MANIFEST` �
 
 - 第一代 Preview 的首次只读验收：本人确认允许，系统 TextEdit 已启动，窗口结果为 `unknown`，没有重发。只查已运行进程和签名元数据后定位到默认 `arm64e.x1` 与实际 `arm64e` 不一致。`3181b32` 正向验证两份签名、错误路径和不匹配哈希拒绝。`39b96cc` 将明确的连接/窗口阻塞与结果不明区分。复现记录在 `.artifacts/preview-check/`。
 - 第二代 Preview 独立身份 `local.hooty.preview2.computer`。隔离回归 Swift 88/88、AppKit 20/20、插件 75/75、发行策略拒绝测试 3/3，另有真实 Worker + 模拟传输核验六种只读结果。`instanceUnavailable` 表示不能核验唯一实例，`windowBlocked` 可能有文件选择框或非普通窗口，`windowsUnavailable` 表示没能可靠列窗。三者均终止本轮，不自动重试。日志 `.artifacts/preview2/`。
+- 第二代真实只读验收（`0dc0c1c`）：按本人要求，先用 Launch Services 在后台打开一份独立的零字节测试文稿。此为准备步骤，不算插件启动。随后通过包内真实 Worker（固定测试指令）、系统许可检查和原生应用授权，`inspect` 连接已有 TextEdit 实例。实际 AX 返回非空的普通窗口列表，`preview: inspected`、退出码 0。未读标题或正文，未编辑、未保存。仅证明只读连接，不证明自然语言任务、写入或持久复用。见 `.artifacts/preview2/{prepare-empty,instance-for-read,inspect-1}.log`。
 
 - 0.6.0 解锁后复测：Swift 85/85，AppKit 20/20，插件 73/73。`surface-test` 19/19，包括同名窗口只填新建编辑区、替换编辑区后拒绝，以及原版离线 Boop 标签不可读时停止（不是 Boop 写入成功）。
 - 临时签名工作台试验：`e717fed` 的 JS 发行负载加本机试用源码，`.artifacts/preview-check/select3.log` 中 `first_server_verified → external_isolated`、独立 Worker `listed`。六种原生直调、错误验证密钥、身份、路径、额外目标、错 HOME、独立 Node 父进程及挪动同签名包均被拒。尚未据此验收真实应用授权、持久化或用户任务。
