@@ -40,8 +40,6 @@ import ComputerCore
         defer { window.orderOut(nil) }
         try await Task.sleep(for: .milliseconds(125))
         var count = 0
-        enum During { case file, control, decline }
-        var during = During.file
         let driver = try AXSurface(
             verify: { getpid() },
             review: { change in
@@ -50,10 +48,11 @@ import ComputerCore
                     change.before.isEmpty, change.after == message
                 else { throw Refusal.unavailable }
                 count += 1
-                switch during {
-                case .file: window.representedURL = other
-                case .control: scroll.documentView = field()
-                case .decline: throw Refusal.actionDeclined
+                switch count {
+                case 1: window.representedURL = other
+                case 2: throw Refusal.actionDeclined
+                case 3: scroll.documentView = field()
+                default: throw Refusal.unavailable
                 }
             }, document: document)
         defer { driver.stop() }
@@ -84,12 +83,10 @@ import ComputerCore
             throw Refusal.unavailable
         } catch Refusal.outOfScope {}
         window.representedURL = url
-        during = .decline
         do {
             _ = try await perform(message)
             throw Refusal.unavailable
         } catch Refusal.actionDeclined {}
-        during = .control
         do {
             _ = try await perform(message)
             throw Refusal.unavailable
