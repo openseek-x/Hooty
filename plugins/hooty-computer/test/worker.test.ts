@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { scopeOf } from "../host/desk.ts";
 import { runtime } from "../host/runtime.ts";
-import { legacyFixture, plugin, install } from "./setup.ts";
+import { install, legacyFixture, pilotFixture } from "./setup.ts";
 
 it("Pi server → real session worker → four code mode tools → AppKit, including grant refusal and verification", async (t) => {
 	const plugin = legacyFixture(t);
@@ -130,7 +130,8 @@ it("Pi server → real session worker → four code mode tools → AppKit, inclu
 	}
 });
 
-it("native Worker: register an unknown synthetic layout at runtime; match only a unique, current control", async () => {
+it("native Worker: register an unknown synthetic layout at runtime; match only a unique, current control", async (t) => {
+		const plugin = pilotFixture(t);
 	const { randomUUID } = await import("node:crypto");
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
@@ -199,7 +200,7 @@ it("native Worker: register an unknown synthetic layout at runtime; match only a
 				},
 			);
 			const code = `
-            const ask=request=>tools.hooty__computer__tools__native({request});
+            const ask=request=>tools.hooty__computer__tools__pilot({request});
             const {candidates}=await ask({op:'candidates'});
             if(candidates.length!==1||candidates[0].app)return 'unexpected candidate';
             const opened=await ask({op:'open',candidate:candidates[0].candidate,reason:'在唯一的空白测试字段中试填文字'});
@@ -238,7 +239,8 @@ it("native Worker: register an unknown synthetic layout at runtime; match only a
 	}
 });
 
-it("native use: model receives candidates before asking, waits for the decision, then uses only its grant", async () => {
+it("native use: model receives candidates before asking, waits for the decision, then uses only its grant", async (t) => {
+		const plugin = pilotFixture(t);
 	const { writingTrial } = await import("./native-trial.ts");
 	const { randomUUID } = await import("node:crypto");
 	const server = await testServer(
@@ -344,7 +346,8 @@ it("native use: model receives candidates before asking, waits for the decision,
 		await server.close(context);
 	}
 });
-it("human trial runner: a missing OS permission stops the turn; only a new, explicit resume prompts the same target", async () => {
+it("human trial runner: a missing OS permission stops the turn; only a new, explicit resume prompts the same target", async (t) => {
+		const plugin = pilotFixture(t);
 	const { writingTrial } = await import("./native-trial.ts");
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },

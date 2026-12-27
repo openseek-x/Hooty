@@ -23,10 +23,11 @@ import {
 	mayResume,
 } from "../host/interrupt.ts";
 import { runtime } from "../host/runtime.ts";
-import { tool } from "./agent-choice.ts";
-import { plugin } from "./setup.ts";
+import { pilot as tool } from "./agent-choice.ts";
+import { pilotFixture } from "./setup.ts";
 
-it("real Worker: one already-running inventory only; blocked UI, missing instance and refusal are distinct", async () => {
+it("real Worker: one already-running inventory only; blocked UI, missing instance and refusal are distinct", async (t) => {
+		const plugin = pilotFixture(t);
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
 		context,

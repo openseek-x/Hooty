@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import type { Answer, Call, OwnerAction, PanelState } from "../contract.ts";
+import type {
+	Answer,
+	Call,
+	MacAnswer,
+	MacRequest,
+	OwnerAction,
+	PanelState,
+} from "../contract.ts";
 import type { Authorize } from "./access.ts";
 import { Applications } from "./apps.ts";
 import { Bridge, installed, type Mode, profile } from "./bridge.ts";
@@ -9,6 +16,7 @@ import type { Bookmark, Directory, Lookup } from "./catalog.ts";
 import { cleanFrame } from "./frame.ts";
 import { blocks, mayResume } from "./interrupt.ts";
 import { controls, type Tree, type WindowInfo } from "./native.ts";
+import { Live } from "./live.ts";
 import { type SurfacePort, Surfaces } from "./surface.ts";
 
 const snapshotMs = 30_000;
@@ -50,6 +58,8 @@ export class Desk {
 	private apps: Applications;
 	private surfaces: Surfaces;
 	private directory?: Directory;
+	// 通用界面操作。应用授权保留到 Hooty 退出、撤销或单主人身份变化。
+	private live?: Live;
 	// A desktop directory has at most one live run. Once the application has
 	// created a document the rest of that run is confined to its new window.
 	// Never reacquire a lookalike after a relist, pause or failed observation.
@@ -68,6 +78,7 @@ export class Desk {
 		)
 			throw Error("profile already bound");
 		this.directory = directory;
+		this.live = new Live(directory);
 	}
 	private async discover(
 		scope: string,
@@ -321,6 +332,7 @@ export class Desk {
 		this.lastTarget.delete(scope);
 		this.apps.end(scope, run);
 		this.surfaces.end(scope, run);
+		this.live?.end(scopeOf(scope, run));
 		this.resetDirectory();
 		if (this.writer?.scope === scope) this.release();
 		this.notify();
@@ -348,6 +360,7 @@ export class Desk {
 		this.allowed = false;
 		this.apps.revoke();
 		this.surfaces.revoke();
+		this.live?.revoke();
 		this.resetDirectory();
 		this.dropPilot();
 		if (this.mode && this.mode !== "sandbox") {
@@ -368,6 +381,7 @@ export class Desk {
 		this.allowed = false;
 		this.apps.revoke();
 		this.surfaces.revoke();
+		this.live?.revoke();
 		this.resetDirectory();
 		this.dropPilot();
 		this.release();
@@ -434,6 +448,7 @@ export class Desk {
 				this.lastTarget.delete(scope);
 				this.apps.end(scope);
 				this.surfaces.end(scope);
+				this.live?.end(scopeOf(scope, this.runs.get(scope) ?? ""));
 				this.runs.delete(scope);
 				if (w?.scope === scope) this.release();
 				b.notice = "";
@@ -494,7 +509,21 @@ export class Desk {
 		if (this.directory?.online && !(await this.directory.online()))
 			return { status: "host_unavailable" };
 		if (this.runs.get(scope) !== run) return { status: "stopped" };
-		return { status: this.surfaces.allowed ? "ready" : "needs_grant" };
+		return {
+			status:
+				this.surfaces.allowed || this.live?.allowed ? "ready" : "needs_grant",
+		};
+	}
+	async mac(
+		scope: string,
+		run: string,
+		request: MacRequest,
+	): Promise<MacAnswer> {
+		if (this.runs.get(scope) !== run) return { status: "stopped" };
+		if (!this.live) return { status: "host_unavailable" };
+		const answer = await this.live.request(scopeOf(scope, run), request);
+		this.record(scope, answer.status);
+		return answer;
 	}
 	// Service-side only, for binding the native authority to a live run.
 	// No approval verb is exposed over the Worker or Web interfaces.

@@ -76,7 +76,7 @@ it("packaged facets: real isolated Pi Worker offers native; a missing witness ca
 		try {
 			const code =
 				tool +
-				`const before=await tools.hooty__computer__tools__status({}); const r=await ask({op:'candidates',intent:'text'});return JSON.stringify([before.status,!!before.message,r.status,!!r.message,r.candidates??null]);`;
+				`const before=await tools.hooty__computer__tools__status({}); const r=await ask({op:'open',app:'TextEdit',reason:'查看文稿'});return JSON.stringify([before.status,!!before.message,r.status,!!r.message,r.windows??null]);`;
 			h.respond([
 				fauxAssistantMessage([fauxToolCall("codemode", { code })], {
 					stopReason: "toolUse",

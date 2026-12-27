@@ -9,8 +9,11 @@ import ComputerCore
     let permitted: @MainActor () throws -> Void
     private var bound: InstancePolicy?
     private var attempted = false
-    init(pin: MacInterface, permitted: @escaping @MainActor () throws -> Void) {
+    /// 通用操作允许目标在前台；旧的只读和单文稿试用仍要求目标留在后台。
+    private let mayBeActive: Bool
+    init(pin: MacInterface, mayBeActive: Bool = false, permitted: @escaping @MainActor () throws -> Void) {
         self.pin = pin
+        self.mayBeActive = mayBeActive
         self.permitted = permitted
     }
     private func identity(_ app: NSRunningApplication) throws -> InstancePolicy {
@@ -33,11 +36,35 @@ import ComputerCore
         guard let app = apps.first, app.isFinishedLaunching, app.activationPolicy == .regular else {
             throw Refusal.stale
         }
-        guard !app.isActive else { throw Refusal.foreground }
+        guard mayBeActive || !app.isActive else { throw Refusal.foreground }
         try pin.verifyRunning(bound.pid)
         try permitted()
-        guard !app.isTerminated, !app.isActive, app.launchDate == bound.launched else { throw Refusal.stale }
+        guard !app.isTerminated, mayBeActive || !app.isActive, app.launchDate == bound.launched else {
+            throw Refusal.stale
+        }
         return bound.pid
+    }
+    /// 你退出应用后重新打开时，已有的应用授权仍然有效，只需重新绑定新的进程。
+    var running: Bool {
+        guard let bound, let app = NSRunningApplication(processIdentifier: bound.pid) else { return false }
+        return !app.isTerminated && app.launchDate == bound.launched
+    }
+    /// 应用开着但没有窗口时，相当于点一下程序坞图标，但不切到前台。
+    /// 文稿类应用不这样做：那会弹出打开面板或多建一份文稿，它们可以直接用菜单新建。
+    func reopen() async throws {
+        _ = try requireInstance()
+        let types = Bundle(url: pin.location)?.object(forInfoDictionaryKey: "CFBundleDocumentTypes")
+        guard !((types as? [[String: Any]]) ?? []).contains(where: { $0["NSDocumentClass"] != nil }) else {
+            return
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        config.createsNewApplicationInstance = false
+        config.addsToRecentItems = false
+        config.promptsUserIfNeeded = false
+        config.allowsRunningApplicationSubstitution = false
+        _ = try await NSWorkspace.shared.openApplication(at: pin.location, configuration: config)
+        _ = try requireInstance()
     }
     enum OpenFailure: Error { case unknown }
     func connect(allowLaunch: Bool = true) async throws {

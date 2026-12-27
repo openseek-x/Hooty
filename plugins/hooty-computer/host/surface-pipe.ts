@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import type { Intent } from "../contract.ts";
 import type { SurfacePort } from "./surface.ts";
+// 截图和大窗口的控件树都走这条通道，上限与签名程序一致。
+const maxReply = 1048577;
 // Private, single-request line channel for self tests and signed relays.
 export function endpoint(binary: string, args: string[]) {
 	const child = spawn(binary, args, {
@@ -39,7 +41,7 @@ export function endpoint(binary: string, args: string[]) {
 	child.stdout.once("end", close);
 	child.once("close", close);
 	child.stdout.on("data", (part: Buffer) => {
-		if (!wait || buffer.length + part.length > 98305) return close();
+		if (!wait || buffer.length + part.length > maxReply) return close();
 		buffer = Buffer.concat([buffer, part]);
 		const n = buffer.indexOf(10);
 		if (n === -1) return;
@@ -78,7 +80,9 @@ export function endpoint(binary: string, args: string[]) {
 								cmd.op === "connect" ||
 								cmd.op === "inspect"
 							? 512
-							: 8192)
+							: cmd.op === "act"
+								? 262144
+								: 8192)
 				) {
 					close();
 					return reject(Error("oversized request"));
@@ -90,8 +94,10 @@ export function endpoint(binary: string, args: string[]) {
 						close,
 						cmd.op === "authorize"
 							? 135000
-							: "snapshot" in cmd
-								? 42000
+							: cmd.op === "act"
+								? 130000
+								: "snapshot" in cmd
+									? 42000
 								: cmd.op === "discover" ||
 										cmd.op === "connect" ||
 										cmd.op === "inspect"

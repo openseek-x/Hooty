@@ -18,10 +18,10 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { scopeOf } from "../host/desk.ts";
 import { runtime } from "../host/runtime.ts";
-import { choose, tool } from "./agent-choice.ts";
+import { choose, pilot as tool } from "./agent-choice.ts";
 import { monitor } from "./monitor.ts";
 import { registerPilot } from "./native-setup.ts";
-import { plugin } from "./setup.ts";
+import { pilotFixture } from "./setup.ts";
 import { provision, upstreamEditor } from "./surface-port.ts";
 
 const external = process.env.HOOTY_COMPUTER_NATIVE_TEST === "native-ax-test";
@@ -54,6 +54,7 @@ return results.sort().join(' ');`;
 // the exact original fill and readback test must pass instead.
 if (!external)
 	it("upstream Boop: verify the edit or prove a label failure blocked all writes", async (t) => {
+		const plugin = pilotFixture(t);
 		const server = await testServer(
 			{ plugins: [TEST_MODEL_PROVIDER, plugin] },
 			context,
@@ -126,6 +127,7 @@ if (!external)
 	});
 
 it("one real Pi Worker, same native calls for unrelated layouts and roles; no preselected target", async (t) => {
+		const plugin = pilotFixture(t);
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
 		context,

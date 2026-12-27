@@ -71,7 +71,7 @@ export async function selectField(dir) {
 	}
 	return false;
 }
-const prelude = `const ask=request=>tools.hooty__computer__tools__native({request});`;
+const prelude = `const ask=request=>tools.hooty__computer__tools__pilot({request});`;
 const call = (code) =>
 	fauxAssistantMessage([fauxToolCall("codemode", { code: prelude + code })], {
 		stopReason: "toolUse",

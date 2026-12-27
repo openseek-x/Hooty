@@ -1,6 +1,7 @@
 // Deterministic test-model output only. Real agents use the advertised tool
 // and choose from candidate metadata themselves. Only this fixture supplies
 // an intent word derived from the synthetic task, never an app ID or a path.
+export const pilot = `const ask=request=>tools.hooty__computer__tools__pilot({request});`;
 export const tool = `const ask=request=>tools.hooty__computer__tools__native({request});`;
 export function choose(intent: string, reason: string) {
 	return `

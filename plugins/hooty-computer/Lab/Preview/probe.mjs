@@ -51,7 +51,7 @@ async function run() {
 					? "worker_failure"
 					: result;
 			}
-			const code = `const native=request=>tools.hooty__computer__tools__native({request});
+			const code = `const native=request=>tools.hooty__computer__tools__pilot({request});
     const connection=await tools.hooty__computer__tools__status({});
     if(connection.status!=='needs_grant')return connection.status;
     const found=await native({op:'candidates',intent:'text',query:'TextEdit'});

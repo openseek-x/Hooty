@@ -32,6 +32,7 @@ npm run stop     # 只停止 Hooty 开发实例
 |---|---|---|
 | `plugins/transcript/list/plain-list.tsx`、`plain-list.module.css` | WebKit 补入历史消息时保持当前阅读位置，避免长会话首次上滑连跳多屏 | 历史分页和滚动定位由会话列表内部控制 |
 | `plugins/transcript/list/`、`plugins/transcript/transcript-view.tsx` | [长对话左侧的轮次导航](apps/roam/docs/development-records/2026-12-26-长对话轮次导航.md)支持悬停预览、点击跳转和当前位置高亮 | 列表只渲染部分消息，插件拿不到已加载的完整轮次和列表的定位方法 |
+| `../roam-mac/PiKit/Sources/Pi/ComputerLaunch.swift`、`../roam-mac/scripts/hooty-plugins.ts` | 本机开发版可用固定的自签名证书启动 Computer Use，只在 `HOOTY_LOCAL_DEV` 下编译；打包清单加入 `live.ts` | 签名核对和打包由桌面外壳负责 |
 | `src/things/`、`src/api/v1/server.ts` | 归档、恢复、移除工作区后，通过 `WorkspaceChanges` 通知插件。浏览器与 Computer Use 按会话清理控制权和临时资源 | 事件要与工作区变更一起提交，插件只负责消费通知 |
 | `plugins/html-widgets/` | Widget 可用 `pi.download(blob, name)` 申请导出，显示文件名和大小，由用户确认。保留历史版本选择 | 沙箱只允许宿主页下载，需扩展双方的消息协议 |
 | `plugins/sessions/`、`plugins/transcript/` | Hooty 在 `MessageFoot` 和 `AnswerFoot` 中绘制操作栏。编辑发送会替换该条及后续内容，保留原草稿，文件不回滚 | 框架提供发送者和仅针对本条消息的操作，服务端仍在同一事务中更新模型上下文与可见记录 |

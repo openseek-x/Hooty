@@ -28,11 +28,12 @@ import {
 	mayResume,
 } from "../host/interrupt.ts";
 import { runtime } from "../host/runtime.ts";
-import { plugin } from "./setup.ts";
+import { pilotFixture } from "./setup.ts";
 
 // A scripted Worker and simulated transport. The test never starts another
 // application or the signed preview, requests a grant, or clicks a button.
-it("real Worker: a bound empty document, fresh selection, exact one-shot fill and terminal readback", async () => {
+it("real Worker: a bound empty document, fresh selection, exact one-shot fill and terminal readback", async (t) => {
+		const plugin = pilotFixture(t);
 	const { trial } = await import(
 		new URL("../Lab/Preview/fill.mjs", import.meta.url).href
 	);
