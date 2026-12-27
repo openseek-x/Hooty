@@ -931,6 +931,20 @@ async function paneServer(remote = false) {
 	return { address, page, session: address.split("/")[3] };
 }
 
+type PaneBrowser = Awaited<ReturnType<typeof paneServer>>["page"]["browser"];
+/**
+ * Waits until the page has the size of its area, and the pane knows it. The pane sends a new size a moment late, and
+ * until then drops clicks and typing on the picture, and refuses a quote: they would land in the wrong place.
+ */
+const fitted = (b: PaneBrowser) =>
+	b.wait(
+		`(()=>{const c=document.querySelector('[data-browser-pane] canvas'),r=c.parentElement.getBoundingClientRect(),z=parseInt(document.querySelector('[data-zoom-reset]').textContent)/100;return c.dataset.pageSize===c.width+'x'+c.height&&Math.abs(c.width-r.width/z)<=1&&Math.abs(c.height-r.height/z)<=1})()`,
+	);
+async function typeInPage(b: PaneBrowser, text: string) {
+	await fitted(b);
+	await b.type("[data-browser-pane] canvas", text);
+}
+
 async function interactionPage(t: TestContext, suffix = "/keyboard") {
 	const url = await fixture(t);
 	const { page, address, session } = await paneServer();
@@ -943,6 +957,7 @@ async function interactionPage(t: TestContext, suffix = "/keyboard") {
 	await b.wait(
 		`document.querySelector('${canvas}')?.height>350 && document.querySelector('[data-media-status]')?.dataset.mediaStatus==='video'`,
 	);
+	await fitted(b);
 	const host = liveHost(
 		await until(
 			await page.server.host.registry(RunningBrowsersRegistry, context),
@@ -1287,7 +1302,7 @@ it(
 			await b.wait(
 				`document.querySelector('[data-zoom-reset]')?.textContent==='125%' && (()=>{const c=document.querySelector('${pane} canvas');return Math.abs(c.width*1.25-c.getBoundingClientRect().width)<2})()`,
 			);
-			await b.type(`${pane} canvas`, "共享输入");
+			await typeInPage(b, "共享输入");
 			await b.wait(
 				`document.querySelector('${pane} canvas')?.getContext('2d').getImageData(5,5,1,1).data[1] > 200`,
 			);
@@ -1396,7 +1411,7 @@ it(
 			await b.wait(
 				`(() => {const c=document.querySelector('${pane} canvas'); return c.height>500 && Math.abs(c.height-c.getBoundingClientRect().height)<2;})()`,
 			);
-			await b.type(`${pane} canvas`, "成功");
+			await typeInPage(b, "成功");
 			await b.click(`${pane} [data-browser-text]`);
 			await b.wait(
 				`document.querySelector('${pane} pre')?.textContent.includes('成功')`,
@@ -1820,7 +1835,7 @@ it(
 				`document.querySelector('[data-browser-pane]').style.display=''`,
 			);
 			await capture(true);
-			await b.type(canvas, "恢复");
+			await typeInPage(b, "恢复");
 			await b.wait(
 				`document.querySelector('${canvas}').getContext('2d').getImageData(5,5,1,1).data[1]>200`,
 			);
@@ -1848,8 +1863,8 @@ it(
 			await b.enter();
 			const canvas = "[data-browser-pane] canvas";
 			const status = `document.querySelector('[data-media-status]')?.dataset.mediaStatus`;
-			await b.wait(`${status}==='video'||${status}==='fallback'`);
-			assert.equal(await b.evaluate(status), "video");
+			// A resize meanwhile ends the first attempt ("fallback"), and the pane begins another.
+			await b.wait(`${status}==='video'`);
 			await b.wait(`testPC.connectionState==='connected'`);
 			await b.click("[data-private-toggle]");
 			await b.wait(
@@ -1857,7 +1872,7 @@ it(
 			);
 			await b.click("[data-private-toggle]");
 			await b.wait(`${status}==='video'&&testPC.connectionState==='connected'`);
-			await b.type(canvas, "流畅播放");
+			await typeInPage(b, "流畅播放");
 			await b.wait(
 				`document.querySelector('${canvas}').getContext('2d').getImageData(5,5,1,1).data[1]>200`,
 			);
@@ -1875,7 +1890,7 @@ it(
 			await b.click("[data-media-jpeg]");
 			await b.wait(`${status}==='jpeg'&&testPC.connectionState==='closed'`);
 			await b.click("[data-media-status]");
-			await b.type(canvas, "切换");
+			await typeInPage(b, "切换");
 			await b.click("[data-browser-text]");
 			await b.wait(
 				`document.querySelector('[data-browser-pane] pre')?.textContent.includes('切换')`,
@@ -1908,7 +1923,7 @@ it(
 				`testPC.close();testPC.dispatchEvent(new Event('connectionstatechange'));window.RTCPeerConnection=undefined`,
 			);
 			await b.wait(`${status}==='fallback'`);
-			await b.type(canvas, "丢失连接");
+			await typeInPage(b, "丢失连接");
 			await b.wait(
 				`document.querySelector('${canvas}').getContext('2d').getImageData(5,5,1,1).data[1]>200`,
 			);
@@ -1918,7 +1933,7 @@ it(
 				`${status}==='fallback'&&!document.querySelector('[data-media-detect]')`,
 			);
 			await b.click("[data-media-status]");
-			await b.type(canvas, "继续");
+			await typeInPage(b, "继续");
 			await b.click("[data-browser-text]");
 			await b.wait(
 				`document.querySelector('[data-browser-pane] pre')?.textContent.includes('继续')`,
@@ -1952,6 +1967,7 @@ it(
 				await b.evaluate("sink.srcObject.getAudioTracks().length"),
 				0,
 			);
+			await fitted(b);
 			await b.click(canvas);
 			await b.wait(
 				`document.querySelector('${canvas}').getContext('2d').getImageData(5,5,1,1).data[1]>200`,
@@ -2320,13 +2336,8 @@ it(
 	},
 );
 
-/** Waits until the page has the size of its area. A resize changes the page, so a quote begun before it is refused. */
-const fitted = (b: Awaited<ReturnType<typeof paneServer>>["page"]["browser"]) =>
-	b.wait(
-		`(()=>{const c=document.querySelector('[data-browser-pane] canvas'),r=c.parentElement.getBoundingClientRect();return Math.abs(c.width-r.width)<=1&&Math.abs(c.height-r.height)<=1})()`,
-	);
 async function selectArea(
-	b: Awaited<ReturnType<typeof paneServer>>["page"]["browser"],
+	b: PaneBrowser,
 	start: [number, number],
 	end: [number, number],
 ) {
@@ -2445,7 +2456,7 @@ it(
 			await b.wait(
 				`document.querySelector('[data-browser-pane] canvas')?.height>300&&!document.querySelector('[data-cite]').disabled`,
 			);
-			await delay(260);
+			await fitted(b);
 			await b.click("[data-cite]");
 			await b.wait(
 				`document.querySelector('[data-reference-canvas]')?.height>300`,
@@ -2506,7 +2517,7 @@ it(
 			await b.wait(
 				`document.querySelector('[data-browser-pane] canvas')?.height>300&&!document.querySelector('[data-cite]').disabled`,
 			);
-			await delay(300);
+			await fitted(b);
 			const host = liveHost(
 				await until(
 					await page.server.host.registry(RunningBrowsersRegistry, context),

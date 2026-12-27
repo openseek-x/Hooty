@@ -364,6 +364,7 @@ export function Surface({
 		<>
 			<canvas
 				aria-label={title || t("title")}
+				data-page-size={`${viewportWidth}x${viewportHeight}`}
 				ref={canvas}
 				onContextMenu={(e) => {
 					e.preventDefault();
