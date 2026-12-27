@@ -67,6 +67,7 @@ try {
 			console.log("step:", event.kind);
 		}
 	});
+	let revoked: boolean;
 	try {
 		console.log(
 			`隔离演练：${inspectOnly ? "只检查窗口，不写入。" : "试填一行合成文字并回读。"}仅本人可操作 macOS 或 Hooty 原生授权弹窗；如需系统授权，请只核对 Hooty ${broker.version === "0.5.1" ? "Consent" : "Access"} Pilot ${broker.version}，不要授权终端或 Node。`,
@@ -126,11 +127,11 @@ try {
 	} finally {
 		detach();
 		desk.revoke();
-		const revoked = !desk.view(scope).allowed;
+		revoked = !desk.view(scope).allowed;
 		await h.close(context);
-		if (!revoked) throw Error("trial grant retained");
-		console.log("closed: no active grant");
 	}
+	if (!revoked) throw Error("trial grant retained");
+	console.log("closed: no active grant");
 } finally {
 	await server.close(context);
 }

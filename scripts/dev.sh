@@ -14,7 +14,11 @@ cli=(node --disable-warning=ExperimentalWarning --conditions=source "$ROOT/apps/
 case "${1:-}" in
   check)
     node scripts/pi-upgrade.mjs installed
-    for plugin in hooty-ui hooty-browser; do "${cli[@]}" plugin check "$ROOT/plugins/$plugin"; done
+    for plugin in hooty-ui hooty-browser hooty-computer; do "${cli[@]}" plugin check "$ROOT/plugins/$plugin"; done
+    # 三个插件共用上游规则。浏览器沿用现有格式，电脑操作只检查插件和测试源码，不扫描本地试验和构建产物。
+    node_modules/.bin/biome check --config-path=apps/roam/config/biome.plugin.json --error-on-warnings plugins/hooty-ui
+    node_modules/.bin/biome lint --config-path=apps/roam/config/biome.plugin.json --error-on-warnings --diagnostic-level=warn \
+      plugins/hooty-browser plugins/hooty-computer/{*.ts,*.tsx,host/*.ts,test/*.ts}
     node_modules/.bin/biome check --error-on-warnings plugins/hooty-browser extensions/hooty-chrome \
       scripts/browser-backup.test.mjs scripts/test/bundled-browser.test.mjs scripts/pi-upgrade.mjs scripts/test/pi-upgrade.test.mjs \
       apps/roam-mac/scripts/{bundle-chromium.ts,hooty-plugins.ts,pins/chromium.ts,smoke-browser.mjs}
@@ -32,7 +36,8 @@ case "${1:-}" in
     # 装依赖时打的补丁还在不在、管不管用。
     node --test --test-timeout="$limit" "$ROOT"/scripts/test/*.test.mjs & deps=$!
     # 插件能用的接口名字有没有增减，代码和测试的写法合不合上游的规则。它们要用 rolldown，见 test-node.sh。
-    (parser=$("$ROOT/scripts/test-node.sh") && cd apps/roam && "$parser" --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit --import @earendil-works/pi-roam/v1/testing/register --test-timeout="$limit" test/entry-points.test.ts test/api-surface.test.ts test/assert-operands.test.ts) & names=$!
+    (parser=$("$ROOT/scripts/test-node.sh") && cd apps/roam && "$parser" --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit --import @earendil-works/pi-roam/v1/testing/register --test-timeout="$limit" \
+      test/{entry-points,api-surface,assert-operands,mutation-paths,radius-boundary}.test.ts plugins/translations/test/catalogs.test.ts) & names=$!
     # 没有 Chromium 时浏览器测试会跳过并说明。
     run=(node --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit)
     "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-timeout="$limit" plugins/hooty-ui/test/*.test.tsx & parts=$!

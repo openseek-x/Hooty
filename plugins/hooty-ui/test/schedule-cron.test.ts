@@ -55,9 +55,15 @@ describe("parseCron", () => {
 describe("nextOccurrence", () => {
 	it("按本地时区算下一次，严格晚于给定时间", () => {
 		// 上海时间 08:30 → 当天 09:00。
-		assert.equal(nextOccurrence("0 9 * * *", at("2026-12-25T00:30:00Z"), "Asia/Shanghai"), at("2026-12-25T01:00:00Z"));
+		assert.equal(
+			nextOccurrence("0 9 * * *", at("2026-12-25T00:30:00Z"), "Asia/Shanghai"),
+			at("2026-12-25T01:00:00Z"),
+		);
 		// 正好在 09:00 时，下一次是明天。
-		assert.equal(nextOccurrence("0 9 * * *", at("2026-12-25T01:00:00Z"), "Asia/Shanghai"), at("2026-12-26T01:00:00Z"));
+		assert.equal(
+			nextOccurrence("0 9 * * *", at("2026-12-25T01:00:00Z"), "Asia/Shanghai"),
+			at("2026-12-26T01:00:00Z"),
+		);
 	});
 
 	it("每 15 分钟和区间列表", () => {
@@ -76,12 +82,18 @@ describe("nextOccurrence", () => {
 	it("闰年 2 月 29 日", () => {
 		assert.equal(nextOccurrence("0 0 29 2 *", at("2026-01-01T00:00:00Z"), "UTC"), at("2028-02-29T00:00:00Z"));
 		// 上海时间 0 点 = 前一天 16:00Z。
-		assert.equal(nextOccurrence("0 0 29 2 *", at("2026-01-01T00:00:00Z"), "Asia/Shanghai"), at("2028-02-28T16:00:00Z"));
+		assert.equal(
+			nextOccurrence("0 0 29 2 *", at("2026-01-01T00:00:00Z"), "Asia/Shanghai"),
+			at("2028-02-28T16:00:00Z"),
+		);
 	});
 
 	it("星期几", () => {
 		// 2026-12-25 是星期五，下一个星期一是 12-28。
-		assert.equal(nextOccurrence("0 9 * * 1", at("2026-12-25T02:00:00Z"), "Asia/Shanghai"), at("2026-12-28T01:00:00Z"));
+		assert.equal(
+			nextOccurrence("0 9 * * 1", at("2026-12-25T02:00:00Z"), "Asia/Shanghai"),
+			at("2026-12-28T01:00:00Z"),
+		);
 	});
 
 	it("日期和星期都写了：满足任一即可", () => {
@@ -94,16 +106,28 @@ describe("nextOccurrence", () => {
 
 	it("夏令时开始：不存在的时间往后顺延", () => {
 		// 纽约 2026-03-08 02:30 不存在，顺延到 03:30（EDT，07:30Z）。
-		assert.equal(nextOccurrence("30 2 * * *", at("2026-03-07T12:00:00Z"), "America/New_York"), at("2026-03-08T07:30:00Z"));
+		assert.equal(
+			nextOccurrence("30 2 * * *", at("2026-03-07T12:00:00Z"), "America/New_York"),
+			at("2026-03-08T07:30:00Z"),
+		);
 		// 每天 9 点跨过夏令时仍是本地 9 点。
-		assert.equal(nextOccurrence("0 9 * * *", at("2026-03-07T15:00:00Z"), "America/New_York"), at("2026-03-08T13:00:00Z"));
+		assert.equal(
+			nextOccurrence("0 9 * * *", at("2026-03-07T15:00:00Z"), "America/New_York"),
+			at("2026-03-08T13:00:00Z"),
+		);
 	});
 
 	it("夏令时结束：重复的时间只跑一次，取较早的那次", () => {
 		// 纽约 2026-11-01 01:30 出现两次（05:30Z 和 06:30Z）。
-		assert.equal(nextOccurrence("30 1 * * *", at("2026-11-01T04:00:00Z"), "America/New_York"), at("2026-11-01T05:30:00Z"));
+		assert.equal(
+			nextOccurrence("30 1 * * *", at("2026-11-01T04:00:00Z"), "America/New_York"),
+			at("2026-11-01T05:30:00Z"),
+		);
 		// 第一次已经过了，下一次是第二天。
-		assert.equal(nextOccurrence("30 1 * * *", at("2026-11-01T05:30:00Z"), "America/New_York"), at("2026-11-02T06:30:00Z"));
+		assert.equal(
+			nextOccurrence("30 1 * * *", at("2026-11-01T05:30:00Z"), "America/New_York"),
+			at("2026-11-02T06:30:00Z"),
+		);
 	});
 
 	it("时区不对或规则不对时返回 null", () => {

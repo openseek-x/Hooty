@@ -1,5 +1,12 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type { PageReply, PageStamp } from "./host/page-actions.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane.module.css";
@@ -49,7 +56,7 @@ export function PageMenu({
 		);
 	}
 	const print = () => show("pdf");
-	useEffect(() => {
+	useLayoutEffect(() => {
 		tools.current = {
 			menu: (...args) => show("menu", ...args),
 			print,
@@ -65,6 +72,7 @@ export function PageMenu({
 		};
 	});
 	const id = popup?.id;
+	const onEscape = useEffectEvent(cancel);
 	useEffect(() => {
 		if (!id) return;
 		card.current?.querySelector("button")?.focus({ preventScroll: true });
@@ -75,7 +83,7 @@ export function PageMenu({
 			if (e.key === "Escape") {
 				e.stopPropagation();
 				e.preventDefault();
-				cancel();
+				onEscape();
 			}
 		};
 		document.addEventListener("pointerdown", dismiss, true);

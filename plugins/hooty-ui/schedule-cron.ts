@@ -77,13 +77,7 @@ function fieldValue(
 }
 
 /** 解析一个字段（逗号分隔的若干项，每项可以是 *、a、a-b、带 /步长）；写法不对时返回 null。 */
-function parseField(
-	raw: string,
-	min: number,
-	max: number,
-	names?: readonly string[],
-	nameBase = 0,
-): number[] | null {
+function parseField(raw: string, min: number, max: number, names?: readonly string[], nameBase = 0): number[] | null {
 	const values = new Set<number>();
 	for (const part of raw.split(",")) {
 		if (part === "") return null;
@@ -191,14 +185,7 @@ function offsetAt(ms: number, timezone: string): number {
  * - 夏令时重复的一小时：取较早的那次；
  * - 夏令时跳过的一小时：往后顺延（如 02:30 → 03:30）。
  */
-function instantOf(
-	year: number,
-	month: number,
-	day: number,
-	hour: number,
-	minute: number,
-	timezone: string,
-): number {
+function instantOf(year: number, month: number, day: number, hour: number, minute: number, timezone: string): number {
 	const wanted = Date.UTC(year, month - 1, day, hour, minute, 0);
 	// 前后一天各取一次偏移，足以覆盖跨夏令时切换时的两个候选偏移。
 	const offsets = new Set([
@@ -257,13 +244,7 @@ export function nextOccurrence(expr: string, after: number, timezone: string): n
 		const domMatch = spec.days.includes(day);
 		const dowMatch = spec.weekdays.includes(weekday);
 		const matches =
-			spec.domStar && spec.dowStar
-				? true
-				: spec.domStar
-					? dowMatch
-					: spec.dowStar
-						? domMatch
-						: domMatch || dowMatch;
+			spec.domStar && spec.dowStar ? true : spec.domStar ? dowMatch : spec.dowStar ? domMatch : domMatch || dowMatch;
 		if (!matches) continue;
 		let best: number | undefined;
 		for (const hour of spec.hours) {

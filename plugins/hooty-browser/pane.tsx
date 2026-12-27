@@ -451,7 +451,12 @@ function Tab({
 							: "mediaJpeg",
 	);
 	useEffect(() => {
-		if (row.documentRev || row.private || row.remote || row.holder !== "user") {
+		if (
+			row.documentRev ||
+			row.private ||
+			row.remote?.mode ||
+			row.holder !== "user"
+		) {
 			selectMode((m) => (m === "audio" ? "auto" : m));
 			showOptions(false);
 		}
@@ -473,7 +478,7 @@ function Tab({
 		if (!fileChooser) chooseFile(undefined);
 	}, [fileChooser]);
 	useEffect(() => {
-		if (row.review) {
+		if (row.review?.request) {
 			setPanel(undefined);
 			setFeedback("");
 			find(false);

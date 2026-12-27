@@ -102,7 +102,10 @@ it("电脑：齿轮打开弹窗，各栏都在，说明写了就存、只有一�
 		await b.click(section("advanced"));
 		await b.wait(has("[data-things-workspace-settings]"));
 		for (const part of ["[data-things-head]", "[data-things-account]"])
-			assert.ok(await b.evaluate(`[...document.querySelectorAll('${part}')].every((e)=>!e.checkVisibility())`), part);
+			assert.ok(
+				await b.evaluate(`[...document.querySelectorAll('${part}')].every((e)=>!e.checkVisibility())`),
+				part,
+			);
 		assert.deepEqual(b.errors, []);
 	} finally {
 		await page.close(context);

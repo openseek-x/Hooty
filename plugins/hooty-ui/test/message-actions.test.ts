@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import {
-	BROWSER_SKIP,
-	DESKTOP,
-	PHONE,
-} from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { has, open, q, START } from "./open.ts";
 
 const field = "[data-coding-session] [data-message]";
@@ -43,20 +39,12 @@ for (const size of [DESKTOP, PHONE]) {
 				});
 				await b.click(`${own} [data-transcript-action=copy]`);
 				await b.wait(has(`${own} [data-copy-state=copied]`));
-				assert.equal(
-					await b.evaluate("navigator.clipboard.readText()"),
-					"original message",
-				);
+				assert.equal(await b.evaluate("navigator.clipboard.readText()"), "original message");
 				await b.click(`${answer} [data-copy-state]`);
 				await b.wait(has(`${answer} [data-copy-state=copied]`));
-				assert.equal(
-					await b.evaluate("navigator.clipboard.readText()"),
-					"first answer",
-				);
+				assert.equal(await b.evaluate("navigator.clipboard.readText()"), "first answer");
 				await b.type(field, "discard this turn");
-				await b.click(
-					"[data-coding-session] [data-composer-send]:not([data-disabled])",
-				);
+				await b.click("[data-coding-session] [data-composer-send]:not([data-disabled])");
 				await b.wait(
 					`${ready} && document.body.innerText.includes('second answer') && document.querySelectorAll('${answer}').length === 2`,
 				);
@@ -64,21 +52,15 @@ for (const size of [DESKTOP, PHONE]) {
 				const editing = `${has("[data-cancel-edit]")} && ${q(field)}?.textContent === 'original message'`;
 				await b.click(edit);
 				await b.wait(editing);
-				assert.ok(
-					await b.evaluate(`${has(answer)} && ${has(own)} && !${has(removed)}`),
-				);
+				assert.ok(await b.evaluate(`${has(answer)} && ${has(own)} && !${has(removed)}`));
 				await b.type(field, " discarded");
 				await b.click("[data-cancel-edit]");
 				await b.wait(`${ready} && ${draft}`);
-				assert.ok(
-					!(await b.evaluate(`${q(own)}.textContent.includes('discarded')`)),
-				);
+				assert.ok(!(await b.evaluate(`${q(own)}.textContent.includes('discarded')`)));
 				await b.click(edit);
 				await b.wait(editing);
 				await b.type(field, " edited");
-				await b.click(
-					"[data-coding-session] [data-composer-send]:not([data-disabled])",
-				);
+				await b.click("[data-coding-session] [data-composer-send]:not([data-disabled])");
 				const updated = `${ready} && ${draft} && ${q(own)}?.textContent.includes('edited') && document.querySelectorAll('${own}').length === 1 && document.body.innerText.includes('first answer') && !document.body.innerText.includes('second answer') && document.querySelectorAll('${answer}').length === 1`;
 				await b.wait(updated);
 				await b.reload();

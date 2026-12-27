@@ -139,7 +139,7 @@ const WRAPPERS = new Set(
 export function commandRisk(command: string): Risk | undefined {
 	const input = quotedFileInput(command);
 	if (!input) return textRisk(command);
-	const outside = textRisk(input.header + "\n" + input.tail);
+	const outside = textRisk(`${input.header}\n${input.tail}`);
 	if (outside || !input.tail.trim()) return outside;
 	// 写完又执行其他步骤时，仍提示核对敏感代码，不能断定正文里的操作已被调用。
 	return textRisk(input.body.join("\n")) ? "review" : undefined;

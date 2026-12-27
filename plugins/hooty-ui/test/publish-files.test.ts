@@ -9,7 +9,13 @@ import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { type Limits, pick } from "../publish-files.ts";
 import { notesOn } from "../publish-notes.ts";
 
-const LIMITS: Limits = { types: ["html", "js", "json", "md", "png", "txt"], max_file: 100_000, max_bytes: 150_000, max_files: 5, max_path: 40 };
+const LIMITS: Limits = {
+	types: ["html", "js", "json", "md", "png", "txt"],
+	max_file: 100_000,
+	max_bytes: 150_000,
+	max_files: 5,
+	max_path: 40,
+};
 
 let folder: string;
 
@@ -44,7 +50,10 @@ it("文件夹里能发的都带上，位置不变；隐藏的、依赖、快捷�
 	try {
 		const { files, leftOut, name } = await picking();
 		assert.equal(join(dirname(folder), name), folder);
-		assert.deepEqual(files.map(({ path }) => path), ["index.html", "图/a.png"]);
+		assert.deepEqual(
+			files.map(({ path }) => path),
+			["index.html", "图/a.png"],
+		);
 		assert.deepEqual([...files[1]!.bytes], [0, 255, 1]);
 		assert.deepEqual([...leftOut].sort(), [".env", ".git/", "node_modules/", "outside.txt", "setup.exe", "up"]);
 	} finally {
@@ -88,7 +97,10 @@ it("太大、太多、没有首页、什么都没有，都在传之前说清楚"
 	await refused("empty", /nothing that can be published/);
 	// 只有一个文件的文件夹不用首页。
 	await put({ "one/a.txt": "x" });
-	assert.deepEqual((await picking("one")).files.map(({ path }) => path), ["a.txt"]);
+	assert.deepEqual(
+		(await picking("one")).files.map(({ path }) => path),
+		["a.txt"],
+	);
 });
 
 it("提醒发出去不能用的写法，正常的不提醒", () => {

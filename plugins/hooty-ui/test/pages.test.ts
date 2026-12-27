@@ -82,14 +82,20 @@ it("电脑：打开就是新会话，侧边栏、输入框、菜单和设置都�
 		);
 		assert.equal(stored, 1);
 		await b.reload();
-		await b.wait(`${q("[data-hooty-you]")}?.dataset.codingThingsSwitch==="content" && ${has("[data-coding-item-of=session]")}`);
+		await b.wait(
+			`${q("[data-hooty-you]")}?.dataset.codingThingsSwitch==="content" && ${has("[data-coding-item-of=session]")}`,
+		);
 		assert.ok(!(await b.evaluate(has("[data-coding-things-label]"))));
 
 		// 收起再展开，焦点跟着走，不会掉到页面开头。
 		await b.click("[data-hooty-rail-head] [data-coding-rail-collapse]");
-		await b.wait(`${has("[data-coding-rail-foot][data-compact]")} && ${q("[data-coding-rail-foot]")}.contains(document.activeElement)`);
+		await b.wait(
+			`${has("[data-coding-rail-foot][data-compact]")} && ${q("[data-coding-rail-foot]")}.contains(document.activeElement)`,
+		);
 		await b.click("[data-coding-rail-foot] [data-coding-rail-collapse]");
-		await b.wait(`${has("[data-hooty-rail-head]")} && ${q("[data-hooty-rail-head]")}.contains(document.activeElement)`);
+		await b.wait(
+			`${has("[data-hooty-rail-head]")} && ${q("[data-hooty-rail-head]")}.contains(document.activeElement)`,
+		);
 
 		// 上游整页的设置（⌘K 还会打开它）：每组一个圆角框，大标题由 Hooty 写。
 		await page.open("/-/~settings");
@@ -109,14 +115,18 @@ it("手机：抽屉里有头像和设置，只有对话时不摆标签但还能�
 		await page.open("/");
 		await b.wait(has(START));
 		await b.click("[data-coding-rail-open]");
-		await b.wait(`${has("[data-coding-drawer] [data-hooty-you]")} && ${has("[data-coding-drawer] [data-coding-pi-settings]")}`);
+		await b.wait(
+			`${has("[data-coding-drawer] [data-hooty-you]")} && ${has("[data-coding-drawer] [data-coding-pi-settings]")}`,
+		);
 		await b.escape();
 		await b.type(`${START} [data-message]`, "hello");
 		await b.click(`${START} [data-composer-send]:not([data-disabled])`);
 		await b.wait(`${has("[data-coding-strip]")} && document.body.textContent.includes("hooty-answer")`);
 		assert.equal(await b.evaluate(css("[data-coding-strip] > [role=tablist]", "display")), "none");
 		assert.ok(await b.evaluate(`${q("[data-coding-add]")}.checkVisibility({visibilityProperty:true})`));
-		assert.ok(await b.evaluate(`${q("[data-title-bar] [data-coding-here]")}.checkVisibility({visibilityProperty:true})`));
+		assert.ok(
+			await b.evaluate(`${q("[data-title-bar] [data-coding-here]")}.checkVisibility({visibilityProperty:true})`),
+		);
 		assert.deepEqual(b.errors, []);
 	} finally {
 		await page.close(context);

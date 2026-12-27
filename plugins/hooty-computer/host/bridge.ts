@@ -148,7 +148,7 @@ export class Bridge {
 	constructor(dir: string, timeout = 3500, mode: Mode = "sandbox") {
 		if (!installed(dir, mode)) throw new Error("unavailable");
 		this.timeout = timeout;
-		const child = (this.child = spawn(
+		const child = spawn(
 			executable(dir, mode),
 			mode === "sandbox" ? [] : ["--relay"],
 			{
@@ -156,7 +156,8 @@ export class Bridge {
 				env: { LANG: "en_US.UTF-8" },
 				stdio: "pipe",
 			},
-		));
+		);
+		this.child = child;
 		child.stderr.resume();
 		for (const source of [child, child.stdin, child.stdout, child.stderr])
 			source.once("error", () => this.close());

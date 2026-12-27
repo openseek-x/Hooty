@@ -35,10 +35,10 @@ import { isConfiguration, ThingPages } from "@earendil-works/pi-roam/v1/web/kit"
 import type { PreferenceSectionProps } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useMemo, useState } from "react";
 import { messages } from "./messages.ts";
-import { useSharing } from "./share.tsx";
 import { Note } from "./note.tsx";
 import styles from "./settings.module.css";
 import { Back, InEffect, InPlace, Things } from "./settings-parts.tsx";
+import { useSharing } from "./share.tsx";
 
 export function Projects({ piece, onPiece }: PreferenceSectionProps) {
 	const [project, ...inner] = piece;
@@ -146,16 +146,19 @@ function Basics({ project, name }: { readonly project: WorkspaceId; readonly nam
 		void action
 			.run((ctx) => rename.setName({ name: next }, ctx))
 			.then((result) => {
-				if (result.kind === "done") setDraft(undefined);
+				if (result.kind === "done") setDraft((current) => (current === draft ? undefined : current));
 			});
 	};
 	return (
 		<>
-			<div
+			<fieldset
+				className={styles.basics}
+				aria-label={t("name")}
 				onBlur={commit}
 				onKeyDownCapture={(event) => {
 					// 输入法还没选完字时，回车是在选字，不是保存。
-					if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) event.stopPropagation();
+					if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229))
+						event.stopPropagation();
 				}}
 			>
 				<RowList>
@@ -179,7 +182,7 @@ function Basics({ project, name }: { readonly project: WorkspaceId; readonly nam
 						/>
 					) : null}
 				</RowList>
-			</div>
+			</fieldset>
 			<ErrorLine text={action.error} />
 			{canShare && sharing ? <ManageDialog onClose={() => setSharing(false)} workspace={project} /> : null}
 		</>
@@ -233,7 +236,11 @@ function Changed({ project, inherits }: { readonly project: WorkspaceId; readonl
 					const open = () => links.open({ kind: "thing", workspace: project, thing: row.thing }, SETTINGS);
 					// 全局也有一份的才谈得上“恢复”；项目自己加的，点进去看或者删。
 					const restores =
-						grouping.override(row.kind) && can?.move !== undefined && !row.fixed && row.kept === null && row.places;
+						grouping.override(row.kind) &&
+						can?.move !== undefined &&
+						!row.fixed &&
+						row.kept === null &&
+						row.places;
 					return restores ? (
 						<ValueRow
 							control={
@@ -264,7 +271,8 @@ function Changed({ project, inherits }: { readonly project: WorkspaceId; readonl
 							can?.hide === undefined || !row.places
 								? undefined
 								: restore(
-										() => void action.run((ctx) => can.hide?.hideThing({ thing: row.thing, shown: true }, ctx)),
+										() =>
+											void action.run((ctx) => can.hide?.hideThing({ thing: row.thing, shown: true }, ctx)),
 									)
 						}
 						Icon={icon(row.kind)}

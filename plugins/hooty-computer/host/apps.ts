@@ -118,7 +118,8 @@ export class Applications {
 		} catch {
 			return { status: "unavailable" };
 		}
-		const task = (this.task = { scope, run, app, bridge });
+		const task = { scope, run, app, bridge };
+		this.task = task;
 		const current = () => this.task === task && this.permits.has(app);
 		const uncertain = op === "fill" || op === "launch";
 		let dispatched = false;

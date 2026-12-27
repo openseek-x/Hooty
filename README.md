@@ -8,7 +8,7 @@
 npm run dev      # 启动独立实例，或给已运行的实例生成新的本机登录链接
 npm run status   # 查看端口、版本和进程
 npm run apply    # 同步并热加载 hooty-ui 和 hooty-browser
-npm run check    # 插件检查、类型检查、依赖补丁测试、接口和写法规则测试、组件测试、浏览器测试、格式检查，并列出相对上游改过的文件
+npm run check    # 三个插件的清单和代码检查、类型检查、依赖补丁测试、上游六组规则、组件和浏览器测试，并列出相对上游改过的文件
 npm run stop     # 只停止 Hooty 开发实例
 ```
 
@@ -142,6 +142,8 @@ cd apps/roam-mac && xcodebuild -scheme Pi -derivedDataPath build/dd build
 Windows 版只能在 Windows 上编译，还没有在本仓库里试过；Windows 安装包也还没做：上游的打包脚本要用它自己仓库里的 `packages/`、签名证书和更新地址，要先改成我们的。macOS 已有 GitHub Actions 自动构建和自动更新，见下。
 
 ### macOS 发布通道
+
+三个插件的代码检查共用 Pi Roam 的 Biome 规则。界面插件同时使用上游格式，浏览器保留现有格式检查，电脑操作插件仅扫描插件源文件和测试。上游规则覆盖导出接口、入口、断言、变异测试路径、Radius 边界和翻译目录。后续回归还检查会话、消息、模型错误分类、小组件和电脑操作的会话生命周期。
 
 `.github/workflows/mac.yml` 在推送到 `dev`、`main`，提交到 `main` 的 PR 和手动触发时运行只读检查。先用发布时的 Xcode（`apps/roam-mac/scripts/select-xcode.sh` 选定）编译 `Hooty Computer.app`，再执行 `npm run check`，再执行 `bash scripts/test-followup.sh`。本地复现时把 `CHROMIUM_BIN` 设为完整 Chrome for Testing 的可执行文件，把 `HOOTY_CHROMIUM_BIN` 设为应用同版的 `chrome-headless-shell`。更新内置引擎时同时核对工作流里完整版压缩包的 SHA-256。GitHub 的机器核少、界面是英文：少于 8 核时 `npm run check` 等其他检查跑完再开始浏览器测试，一次一个文件，单项时限从 60 秒放宽到 180 秒；测试只认 `data-*` 标记，不认界面文字。
 

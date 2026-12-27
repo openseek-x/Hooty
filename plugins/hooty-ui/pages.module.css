@@ -28,7 +28,9 @@
 		background-repeat: no-repeat;
 		background-size: contain;
 		background-origin: content-box;
-		transition: opacity 200ms, filter 200ms;
+		transition:
+			opacity 200ms,
+			filter 200ms;
 	}
 
 	:is([data-glyph="coding"], [data-glyph="pi.onboarding.show-around"]) > i,
@@ -36,13 +38,13 @@
 		display: none;
 	}
 
+	[data-app-tile="coding"][data-state="asking"] [data-glyph] {
+		opacity: 0.75;
+	}
+
 	[data-app-tile="coding"][data-state="rest"]:not(:hover, :focus-visible) [data-glyph] {
 		filter: grayscale(1);
 		opacity: 0.45;
-	}
-
-	[data-app-tile="coding"][data-state="asking"] [data-glyph] {
-		opacity: 0.75;
 	}
 
 	[data-radius-symbol] {
@@ -140,7 +142,12 @@
 
 	/* ---------- 菜单和小面板 ---------- */
 	/* 选模型那一类面板自己没有 role，只能按类名片段找；小提示（tooltip）除外。 */
-	:is([role="menu"], [role="listbox"], [role="dialog"], [class*="module_popup"]:not([class*="tooltip-module"]))[data-side] {
+	:is(
+			[role="menu"],
+			[role="listbox"],
+			[role="dialog"],
+			[class*="module_popup"]:not([class*="tooltip-module"])
+		)[data-side] {
 		border: 0;
 		border-radius: 14px;
 		background: var(--hooty-raised);

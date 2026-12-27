@@ -1,7 +1,8 @@
 /* Hooty 的颜色、字和圆角。
    只盖住上游的变量，页面自己的样式不动；上游新增的变量会自动沿用它的原值。
    深色要写两遍：跟随系统时页面没有 data-color-scheme，手动选深色时才有。 */
-:root, :root[data-color-scheme="light"] {
+:root,
+:root[data-color-scheme="light"] {
 	--primitive-color-graphite-10: oklch(99.14% 0.004 283);
 	--primitive-color-graphite-20: oklch(98.28% 0.004 283);
 	--primitive-color-graphite-25: oklch(97.85% 0.004 283);
@@ -151,59 +152,61 @@
 	color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
-:root:not([data-color-scheme]) {
-	--semantic-color-background-canvas: #17172c;
-	--semantic-color-background-surface: #111122;
-	--semantic-color-text-primary: #ececf4;
-	--semantic-color-text-secondary: #a3a3bd;
-	--semantic-color-border-secondary: #2d2d49;
-	--semantic-color-border-primary: #55557a;
-	--semantic-color-background-activity: #222240;
-	--semantic-color-background-fill-secondary: #232341;
-	--semantic-color-background-fill-secondary-hover: #2b2b4d;
-	--semantic-color-background-fill-secondary-active: #34345b;
-	--semantic-color-background-fill-ghost-hover: #ffffff0f;
-	--semantic-color-background-fill-ghost-active: #ffffff1a;
-	--semantic-color-background-fill-ghost-neutral-hover: #ffffff0f;
-	--semantic-color-background-fill-ghost-neutral-active: #ffffff1a;
-	--semantic-color-background-fill-ghost-information-hover: #ffffff0f;
-	--semantic-color-background-fill-ghost-information-active: #ffffff1a;
-	--semantic-color-background-fill-primary: #ffc138;
-	--semantic-color-background-fill-primary-hover: #ffce5c;
-	--semantic-color-background-fill-primary-active: #ffd97f;
-	--semantic-color-background-fill-primary-information: #ffc138;
-	--semantic-color-background-fill-primary-information-hover: #ffce5c;
-	--semantic-color-background-fill-primary-information-active: #ffd97f;
-	--semantic-color-background-fill-primary-negative: #ff8a78;
-	--semantic-color-background-fill-selected: #ffc138;
-	--semantic-color-background-fill-selected-hover: #ffce5c;
-	--semantic-color-background-fill-selected-active: #ffd97f;
-	--semantic-color-background-switch: #4a4a6e;
-	--semantic-color-text-on-primary-fill: #191937;
-	--semantic-color-icon-on-selected-fill: #191937;
-	--semantic-color-text-link: #9db4ff;
-	--semantic-color-text-information: #9db4ff;
-	--semantic-color-focus-ring: #ffc138;
-	--semantic-color-focus-halo: #ffc13833;
-	--semantic-color-text-positive: #6fd3a2;
-	--semantic-color-text-negative: #ff9c8c;
-	--semantic-color-text-warning: #ffd071;
-	--semantic-color-background-fill-secondary-warning: #3a3020;
-	--semantic-color-text-on-secondary-fill-warning: #ffd071;
-	--semantic-shadow-popup: 0 0 0 1px #ffffff14, 0 16px 40px -8px #00000080;
-	--semantic-shadow-sticky: 0 1px 0 #2d2d49;
-	--hooty-raised: #1e1e38;
-	--hooty-lift: none;
-	--hooty-owl: url("./owl-night.svg");
-	--hooty-logo: url("./logo-night.svg");
-	color-scheme: dark;
-}
+	:root:not([data-color-scheme]) {
+		--semantic-color-background-canvas: #17172c;
+		--semantic-color-background-surface: #111122;
+		--semantic-color-text-primary: #ececf4;
+		--semantic-color-text-secondary: #a3a3bd;
+		--semantic-color-border-secondary: #2d2d49;
+		--semantic-color-border-primary: #55557a;
+		--semantic-color-background-activity: #222240;
+		--semantic-color-background-fill-secondary: #232341;
+		--semantic-color-background-fill-secondary-hover: #2b2b4d;
+		--semantic-color-background-fill-secondary-active: #34345b;
+		--semantic-color-background-fill-ghost-hover: #ffffff0f;
+		--semantic-color-background-fill-ghost-active: #ffffff1a;
+		--semantic-color-background-fill-ghost-neutral-hover: #ffffff0f;
+		--semantic-color-background-fill-ghost-neutral-active: #ffffff1a;
+		--semantic-color-background-fill-ghost-information-hover: #ffffff0f;
+		--semantic-color-background-fill-ghost-information-active: #ffffff1a;
+		--semantic-color-background-fill-primary: #ffc138;
+		--semantic-color-background-fill-primary-hover: #ffce5c;
+		--semantic-color-background-fill-primary-active: #ffd97f;
+		--semantic-color-background-fill-primary-information: #ffc138;
+		--semantic-color-background-fill-primary-information-hover: #ffce5c;
+		--semantic-color-background-fill-primary-information-active: #ffd97f;
+		--semantic-color-background-fill-primary-negative: #ff8a78;
+		--semantic-color-background-fill-selected: #ffc138;
+		--semantic-color-background-fill-selected-hover: #ffce5c;
+		--semantic-color-background-fill-selected-active: #ffd97f;
+		--semantic-color-background-switch: #4a4a6e;
+		--semantic-color-text-on-primary-fill: #191937;
+		--semantic-color-icon-on-selected-fill: #191937;
+		--semantic-color-text-link: #9db4ff;
+		--semantic-color-text-information: #9db4ff;
+		--semantic-color-focus-ring: #ffc138;
+		--semantic-color-focus-halo: #ffc13833;
+		--semantic-color-text-positive: #6fd3a2;
+		--semantic-color-text-negative: #ff9c8c;
+		--semantic-color-text-warning: #ffd071;
+		--semantic-color-background-fill-secondary-warning: #3a3020;
+		--semantic-color-text-on-secondary-fill-warning: #ffd071;
+		--semantic-shadow-popup: 0 0 0 1px #ffffff14, 0 16px 40px -8px #00000080;
+		--semantic-shadow-sticky: 0 1px 0 #2d2d49;
+		--hooty-raised: #1e1e38;
+		--hooty-lift: none;
+		--hooty-owl: url("./owl-night.svg");
+		--hooty-logo: url("./logo-night.svg");
+		color-scheme: dark;
+	}
 }
 /* 字、圆角、图标大小，深浅共用。 */
 :root {
-	--semantic-font-family-ui: -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", sans-serif;
+	--semantic-font-family-ui:
+		-apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", sans-serif;
 	--semantic-font-family-prose: var(--semantic-font-family-ui);
-	--semantic-font-family-code: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+	--semantic-font-family-code:
+		ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
 	--primitive-dimension-font-size-400: 0.9375rem;
 	--primitive-number-line-height-400: 1.6;
 	--primitive-dimension-font-size-500: 1.0625rem;

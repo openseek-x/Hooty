@@ -73,7 +73,9 @@ function TitleBar(props: TitleBarViewProps) {
 	useEffect(trackSessionScroll, []);
 	const home =
 		props.home === null ? null : (
-			<a aria-label={t("home")} className={shell.home} data-title-bar-home="" href={href(homePath([]))} />
+			<a className={shell.home} data-title-bar-home="" href={href(homePath([]))}>
+				<span className={shell.homeLabel}>{t("home")}</span>
+			</a>
 		);
 	const share = form === "phone" ? items.find(({ id }) => id === SHARE_ITEM) : undefined;
 	const bar =
@@ -113,7 +115,10 @@ function trackSessionScroll() {
 		if (!target.matches("[data-coding-area] :is([data-transcript-scroller], [data-pane-body])")) return;
 		target.toggleAttribute("data-hooty-scrolling", true);
 		window.clearTimeout(timers.get(target));
-		timers.set(target, window.setTimeout(() => hide(target), 700));
+		timers.set(
+			target,
+			window.setTimeout(() => hide(target), 700),
+		);
 	};
 	document.addEventListener("scroll", scroll, true);
 	return () => {

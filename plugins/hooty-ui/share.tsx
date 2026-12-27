@@ -2,7 +2,7 @@
 // 点开的还是上游的共享面板。会话被放进别的页面里时没有顶栏可用，按钮留在原处。
 
 import { Button, Tooltip } from "@earendil-works/elanor-react";
-import { HOOTY_CLOUD, idOf, PI_WORKSPACE, type PersonId, type SessionId } from "@earendil-works/pi-roam/v1";
+import { HOOTY_CLOUD, idOf, type PersonId, PI_WORKSPACE, type SessionId } from "@earendil-works/pi-roam/v1";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import { SessionHere as Here, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -17,8 +17,8 @@ import {
 	useNarrowViewport,
 	usePeople,
 	useSheet,
-	useThings,
 	useThing,
+	useThings,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";

@@ -1,4 +1,4 @@
-import { it, type TestContext } from "node:test";
+import { it } from "node:test";
 import { monitor } from "./monitor.ts";
 import type { Action, PanelState } from "../contract.ts";
 import { Desk } from "../host/desk.ts";

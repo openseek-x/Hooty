@@ -41,8 +41,14 @@ export function open(viewport: typeof DESKTOP | typeof PHONE, script?: readonly 
 					const input = script && { model: { provider, model: ids.model("faux-1"), thinking: "off" } };
 					const who = { kind: "person", person: by.person } as const;
 					const folder = await mkdtemp(join(tmpdir(), "hooty-test-"));
-					await store.makeWorkspace({ kind: Project.name, workspace: pi, name: "P", input: { folder }, by: who }, c);
-					await store.makeWorkspace({ kind: SessionWorkspace.name, workspace: pi, name: "S", input: input ?? {}, by: who }, c);
+					await store.makeWorkspace(
+						{ kind: Project.name, workspace: pi, name: "P", input: { folder }, by: who },
+						c,
+					);
+					await store.makeWorkspace(
+						{ kind: SessionWorkspace.name, workspace: pi, name: "S", input: input ?? {}, by: who },
+						c,
+					);
 				}, ctx);
 				return by;
 			},

@@ -1,6 +1,13 @@
 import type { ConnectionState } from "@earendil-works/pi-roam/v1";
 import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { AgentTarget } from "./activity.tsx";
 import type { BrowserTab, DownloadInfo } from "./contract.ts";
 import type { ActivityUpdate } from "./host/activity.ts";
@@ -51,7 +58,7 @@ export function LiveView({
 	const tools = useRef<PageTools>(undefined);
 	const connection = useRef<ReturnType<typeof connect>>(undefined);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!canvas.current) return;
 		const receiver = new VideoReceiver(
 			canvas.current,
@@ -109,15 +116,13 @@ export function LiveView({
 		state === "connected" &&
 		ready;
 	const lastAudioRequest = useRef(0);
-	const generation = [
-		row.documentRev,
-		epoch,
-		viewportWidth,
-		viewportHeight,
-	].join(":");
+	// 不可见时停止传输。文档、控制权或尺寸变化时，即使仍可见也要重建视频。
+	const generation = allowed
+		? [row.documentRev, epoch, viewportWidth, viewportHeight].join(":")
+		: undefined;
 	useEffect(() => {
 		const receiver = sound.current;
-		if (!receiver || !allowed || mode === "jpeg") return;
+		if (!receiver || generation === undefined || mode === "jpeg") return;
 		const timer = setTimeout(() => {
 			// A gesture authorizes one detection attempt. Never reacquire sound on reconnect or resize.
 			const capture = mode === "audio" && retry > lastAudioRequest.current;
@@ -128,7 +133,7 @@ export function LiveView({
 			clearTimeout(timer);
 			receiver.stop();
 		};
-	}, [allowed, generation, mode, sound, retry]);
+	}, [generation, mode, sound, retry]);
 
 	useEffect(() => {
 		const element = area.current;
@@ -262,14 +267,18 @@ export function Surface({
 	const { t } = useMessages(messages);
 	const keyboard = useRef<HTMLTextAreaElement>(null);
 	const composing = useRef(false);
+	const surfaceOf = useEffectEvent(() => canvas.current);
+	const transmit = useEffectEvent((event: unknown) =>
+		connection.current?.send(event),
+	);
 	// The first gesture while Hooty is driving only takes over. Never replay it against a page that may have moved.
 	useEffect(() => {
-		const surface = canvas.current;
+		const surface = surfaceOf();
 		if (!surface || state !== "connected" || !ready) return;
 		const send = (event: unknown) => {
 			if (surface.width !== viewportWidth || surface.height !== viewportHeight)
 				return;
-			connection.current?.send({
+			transmit({
 				type: "input",
 				epoch,
 				event,
@@ -286,8 +295,7 @@ export function Surface({
 		};
 		const wheel = (e: WheelEvent) => {
 			e.preventDefault();
-			if (holder !== "user")
-				return connection.current?.send({ type: "takeover" });
+			if (holder !== "user") return transmit({ type: "takeover" });
 			const scale =
 				e.deltaMode === 1
 					? 16
@@ -312,8 +320,7 @@ export function Surface({
 						: "up";
 			if (type === "down") {
 				e.preventDefault();
-				if (holder !== "user")
-					return connection.current?.send({ type: "takeover" });
+				if (holder !== "user") return transmit({ type: "takeover" });
 				pressed = e.pointerId;
 				surface.setPointerCapture(e.pointerId);
 				keyboard.current?.focus({ preventScroll: true });

@@ -1,10 +1,5 @@
 // Hooty owns the toolbar. The transcript only supplies the stored input and commands scoped to that entry.
-import {
-	CopyButton,
-	IconButton,
-	Message,
-	Tooltip,
-} from "@earendil-works/elanor-react";
+import { CopyButton, IconButton, Message, Tooltip } from "@earendil-works/elanor-react";
 import { messages } from "@earendil-works/pi-roam/v1/transcript";
 import {
 	CallSplitIcon,
@@ -15,28 +10,17 @@ import {
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import type {
-	AnswerFootProps,
-	BranchAction,
-	MessageFootProps,
-} from "@earendil-works/pi-roam/v1/web/transcript";
+import type { AnswerFootProps, BranchAction, MessageFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactElement, useRef } from "react";
 import styles from "./chat.module.css";
 
-const keepFocus = (event: { preventDefault(): void }): void =>
-	event.preventDefault();
+const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
 
 /**
  * An action of an answer's foot, `children`, with `label` as its tooltip on a desktop (a pointer resting on it); none
  * on a phone, where there is no pointer to rest.
  */
-function ActionTip({
-	label,
-	children,
-}: {
-	readonly label: string;
-	readonly children: ReactElement;
-}) {
+function ActionTip({ label, children }: { readonly label: string; readonly children: ReactElement }) {
 	const narrow = useNarrowViewport();
 	return (
 		<Tooltip.Root disabled={narrow}>
@@ -55,12 +39,7 @@ function ForkButton({ branch }: { readonly branch: BranchAction | undefined }) {
 	if (!branch) return null;
 	return (
 		<ActionTip label={t("forkHere")}>
-			<IconButton
-				aria-label={t("forkHere")}
-				data-transcript-action="fork"
-				ref={branch.button}
-				onClick={branch.fork}
-			>
+			<IconButton aria-label={t("forkHere")} data-transcript-action="fork" ref={branch.button} onClick={branch.fork}>
 				<CallSplitIcon />
 			</IconButton>
 		</ActionTip>
@@ -69,12 +48,7 @@ function ForkButton({ branch }: { readonly branch: BranchAction | undefined }) {
 
 /** Keep the default quote, copy, time and reveal handling. */
 export function AnswerActions(props: AnswerFootProps) {
-	return (
-		<props.BuiltIn
-			{...props}
-			forkButton={<ForkButton branch={props.branch} />}
-		/>
-	);
+	return <props.BuiltIn {...props} forkButton={<ForkButton branch={props.branch} />} />;
 }
 
 export function SentActions({ input }: MessageFootProps) {
@@ -89,10 +63,7 @@ export function SentActions({ input }: MessageFootProps) {
 					<TimeAgo at={time.at} relative />
 				</time>
 			)}
-			<Message.Actions
-				className={styles.messageActions}
-				data-transcript-actions=""
-			>
+			<Message.Actions className={styles.messageActions} data-transcript-actions="">
 				<ForkButton branch={input.branch} />
 				{revision && (
 					<>

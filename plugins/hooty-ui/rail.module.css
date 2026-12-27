@@ -131,13 +131,13 @@
 
 /* 手机上的点按区域至少 40。 */
 @media (width < 48rem) {
-	.foot :global([data-icon-button]) {
-		inline-size: 40px;
-		block-size: 40px;
+	.foot [data-icon-button] {
+		inline-size: var(--semantic-dimension-size-large);
+		block-size: var(--semantic-dimension-size-large);
 	}
 
 	.you {
-		min-block-size: 40px;
+		min-block-size: var(--semantic-dimension-size-large);
 	}
 }
 

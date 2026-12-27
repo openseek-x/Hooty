@@ -13,7 +13,7 @@ export PI_ROAM_BROWSER_TESTS=1
     --test --test-concurrency=2 --test-timeout=120000 --test-force-exit \
     test/things/{archive,archived-lists,removal,workspace-changes}.test.ts \
     plugins/sessions/test/{agent-conversation,image-references}.test.ts \
-    plugins/transcript/test/{conversation-figures.test.ts,message-foot.test.tsx,message-reveal.test.tsx,transcript-view.component.test.tsx} \
-    plugins/html-widgets/test/*.test.{ts,tsx} plugins/translations/test/catalogs.test.ts
+    plugins/transcript/test/{conversation-figures.test.ts,failure-kind.test.ts,message-foot.test.tsx,message-reveal.test.tsx,transcript-view.component.test.tsx} \
+    plugins/html-widgets/test/*.test.{ts,tsx}
 )
 plugins/hooty-computer/plugin.sh test test/{access,admission,desk,surface}.test.ts

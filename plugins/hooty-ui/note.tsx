@@ -6,6 +6,7 @@ import { type Context, forbidden, type Host, mayMake, type WorkspaceId } from "@
 import { type InstructionsId, InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import {
 	ErrorLine,
+	NotAvailable,
 	RowNote,
 	useAction,
 	useHost,
@@ -16,7 +17,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { messages } from "./messages.ts";
 import styles from "./settings.module.css";
 
@@ -32,6 +33,8 @@ export function Note(props: NoteProps) {
 	const hold = useManagedThings(workspace, { kind: InstructionsKind, from: "here" });
 	const place = useWorkspace(workspace, MAKES);
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (place.kind === "failed") return <ErrorLine text={place.error} />;
+	if (hold.kind === "unavailable" || place.kind === "unavailable") return <NotAvailable />;
 	if (hold.kind !== "ready" || place.kind !== "ready") return null;
 	// 有好几份时每份一个框，按新建的先后排（id 是按时间递增的）。
 	const notes = hold.rows
@@ -62,11 +65,22 @@ const SAVE_AFTER = 800;
 type Queue = { want: string | undefined; last: string; out: boolean; made: InstructionsId | undefined };
 const queues = new WeakMap<Host, Map<string, Queue>>();
 
-function queueOf(host: Host, key: string): Queue {
-	let all = queues.get(host);
-	if (all === undefined) queues.set(host, (all = new Map()));
-	let queue = all.get(key);
-	if (queue === undefined) all.set(key, (queue = { want: undefined, last: "", out: false, made: undefined }));
+function useQueue(host: Host, key: string): Queue {
+	const queue = useMemo<Queue>(
+		() => queues.get(host)?.get(key) ?? { want: undefined, last: "", out: false, made: undefined },
+		[host, key],
+	);
+	useLayoutEffect(() => {
+		let all = queues.get(host);
+		if (all === undefined) {
+			all = new Map();
+			queues.set(host, all);
+		}
+		all.set(key, queue);
+		return () => {
+			if (!queue.out && queue.want === undefined && queue.made === undefined) all.delete(key);
+		};
+	}, [host, key, queue]);
 	return queue;
 }
 
@@ -92,12 +106,12 @@ function Editor({
 	const text = thing === undefined ? "" : stored;
 	const writable = thing === undefined ? makes : access?.edit !== undefined;
 	// 第一份的队列跟着位置走：新建前后是同一个框。
-	const queue = queueOf(host, makes ? workspace : (thing ?? workspace));
+	const queue = useQueue(host, makes ? workspace : (thing ?? workspace));
 	const [draft, setDraft] = useState(() => queue.want ?? (queue.out ? queue.last : undefined));
 	const [saved, setSaved] = useState(false);
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const now = useRef(thing);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		now.current = thing;
 		if (thing !== undefined) queue.made = undefined;
 	}, [thing, queue]);
@@ -127,11 +141,12 @@ function Editor({
 		setSaved(queue.want === undefined);
 	};
 	const leaving = useRef(save);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		leaving.current = save;
 	});
-	useEffect(
+	useLayoutEffect(
 		() => () => {
+			clearTimeout(timer.current);
 			if (queue.want !== undefined) void leaving.current();
 		},
 		[queue],
@@ -162,9 +177,11 @@ function Editor({
 				rows={5}
 				value={value}
 			/>
-			<div role="status">
-				{saved || tip !== "" ? <RowNote>{[saved ? t("noteSaved") : "", tip].filter(Boolean).join(" ")}</RowNote> : null}
-			</div>
+			<output>
+				{saved || tip !== "" ? (
+					<RowNote>{[saved ? t("noteSaved") : "", tip].filter(Boolean).join(" ")}</RowNote>
+				) : null}
+			</output>
 			<ErrorLine text={action.error} />
 		</div>
 	);

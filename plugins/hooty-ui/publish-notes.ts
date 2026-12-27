@@ -20,7 +20,9 @@ export function notesOn(files: readonly PickedFile[]): string[] {
 		const markdown = /\.(?:md|markdown)$/i.test(path);
 		const stores = markdown ? [] : [...new Set([...text.matchAll(STORES)].map(([name]) => name))];
 		if (stores.length > 0)
-			notes.push(`${path} uses ${stores.join(", ")}, which published pages don't have. Keep that in memory instead.`);
+			notes.push(
+				`${path} uses ${stores.join(", ")}, which published pages don't have. Keep that in memory instead.`,
+			);
 		if (!page && !markdown) continue;
 		const links = [...text.matchAll(markdown ? LINKS.markdown : LINKS.page)].map((match) => match[1]!);
 		const rooted = links.find((link) => /^\/(?!\/)/.test(link));

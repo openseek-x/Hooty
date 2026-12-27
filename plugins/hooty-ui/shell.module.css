@@ -7,10 +7,6 @@
 		background: var(--semantic-color-background-surface);
 	}
 
-	[data-coding-sidebar] > :last-child {
-		border: 0;
-	}
-
 	/* 拖动宽度的把手还在：鼠标移上去、用键盘选中时才显出来。 */
 	[data-coding-splitter]:not(:hover, :focus-visible, :active) {
 		background: transparent;
@@ -30,6 +26,10 @@
 
 	[data-coding-rail-actions] :is([data-coding-new], [data-command-menu-button]) > :last-child {
 		font: inherit;
+	}
+
+	[data-coding-sidebar] > :last-child {
+		border: 0;
 	}
 
 	[data-coding-rail-actions] > :has(> [data-coding-new]),
@@ -69,7 +69,10 @@
 		content: var(--hooty-recent, "");
 	}
 
-	[data-coding-places] > nav > ul > :is(:nth-child(1 of [data-coding-item-of="place"]), :nth-child(1 of [data-coding-item-of="session"]))::before {
+	[data-coding-places]
+		> nav
+		> ul
+		> :is(:nth-child(1 of [data-coding-item-of="place"]), :nth-child(1 of [data-coding-item-of="session"]))::before {
 		display: block;
 		padding-block: 12px 4px;
 		padding-inline-start: var(--rail-row-start, 14px);
@@ -203,6 +206,12 @@
 	margin-inline: 4px 8px;
 	border-radius: 6px;
 	background: var(--hooty-owl) center / contain no-repeat;
+}
+
+.homeLabel {
+	position: absolute;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .home:focus-visible {

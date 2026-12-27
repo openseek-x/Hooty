@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.4] — 开发预览
+
+- 书签、历史、浏览环境、管理统计与文档正文按需订阅，切换页面时撤下旧内容，下载列表跟随实时连接。
+- 永久移除人员时收回共享并清理其个人与命名环境。保留归档会话关联的浏览数据。
+
 ## [0.8.3] — development preview
 
 - Fix a crash when the macOS client opens the system print panel. Give each PDF operation its own print info and check its print session before running it. No default printer is required. This fix is in the native client, not the Pi server.

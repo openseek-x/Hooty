@@ -20,10 +20,11 @@ import { MeModalRoute, PersonInitial } from "@earendil-works/pi-roam/v1/web/chro
 import type { RailFootModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react";
-import { hootyHost, type HootyHost } from "./host.ts";
+import { type HootyHost, hootyHost } from "./host.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import { openSettingsHome } from "./settings.tsx";
+import shell from "./shell.module.css";
 
 /** 标志（回首页）和收起按钮。手机上侧边栏是抽屉，不需要收起。 */
 export function RailHead() {
@@ -32,7 +33,9 @@ export function RailHead() {
 	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.head} data-hooty-rail-head="">
-			<a aria-label={t("home")} className={styles.brand} data-coding-pi-mark="" href={href(homePath([]))} />
+			<a className={styles.brand} data-coding-pi-mark="" href={href(homePath([]))}>
+				<span className={shell.homeLabel}>{t("home")}</span>
+			</a>
 			{narrow ? null : <Toggle collapsed={false} label={t("collapse")} />}
 		</div>
 	);
@@ -63,7 +66,9 @@ export function RailFoot({ model }: { readonly model: RailFootModel }) {
 					>
 						<span className={styles.inbox}>
 							<InboxIcon />
-							{inbox.waiting ? <span aria-hidden="true" className={styles.dot} data-coding-inbox-badge="" /> : null}
+							{inbox.waiting ? (
+								<span aria-hidden="true" className={styles.dot} data-coding-inbox-badge="" />
+							) : null}
 						</span>
 					</IconButton>
 				</Tip>
@@ -119,7 +124,12 @@ function You({ compact, things }: { readonly compact: boolean; readonly things: 
 					<Menu.Popup data-hooty-you-menu="">
 						{name === undefined ? null : (
 							<>
-								<Menu.LinkItem closeOnClick data-account-me="" href={modalHref(MeModalRoute)} icon={<PersonIcon />}>
+								<Menu.LinkItem
+									closeOnClick
+									data-account-me=""
+									href={modalHref(MeModalRoute)}
+									icon={<PersonIcon />}
+								>
 									{t("profile")}
 								</Menu.LinkItem>
 								<Menu.Separator />
@@ -183,7 +193,7 @@ function Toggle({ collapsed, label }: { readonly collapsed: boolean; readonly la
 			<Sidebar.Trigger
 				aria-expanded={!collapsed}
 				aria-label={label}
-				// 用 aria-expanded 说明展开状态，不用 Elanor 默认的“按下”。
+				// biome-ignore lint/a11y/useValidAriaValues: 与上游侧栏一致，用 aria-expanded 表示展开状态，清除 Elanor 默认的按下状态。
 				aria-pressed={undefined}
 				className={styles.toggle}
 				data-coding-rail-collapse=""

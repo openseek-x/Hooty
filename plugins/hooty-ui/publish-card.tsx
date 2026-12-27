@@ -11,7 +11,8 @@ import { fieldsOf, LIST, PUBLISH, Who } from "./publishing.ts";
 export function publishCards(self: FacetSelf): void {
 	toolCard(self, PUBLISH, {
 		// 停着等人答复时也走这里，还没发出去，不能说“发布了”。
-		describe: ({ status }) => says(status === "done" ? "published" : OVER.has(status) ? "notPublished" : "publishing"),
+		describe: ({ status }) =>
+			says(status === "done" ? "published" : OVER.has(status) ? "notPublished" : "publishing"),
 		running: () => says("publishing"),
 		standalone: true,
 		item: LinkCard,
@@ -50,6 +51,7 @@ function LinkCard({ call }: { readonly call: ItemCall }) {
 	const link = linkIn(call);
 	if (link === undefined) return null;
 	const { url, title, who, team } = link;
+	// biome-ignore lint/a11y/useAnchorContent: Elanor 在 render 中分别插入文件标题和带名称的打开按钮。
 	const open = <a href={url} rel="noopener noreferrer" target="_blank" />;
 	return (
 		<FileCard.Root className={styles.card} data-hooty-link={url}>
