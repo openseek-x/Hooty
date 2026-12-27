@@ -2212,6 +2212,7 @@ export class BrowserHost {
 				if (tab.grantedOrigin !== undefined && tab.grantedOrigin !== tab.origin)
 					this.#takeControl(tab);
 				this.#publishTab(tab);
+				this.#resumeScreencast(tab);
 				return;
 			}
 			case "Page.frameStartedLoading": {
@@ -2228,6 +2229,7 @@ export class BrowserHost {
 				if (params.frameId && params.frameId !== tab.targetId) return;
 				tab.loading = false;
 				tab.skipLoad = false;
+				this.#resumeScreencast(tab);
 				void this.#refreshMeta(tab)
 					.then(() => this.#publishTab(tab))
 					.catch(() => undefined);
@@ -2884,6 +2886,12 @@ export class BrowserHost {
 		} catch {
 			if (!stale()) tab.screencast = false;
 		}
+	}
+
+	// Chromium refuses a screencast while it swaps the page for a navigation. Ask again for the new page.
+	#resumeScreencast(tab: TabRuntime) {
+		if (!tab.screencast && this.#hasAudience(tab))
+			void this.#startScreencast(tab);
 	}
 
 	async #stopScreencast(tab: TabRuntime): Promise<void> {

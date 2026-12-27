@@ -42,6 +42,7 @@ import {
 	liveHost,
 	RunningBrowsersRegistry,
 } from "../host/browser-host.ts";
+import { ProfileChannel } from "../host/cdp.ts";
 import { ControlArbiter } from "../host/control.ts";
 import {
 	isBlockedForTask,
@@ -427,6 +428,43 @@ it(
 		assert.equal(current()?.documentRev, row.documentRev);
 		assert.equal(current()?.epoch, row.epoch);
 		assert.deepEqual(host.library.list("a", "history").entries, history);
+	},
+);
+
+it(
+	"shows the next page when Chromium refused the picture while it was swapping pages",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const url = await fixture(t);
+		const dir = await mkdtemp(join(tmpdir(), "hooty-swap-"));
+		const host = new BrowserHost(dir, { set() {} });
+		t.after(async () => {
+			await host.dispose();
+			await rm(dir, { recursive: true, force: true });
+		});
+		const row = await host.userOpen("s", "a", `${url}/result`);
+		const { send } = ProfileChannel.prototype;
+		const refused = Promise.withResolvers<void>();
+		t.mock.method(
+			ProfileChannel.prototype,
+			"send",
+			function (this: ProfileChannel, ...args: Parameters<typeof send>) {
+				if (args[0] !== "Page.startScreencast") return send.apply(this, args);
+				t.mock.restoreAll();
+				setImmediate(refused.resolve);
+				return Promise.reject(new Error("Not attached to an active page"));
+			},
+		);
+		const shown = Promise.withResolvers<void>();
+		t.after(
+			host.addViewer("s", row.tab, {
+				sendJson() {},
+				sendFrame: () => shown.resolve(),
+			}),
+		);
+		await refused.promise;
+		await host.userNavigate("s", row.tab, `${url}/files`);
+		await shown.promise;
 	},
 );
 
@@ -1113,7 +1151,8 @@ it(
 			assert.match((await host.userText(session, row.tab)).text, /^1/);
 			await host.userNavigate(session, row.tab, `${url}/files`);
 			await b.wait(
-				`document.querySelector('[data-browser-pane] button[title=Downloads]')!==null`,
+				// Only the tab: the toolbar's own button is called Downloads in English.
+				`document.querySelector('[data-browser-pane] [data-active] button[title=Downloads]')!==null`,
 			);
 			const link = (await host.userText(session, row.tab)).elements[0];
 			for (const type of ["down", "up"] as const)
@@ -2177,7 +2216,7 @@ it(
 			assert.equal(rows()[1].profile, "named");
 			await b.click("[data-open-manage]");
 			await b.click("[data-env-open=personal]");
-			await b.wait(`${name}==='个人环境'`);
+			await b.wait(`!!document.querySelector('[data-env-current=personal]')`);
 			assert.equal(rows().length, 3);
 			assert.equal(
 				await b.evaluate(`!!document.querySelector('[data-library-open]')`),
@@ -2221,6 +2260,11 @@ it(
 	},
 );
 
+/** Waits until the page has the size of its area. A resize changes the page, so a quote begun before it is refused. */
+const fitted = (b: Awaited<ReturnType<typeof paneServer>>["page"]["browser"]) =>
+	b.wait(
+		`(()=>{const c=document.querySelector('[data-browser-pane] canvas'),r=c.parentElement.getBoundingClientRect();return Math.abs(c.width-r.width)<=1&&Math.abs(c.height-r.height)<=1})()`,
+	);
 async function selectArea(
 	b: Awaited<ReturnType<typeof paneServer>>["page"]["browser"],
 	start: [number, number],
@@ -2260,10 +2304,10 @@ it(
 			await b.wait(
 				`document.querySelector('[data-browser-pane] canvas')?.height>300&&!document.querySelector('[data-cite]').disabled`,
 			);
-			await delay(260);
+			await fitted(b);
 			await b.click("[data-cite]");
 			await b.wait(
-				`document.querySelector('[data-reference-canvas]')?.height>300||document.querySelector('[data-reference-panel] output')?.textContent.includes('无法')`,
+				`document.querySelector('[data-reference-canvas]')?.height>300||document.querySelector('[data-reference-panel] output[data-refused]')`,
 			);
 			assert.ok(
 				await b.evaluate(`!!document.querySelector('[data-reference-canvas]')`),
@@ -2300,6 +2344,9 @@ it(
 				),
 			);
 			assert.equal(host.tabsOf(session, page.as.person)[0].agentGranted, false);
+			// The "added" notice makes the page shorter.
+			await b.wait(`!document.querySelector('[data-reference-panel]')`);
+			await fitted(b);
 			await b.click("[data-cite]");
 			await b.click("[data-reference-page]");
 			await b.wait(
@@ -2437,7 +2484,7 @@ it(
 			);
 			assert.ok(moved);
 			await b.wait(
-				`document.querySelector('[data-activity-toggle]')?.textContent.includes('页面已稳定')`,
+				`!!document.querySelector('[data-activity-toggle=settled]')`,
 			);
 			const mapped = (await b.evaluate(
 				`(()=>{const c=document.querySelector('[data-browser-pane] canvas');const a=c.getBoundingClientRect(),r=document.querySelector('[data-agent-target]').getBoundingClientRect();return [Math.round((r.left-a.left)*c.width/a.width),Math.round((r.top-a.top)*c.height/a.height)]})()`,
@@ -2466,6 +2513,8 @@ it(
 			});
 			await b.escape();
 			assert.equal((await waiting).status, "unknown");
+			// The new step's label can move the button: click once it is drawn.
+			await b.wait(`!!document.querySelector('[data-activity-toggle=done]')`);
 			await b.click("[data-activity-toggle]");
 			await b.wait(
 				`!!document.querySelector('[data-step=wait][data-result=unknown]')&&!!document.querySelector('[data-step=release]')`,

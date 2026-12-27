@@ -59,6 +59,8 @@ it("电脑：齿轮打开弹窗，各栏都在，说明写了就存、只有一�
 		);
 
 		// Ultra 暂不开放，普通 Google 和 Vertex 仍可添加。
+		// 已有的服务画出来会把“添加”往下推，等它出来再点，不然会点空。
+		await b.wait(has(`${shown("models")} [data-hooty-thing]`));
 		await b.click(`${shown("models")} [data-hooty-add]`);
 		await b.wait(has('[data-things-make="pi.providers.google"]'));
 		assert.ok(await b.evaluate(has('[data-things-make="pi.providers.google-vertex"]')));

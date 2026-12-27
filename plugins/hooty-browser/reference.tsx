@@ -133,7 +133,12 @@ function Preview({
 		if (canvas.current && source)
 			paintMarks(canvas.current, source, area, marks, pending);
 	}, [area, marks, pending, source]);
-	if (!snapshot) return <output>{error || t("loading")}</output>;
+	if (!snapshot)
+		return (
+			<output data-refused={error ? "" : undefined}>
+				{error || t("loading")}
+			</output>
+		);
 	const ready = !region || !!area;
 	async function insert() {
 		if (!snapshot || busy || pending) return;

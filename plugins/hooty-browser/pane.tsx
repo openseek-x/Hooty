@@ -1030,7 +1030,7 @@ function Tab({
 					}
 				>
 					<i data-agent={agent} />
-					<bdi data-env-current="">{environmentName}</bdi> ·{" "}
+					<bdi data-env-current={row.profile}>{environmentName}</bdi> ·{" "}
 					{t(
 						row.private
 							? "privateOn"
@@ -1043,7 +1043,7 @@ function Tab({
 					{latest && (
 						<button
 							type="button"
-							data-activity-toggle=""
+							data-activity-toggle={latest.state}
 							title={t("stepTitle")}
 							aria-label={t("stepTitle")}
 							aria-expanded={history}

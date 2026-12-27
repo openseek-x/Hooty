@@ -9,6 +9,9 @@ import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { findChromium } from "../host/chromium.ts";
 
+// Only a hang guard: a busy CI machine takes over nine seconds to open a tab.
+const HANG = 50_000;
+
 export const extension = join(
 	import.meta.dirname,
 	"../../../extensions/hooty-chrome",
@@ -66,8 +69,10 @@ export async function extensionBrowser(t: TestContext) {
 			const seq = ++id;
 			const timer = setTimeout(() => {
 				calls.delete(seq);
-				reject(new Error(`test timeout: ${method}`));
-			}, 9000);
+				// The address only: an evaluated expression can hold the test's sign-in token.
+				const { url = "" } = params as { url?: string };
+				reject(new Error(`test timeout: ${method} ${url}`));
+			}, HANG);
 			calls.set(seq, (r) => {
 				clearTimeout(timer);
 				if (r.error) reject(new Error(r.error.message));
@@ -108,7 +113,7 @@ export async function extensionBrowser(t: TestContext) {
 			return res.result.value;
 		};
 		const wait = async (expression: string, description: string) => {
-			const end = Date.now() + 8500;
+			const end = Date.now() + HANG;
 			do {
 				if (await evaluate(expression).catch(() => false)) return;
 				await delay(40);

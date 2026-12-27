@@ -57,7 +57,7 @@ it("retries the newest still after socket congestion and discards queued pixels 
 	assert.deepEqual(received, [5]);
 });
 
-import { receiverAnswer } from "../host/rtc.ts";
+import { receiverAnswer, VideoSender } from "../host/rtc.ts";
 
 it("only accepts receive-only answers without client ICE destinations or extra media", () => {
 	const sdp =
@@ -76,6 +76,33 @@ it("only accepts receive-only answers without client ICE destinations or extra m
 		"m=audio 9 UDP/TLS/RTP/SAVPF 96",
 	])
 		assert.equal(receiverAnswer(`${sdp}${line}\r\n`, false), undefined);
+});
+
+it("sends the source JPEG again when the viewer drew the same frame once more, never twice for one picture", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+	const sent: { type: string; key: string; id?: number }[] = [];
+	const answer = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=recvonly\r\n";
+	const offer = "a=candidate:1 1 udp 1 example.local 5050 typ host";
+	const sender = new VideoSender(
+		async (op) => (op.kind === "offer" ? { sdp: offer, audio: false } : true),
+		(message) => sent.push(message as (typeof sent)[number]),
+		() => {},
+	);
+	t.after(() => sender.close());
+	await sender.start(1, 1, false);
+	const { key } = sent[0];
+	await sender.answer(key, answer);
+	sender.ready(key);
+	t.mock.timers.tick(1000);
+	sender.frame(frame(1));
+	await new Promise(setImmediate);
+	t.mock.timers.tick(1000);
+	// The first still is late: the viewer has drawn the repeated frame as its picture 2 and drops it.
+	for (const picture of [1, 1, 2]) sender.refine(key, picture);
+	assert.deepEqual(
+		sent.filter((m) => m.type === "detail").map((m) => m.id),
+		[1, 2],
+	);
 });
 
 import { readPdf } from "../host/page-actions.ts";

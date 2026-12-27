@@ -169,7 +169,8 @@ export class VideoSender {
 		clearTimeout(a.timer);
 		a.live = true;
 	}
-	// Forward at most one source JPEG per stable picture. Use the original, already
+	// Forward at most one source JPEG per picture the viewer drew. The sender can repeat an unchanged frame: the
+	// viewer draws it over the sharp still, so count its pictures, not our frames. Use the original, already
 	// viewport-checked image, not a new screenshot that might itself trigger a repaint.
 	refine(key: string, id: number) {
 		const a = this.#peer;
@@ -182,9 +183,8 @@ export class VideoSender {
 			a.detail.length > 2 * 1024 * 1024
 		)
 			return;
-		const seq = a.detail.readUInt32BE();
-		if (a.refined === seq) return;
-		a.refined = seq;
+		if (a.refined === id) return;
+		a.refined = id;
 		this.#notify({
 			type: "detail",
 			key,

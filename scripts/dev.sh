@@ -19,20 +19,27 @@ case "${1:-}" in
       apps/roam-mac/scripts/{bundle-chromium.ts,hooty-plugins.ts,pins/chromium.ts,smoke-browser.mjs}
     node_modules/.bin/tsc --noEmit --ignoreConfig --target esnext --module nodenext --types node --strict \
       --allowImportingTsExtensions --skipLibCheck apps/roam-mac/scripts/{bundle-chromium,hooty-plugins}.ts
+    # 核少的机器（GitHub 的 macOS 机器）同时跑会互相拖到超时：浏览器测试等别的跑完再开始，一次一个文件。
+    # 时限只用来发现卡死，机器慢就放宽。
+    small=$(( $(getconf _NPROCESSORS_ONLN) < 8 ))
+    if ((small)); then files=1 limit=180000; else files=2 limit=60000; fi
+    failed=0
+    finish() { local job; for job in "$@"; do wait "$job" || failed=1; done; }
     # 类型检查和测试互不依赖，同时跑。
     node_modules/.bin/tsc -p plugins/tsconfig.json --noEmit & types=$!
     node_modules/.bin/tsc -p apps/roam/tsconfig.json --noEmit & roam=$!
     # 装依赖时打的补丁还在不在、管不管用。
-    node --test --test-timeout=30000 "$ROOT"/scripts/test/*.test.mjs & deps=$!
+    node --test --test-timeout="$limit" "$ROOT"/scripts/test/*.test.mjs & deps=$!
     # 插件能用的接口名字有没有增减，代码和测试的写法合不合上游的规则。它们要用 rolldown，见 test-node.sh。
-    (parser=$("$ROOT/scripts/test-node.sh") && cd apps/roam && "$parser" --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit --import @earendil-works/pi-roam/v1/testing/register --test-timeout=30000 test/entry-points.test.ts test/api-surface.test.ts test/assert-operands.test.ts) & names=$!
+    (parser=$("$ROOT/scripts/test-node.sh") && cd apps/roam && "$parser" --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit --import @earendil-works/pi-roam/v1/testing/register --test-timeout="$limit" test/entry-points.test.ts test/api-surface.test.ts test/assert-operands.test.ts) & names=$!
     # 没有 Chromium 时浏览器测试会跳过并说明。
     run=(node --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit)
-    "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-timeout=60000 plugins/hooty-ui/test/*.test.tsx & parts=$!
+    "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-timeout="$limit" plugins/hooty-ui/test/*.test.tsx & parts=$!
+    others=("$types" "$roam" "$deps" "$names" "$parts")
+    if ((small)); then finish "${others[@]}"; others=(); fi
     # 同时启动太多独立的 Chrome 实例会让视频连接和扩展页面导航超时。
-    PI_ROAM_BROWSER_TESTS=${CHROMIUM_BIN:+1} "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-concurrency=2 --test-timeout=60000 plugins/hooty-ui/test/*.test.ts plugins/hooty-browser/test/*.test.ts scripts/browser-backup.test.mjs & pages=$!
-    failed=0
-    for job in "$types" "$roam" "$deps" "$names" "$parts" "$pages"; do wait "$job" || failed=1; done
+    PI_ROAM_BROWSER_TESTS=${CHROMIUM_BIN:+1} "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-concurrency="$files" --test-timeout="$limit" plugins/hooty-ui/test/*.test.ts plugins/hooty-browser/test/*.test.ts scripts/browser-backup.test.mjs & pages=$!
+    finish ${others[@]+"${others[@]}"} "$pages"
     # 能不改上游就不改，必须改的在这里一眼看全，并按上游的格式规则检查。
     # 起点是最近一次合进来的上游原版；还没提交合并时用本地的 upstream 分支。
     base=$(git log -1 --format=%H --grep='^上游 Pi ' HEAD)

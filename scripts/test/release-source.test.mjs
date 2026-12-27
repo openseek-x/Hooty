@@ -105,7 +105,8 @@ exit 1
 			{
 				cwd: dir,
 				encoding: "utf8",
-				timeout: 5000,
+				// 只用来发现卡死。GitHub 的机器忙时，脚本正常也要跑 5 秒以上。
+				timeout: 60_000,
 				env: {
 					PATH: `${dir}:/usr/bin:/bin`,
 					GITHUB_REF: "refs/heads/main",
