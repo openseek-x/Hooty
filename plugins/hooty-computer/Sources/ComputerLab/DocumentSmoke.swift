@@ -60,13 +60,27 @@ import ComputerCore
         do {
             _ = try driver.observe(id)
             throw Refusal.unavailable
-        } catch Refusal.outOfScope {}
+        } catch Refusal.documentIdentity {}
         window.representedURL = url
+        let extra = NSTextField(string: "")
+        window.contentView?.addSubview(extra)
+        do {
+            _ = try driver.observe(id)
+            throw Refusal.unavailable
+        } catch Refusal.documentLayout {}
+        extra.removeFromSuperview()
+        let otherEditor = field()
+        window.contentView?.addSubview(otherEditor)
+        do {
+            _ = try driver.observe(id)
+            throw Refusal.unavailable
+        } catch Refusal.documentEditors {}
+        otherEditor.removeFromSuperview()
         editor.string = "not empty"
         do {
             _ = try driver.observe(id)
             throw Refusal.unavailable
-        } catch Refusal.unsupported {}
+        } catch Refusal.documentNotEmpty {}
         editor.string = ""
         func perform(_ text: String) async throws -> Outcome {
             let frame = try driver.observe(id)
@@ -81,7 +95,7 @@ import ComputerCore
         do {
             _ = try await perform(message)
             throw Refusal.unavailable
-        } catch Refusal.outOfScope {}
+        } catch Refusal.documentIdentity {}
         window.representedURL = url
         do {
             _ = try await perform(message)
@@ -119,7 +133,7 @@ import ComputerCore
         } catch Refusal.stale {}
         try document.checkFile()
         print(
-            "Bound document: AXDocument, nonempty, wrong text, swapped file or control, decline and replay blocked; one same-field fill, byte readback and no further offer passed."
+            "Bound document: AXDocument, extra control, twin fields, nonempty, wrong text, swapped file or control, decline and replay blocked; one same-field fill, byte readback and no further offer passed."
         )
     }
 }

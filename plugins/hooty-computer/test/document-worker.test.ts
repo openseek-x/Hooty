@@ -21,6 +21,12 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { directory } from "../host/catalog.ts";
+import {
+	blocks,
+	documentIssue,
+	explain,
+	mayResume,
+} from "../host/interrupt.ts";
 import { runtime } from "../host/runtime.ts";
 import { plugin } from "./setup.ts";
 
@@ -97,7 +103,11 @@ it("real Worker: a bound empty document, fresh selection, exact one-shot fill an
 									};
 								if (q.op === "observe") {
 									assert.equal(q.window, win);
-									if (mode === "labelUnavailable") return { status: mode };
+									if (
+										mode === "labelUnavailable" ||
+										mode === "documentHierarchy"
+									)
+										return { status: mode };
 									if (mode === "interface_changed" && snapshot)
 										return { status: "stale" };
 									snapshot = randomUUID();
@@ -146,6 +156,7 @@ it("real Worker: a bound empty document, fresh selection, exact one-shot fill an
 				"verified_fill",
 				"wrong_window",
 				"labelUnavailable",
+				"documentHierarchy",
 				"declined",
 				"no_selection",
 				"interface_changed",
@@ -214,5 +225,33 @@ it("real Worker: a bound empty document, fresh selection, exact one-shot fill an
 		}
 	} finally {
 		await server.close(context);
+	}
+});
+
+it("document refusals are value-free and terminal, without a bookmark", () => {
+	for (const key of [
+		"documentIdentity",
+		"documentHierarchy",
+		"documentChildren",
+		"documentRole",
+		"documentLayout",
+		"documentEditors",
+		"documentReadOnly",
+		"documentLabel",
+		"documentNotEmpty",
+		"documentValue",
+	]) {
+		assert.ok(
+			blocks(key) && documentIssue(key) && !mayResume(key) && explain(key),
+		);
+	}
+	for (const other of [
+		"documentUnknown",
+		"documentLayout:extra",
+		"__proto__",
+		"constructor",
+	]) {
+		assert.ok(!documentIssue(other));
+		assert.equal(explain(other), undefined);
 	}
 });

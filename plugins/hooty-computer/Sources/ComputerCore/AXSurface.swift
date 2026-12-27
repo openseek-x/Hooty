@@ -217,7 +217,17 @@ import AppKit
     private func checkDocument(_ root: AXUIElement) throws {
         guard let document else { return }
         try check()
-        try document.check(read(root, kAXDocumentAttribute))
+        do { try document.check(read(root, kAXDocumentAttribute)) } catch Refusal.outOfScope {
+            throw Refusal.documentIdentity
+        } catch Refusal.unavailable { throw Refusal.documentIdentity }
+    }
+    /// Preserve the cause of a refusal without disclosing even the name of
+    /// a control. Keep the generic surface's semantics and all security,
+    /// interruption, revocation and post-dispatch paths unchanged.
+    private func classify<T>(_ phase: Refusal, _ body: () throws -> T) throws -> T {
+        do { return try body() } catch Refusal.unsupported where document != nil { throw phase } catch Refusal
+            .unavailable where document != nil
+        { throw phase }
     }
     private func item(
         _ el: AXUIElement, role: String, sub: String?, parent: Int, container: Surface.Capabilities?
@@ -316,8 +326,11 @@ import AppKit
             if item.attributes.contains(kAXNumberOfCharactersAttribute) {
                 let raw = try required(kAXNumberOfCharactersAttribute)
                 guard CFGetTypeID(raw) == CFNumberGetTypeID(), let count = raw as? Int,
-                    (0...4096).contains(count), !blankEditor || count == 0
+                    (0...4096).contains(count)
                 else { throw Refusal.unsupported }
+                if blankEditor && count != 0 {
+                    throw document == nil ? Refusal.unsupported : Refusal.documentNotEmpty
+                }
                 length = count
             }
             guard let text = try required(kAXValueAttribute) as? String, text.utf8.count <= 16384,
@@ -372,7 +385,9 @@ import AppKit
                 else { throw Refusal.unsupported }
             }
             let index = items.count
-            let next = try item(el, role: role, sub: subrole, parent: parent, container: container)
+            let next = try classify(.documentRole) {
+                try item(el, role: role, sub: subrole, parent: parent, container: container)
+            }
             items.append(next)
             if role == kAXButtonRole, subrole == kAXZoomButtonSubrole {
                 guard parent == 0, CFEqual(try read(root, kAXZoomButtonAttribute), el),
@@ -380,14 +395,16 @@ import AppKit
                 else { throw Refusal.outOfScope }
                 return  // System window tiling menu, not app content.
             }
-            let children = try elements(el, kAXChildrenAttribute, limit: 128 - items.count)
+            let children = try classify(.documentChildren) {
+                try elements(el, kAXChildrenAttribute, limit: 128 - items.count)
+            }
             guard
                 children.isEmpty || role == kAXScrollBarRole
                     || NativeNode.Role(rawValue: next.capability.role)?.container == true
             else { throw Refusal.unsupported }
             for child in children { try visit(child, parent: index, depth: depth + 1) }
         }
-        try visit(root, parent: -1, depth: 0)
+        try classify(.documentHierarchy) { try visit(root, parent: -1, depth: 0) }
         // First rule out secure subroles, web areas and unexpected containers;
         // then screen *all* labels before asking for any AXValue.
         try check()
@@ -402,10 +419,11 @@ import AppKit
             // Ordinary document windows can have a non-interactive proxy icon.
             // No fields, controls or value readers except the single editor.
             let editors = items.filter { $0.role == kAXTextAreaRole }
-            guard items.allSatisfy({ $0.allowedInEditor || ($0.parent == 0 && $0.role == kAXImageRole) }),
-                editors.count == 1, let editor = editors.first, editor.capability.operation == .fill,
-                editor.attributes.contains(kAXNumberOfCharactersAttribute)
-            else { throw Refusal.unsupported }
+            guard items.allSatisfy({ $0.allowedInEditor || ($0.parent == 0 && $0.role == kAXImageRole) })
+            else { throw Refusal.documentLayout }
+            guard editors.count == 1, let editor = editors.first else { throw Refusal.documentEditors }
+            guard editor.capability.operation == .fill, editor.attributes.contains(kAXNumberOfCharactersAttribute)
+            else { throw Refusal.documentReadOnly }
             try checkDocument(root)
             items[0].title = Data(document.url.lastPathComponent.utf8)
         } else if blankEditor {
@@ -437,7 +455,7 @@ import AppKit
                 guard CFEqual(try read(node.element, kAXParentAttribute), items[node.parent].element)
                 else { throw Refusal.outOfScope }
             }
-            items[i].labels = try labels(node)
+            items[i].labels = try classify(.documentLabel) { try labels(node) }
         }
         try check()
         for i in items.indices {
@@ -454,7 +472,7 @@ import AppKit
                 }
                 try checkDocument(root)
                 let expected = filled ? Data(document.text.utf8) : Data()
-                let state = try value(items[i], blankEditor: !filled)
+                let state = try classify(.documentValue) { try value(items[i], blankEditor: !filled) }
                 guard state == .text(expected) else { throw Refusal.stale }
                 items[i].state = state
                 if originalField == nil { originalField = items[i] }
@@ -534,7 +552,8 @@ import AppKit
             current.indices.allSatisfy({ current[$0].matches(receipt.items[$0]) })
         else { throw Refusal.stale }
         let target = current[plan.index]
-        guard try value(target, blankEditor: document != nil) == target.state else { throw Refusal.stale }
+        let state = try classify(.documentValue) { try value(target, blankEditor: document != nil) }
+        guard state == target.state else { throw Refusal.stale }
         try check()
         guard now() < receipt.expires else { throw Refusal.stale }
         return target

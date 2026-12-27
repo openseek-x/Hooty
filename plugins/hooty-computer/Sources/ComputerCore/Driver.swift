@@ -31,6 +31,9 @@ public enum Refusal: Error, Equatable, Sendable {
     case outOfScope, missingSystemPermission, needsApplicationGrant, busy, stopped
     case stale, unsupported, sensitiveField, labelUnavailable, invalidText, noChange, confirmationExpired,
         unavailable
+    // Bounded reasons, never AX attributes, labels, paths or native errors.
+    case documentIdentity, documentHierarchy, documentChildren, documentRole, documentLayout, documentEditors,
+        documentReadOnly, documentLabel, documentNotEmpty, documentValue
     case foreground, actionDeclined, actionExpired, actionNotVisible, permissionRevoked
 }
 

@@ -68,6 +68,8 @@ public enum PreviewSession {
             computer: { ComputerLaunch.witness(for: copy, payload: payload, root: root) })
         // Only fixed diagnostics may leave this isolated session.
         let markers = [
+            "documentIdentity", "documentHierarchy", "documentChildren", "documentRole", "documentLayout",
+            "documentEditors", "documentReadOnly", "documentLabel", "documentNotEmpty", "documentValue",
             "labelUnavailable", "sensitiveField", "interface_changed", "actionExpired", "actionDeclined",
             "actionNotVisible", "no_selection", "verified_fill", "postcheck_failed", "wrong_window", "no_editor",
             "windowBlocked", "windowsUnavailable", "instanceUnavailable",

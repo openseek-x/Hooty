@@ -1,6 +1,22 @@
 // A checkpoint is a pointer to an enrolled identity, never an action, value,
 // window, reason, snapshot, native handle or reusable decision.
+const documentIssues = {
+	documentIdentity:
+		"不能将窗口对应的本地文件与原先的空白文稿核对一致。不会按标题或窗口顺序改选。",
+	documentHierarchy: "无法完整核验文稿窗口的控件层级，已停止。",
+	documentChildren: "无法核实文稿窗口中某个控件的子项数量或内容结构，已停止。",
+	documentRole: "文稿窗口里有无法安全识别的控件角色或状态，已停止。",
+	documentLayout: "文稿窗口包含简单编辑器范围之外的控件，已停止。",
+	documentEditors: "不能确定窗口中恰好有一个多行编辑区，已停止。",
+	documentReadOnly: "无法核实多行编辑区可写并能报告字符数，已停止。",
+	documentLabel: "编辑区标签的格式不符合安全要求，已停止。",
+	documentNotEmpty: "指定编辑区已不是空白，不能以填写操作覆盖。",
+	documentValue: "无法核验编辑区的字符数或内容状态，已停止。",
+};
+export const documentIssue = (status: string) =>
+	Object.hasOwn(documentIssues, status);
 const issues: Record<string, string> = {
+	...documentIssues,
 	interfaceConfirmed:
 		"目标应用的界面已显示这次操作成功。本次操作已结束；没有独立验证对方收到、远端发布或永久删除，不会重复操作。",
 	actionDeclined: "你拒绝了这次变更，未执行该动作，不会重试。",
@@ -59,6 +75,7 @@ const issues: Record<string, string> = {
 	no_checkpoint: "没有可以安全继续的检查点，请重新确认任务。",
 };
 export const blocks = (status: string) =>
+	documentIssue(status) ||
 	[
 		"actionDeclined",
 		"actionNotVisible",

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Answer, NativeRequest } from "../contract.ts";
 import { AccessRequests, type Authorize } from "./access.ts";
+import { documentIssue } from "./interrupt.ts";
 
 type View = NonNullable<Answer["surface"]>;
 type Windows = NonNullable<Answer["nativeWindows"]>;
@@ -659,6 +660,8 @@ export class Surfaces {
 				only(answer, ["status"]) &&
 				typeof answer.status === "string" &&
 				(refusals.has(answer.status) ||
+					((cmd.op === "observe" || cmd.op === "fill") &&
+						documentIssue(answer.status)) ||
 					(q.op === "open" && connectionRefusals.has(answer.status)))
 			) {
 				this.close(t);
