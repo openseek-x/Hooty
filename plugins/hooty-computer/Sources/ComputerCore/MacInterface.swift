@@ -94,7 +94,7 @@ package struct MacInterface: Equatable, Sendable {
     private let bundle: URL
     private let identifier: String
     private let team: String?
-    private let hash: Data
+    let slices: ExecutableSlices
     private let editor, mayStart: Bool
     package var applicationID: String { identifier }
     package var location: URL { bundle }
@@ -103,7 +103,7 @@ package struct MacInterface: Equatable, Sendable {
     // after any user wait and against the actual live code object.
     package var identity: String {
         let tuple = [
-            name, bundle.path, identifier, team ?? "", hash.base64EncodedString(), String(device), String(inode),
+            name, bundle.path, identifier, team ?? "", slices.binding, String(device), String(inode),
         ]
         return SHA256.hash(data: Data(tuple.joined(separator: "\0").utf8)).map { String(format: "%02x", $0) }
             .joined()
@@ -214,12 +214,19 @@ package struct MacInterface: Equatable, Sendable {
             lstat(file.path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_mode & 0o022 == 0,
             access(file.path, X_OK) == 0
         else { throw Refusal.outOfScope }
+        guard let main = signed.info[kSecCodeInfoMainExecutable as String] as? URL,
+            main.path.utf8.elementsEqual(file.path.utf8)
+        else { throw Refusal.outOfScope }
+        let slices = try ExecutableSlices.inspect(
+            bundle: url, file: file, stamp: st,
+            condition: signed.identifier.hasPrefix("com.apple.") ? "anchor apple" : condition,
+            identifier: signed.identifier, team: team, primary: signed.hash)
         return Self(
-            name: name, bundle: url, identifier: signed.identifier, team: team, hash: signed.hash,
+            name: name, bundle: url, identifier: signed.identifier, team: team, slices: slices,
             editor: editor, mayStart: mayLaunch(signed.plist), device: st.st_dev, inode: st.st_ino)
     }
     package func verifyRunning(_ pid: pid_t) throws {
-        try MacCatalog.validateRunning(bundle: bundle, hash: hash, pid: pid)
+        try MacCatalog.validateRunning(bundle: bundle, hashes: slices.hashes, pid: pid)
     }
     package func revalidate() throws {
         guard try Self.inspect(bundle, editor: editor) == self else { throw Refusal.stale }

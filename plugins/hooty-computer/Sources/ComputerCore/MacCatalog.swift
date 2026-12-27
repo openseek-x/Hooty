@@ -71,17 +71,26 @@ public enum MacCatalog {
     }
     // Shared signature primitive. Conditions are generated only by the native
     // policies, never from a model-provided name or arbitrary requirement.
-    static func signature(at url: URL, condition: String) throws -> (
+    static func signature(at url: URL, condition: String, slice: UInt64? = nil) throws -> (
         info: [String: Any], plist: [String: Any], identifier: String, hash: Data
     ) {
         var code: SecStaticCode?
         var requirement: SecRequirement?
         var info: CFDictionary?
         let flags = SecCSFlags(
-            rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
+            rawValue: (slice == nil ? kSecCSCheckAllArchitectures : 0) | kSecCSCheckNestedCode
+                | kSecCSStrictValidate)
+        let result: OSStatus
+        if let slice {
+            let selection =
+                [kSecCodeAttributeUniversalFileOffset as String: NSNumber(value: slice)] as CFDictionary
+            result = SecStaticCodeCreateWithPathAndAttributes(url as CFURL, [], selection, &code)
+        } else {
+            result = SecStaticCodeCreateWithPath(url as CFURL, [], &code)
+        }
         guard SecRequirementCreateWithString(condition as CFString, [], &requirement) == errSecSuccess,
             let requirement,
-            SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+            result == errSecSuccess, let code,
             SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess,
             SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
                 == errSecSuccess,
@@ -128,6 +137,9 @@ public enum MacCatalog {
         try validateRunning(bundle: identity.bundle, hash: identity.hash, pid: pid)
     }
     package static func validateRunning(bundle: URL, hash: Data, pid: pid_t) throws {
+        try validateRunning(bundle: bundle, hashes: [hash], pid: pid)
+    }
+    static func validateRunning(bundle: URL, hashes: Set<Data>, pid: pid_t) throws {
         guard pid > 1 else { throw Refusal.stale }
         let attrs = [kSecGuestAttributePid as String: pid] as CFDictionary
         var guest: SecCode?
@@ -141,7 +153,8 @@ public enum MacCatalog {
             (path as URL).standardizedFileURL.path == bundle.path,
             SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
                 == errSecSuccess,
-            (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data == hash
+            let live = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data,
+            hashes.contains(live)
         else { throw Refusal.stale }
     }
 }
