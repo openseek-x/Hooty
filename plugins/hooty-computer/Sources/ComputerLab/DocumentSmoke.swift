@@ -1,0 +1,128 @@
+import AppKit
+import ComputerCore
+
+/// In-process AppKit regression; never asks for AX permission, opens another
+/// app or interacts with an approval panel. The review closure is a test spy.
+@MainActor enum DocumentSmoke {
+    static func run() async throws {
+        let dir = URL(fileURLWithPath: "/private/tmp/cu-editor-" + UUID().uuidString, isDirectory: true)
+        guard mkdir(dir.path, 0o700) == 0 else { throw Refusal.unavailable }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Hooty 窗口测试.txt")
+        let other = dir.appendingPathComponent("other.txt")
+        for file in [url, other] { try Data().write(to: file, options: .withoutOverwriting) }
+        var st = stat()
+        guard chmod(url.path, 0o600) == 0, lstat(url.path, &st) == 0 else { throw Refusal.unavailable }
+        let message = "Hooty 后台写入测试 🦉"
+        let document = try BoundDocument(
+            url: url, device: st.st_dev, inode: st.st_ino,
+            modified: Int64(st.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(st.st_mtimespec.tv_nsec), text: message
+        )
+        let window = NSWindow(
+            contentRect: NSMakeRect(-20000, -20000, 440, 310),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.isReleasedWhenClosed = false
+        window.title = url.lastPathComponent
+        window.representedURL = other
+        let scroll = NSScrollView(frame: NSMakeRect(0, 0, 440, 310))
+        scroll.hasVerticalScroller = true
+        func field() -> NSTextView {
+            let editor = NSTextView(frame: NSMakeRect(0, 0, 430, 300))
+            editor.setAccessibilityLabel("Body")
+            return editor
+        }
+        let editor = field()
+        scroll.documentView = editor
+        window.contentView = scroll
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(125))
+        var count = 0
+        enum During { case file, control, decline }
+        var during = During.file
+        let driver = try AXSurface(
+            verify: { getpid() },
+            review: { change in
+                guard change.operation == .fill, change.role == "textArea",
+                    change.windowTitle == url.lastPathComponent,
+                    change.before.isEmpty, change.after == message
+                else { throw Refusal.unavailable }
+                count += 1
+                switch during {
+                case .file: window.representedURL = other
+                case .control: scroll.documentView = field()
+                case .decline: throw Refusal.actionDeclined
+                }
+            }, document: document)
+        defer { driver.stop() }
+        guard let id = try driver.list().first?.ref else { throw Refusal.unavailable }
+        do {
+            _ = try driver.observe(id)
+            throw Refusal.unavailable
+        } catch Refusal.outOfScope {}
+        window.representedURL = url
+        editor.string = "not empty"
+        do {
+            _ = try driver.observe(id)
+            throw Refusal.unavailable
+        } catch Refusal.unsupported {}
+        editor.string = ""
+        func perform(_ text: String) async throws -> Outcome {
+            let frame = try driver.observe(id)
+            return try await driver.performReviewed(
+                .fill(text), snapshot: frame.snapshot, ref: frame.unique(.fill))
+        }
+        do {
+            _ = try await perform("not requested")
+            throw Refusal.unavailable
+        } catch Refusal.outOfScope {}
+        guard count == 0 else { throw Refusal.unavailable }
+        do {
+            _ = try await perform(message)
+            throw Refusal.unavailable
+        } catch Refusal.outOfScope {}
+        window.representedURL = url
+        during = .decline
+        do {
+            _ = try await perform(message)
+            throw Refusal.unavailable
+        } catch Refusal.actionDeclined {}
+        during = .control
+        do {
+            _ = try await perform(message)
+            throw Refusal.unavailable
+        } catch Refusal.stale {}
+        guard count == 3, editor.string.isEmpty, (scroll.documentView as? NSTextView)?.string.isEmpty == true
+        else { throw Refusal.unavailable }
+        // A new connection must observe the real control again after replacement.
+        driver.stop()
+        let fresh = try AXSurface(verify: { getpid() }, review: { _ in count += 1 }, document: document)
+        defer { fresh.stop() }
+        guard let target = try fresh.list().first?.ref else { throw Refusal.unavailable }
+        let before = try fresh.observe(target)
+        let ref = try before.unique(.fill)
+        guard
+            try await fresh.performReviewed(.fill(message), snapshot: before.snapshot, ref: ref)
+                == .sent(.matched), count == 4,
+            (scroll.documentView as? NSTextView)?.string.utf8.elementsEqual(message.utf8) == true
+        else { throw Refusal.unavailable }
+        do {
+            _ = try await fresh.performReviewed(.fill(message), snapshot: before.snapshot, ref: ref)
+            throw Refusal.unavailable
+        } catch Refusal.stale {}
+        let after = try fresh.observe(target)
+        guard after.nodes.allSatisfy({ $0.ref == nil }),
+            after.nodes.contains(where: { $0.role == "textArea" && $0.empty == false }), count == 4
+        else { throw Refusal.unavailable }
+        do {
+            _ = try fresh.list()
+            throw Refusal.unavailable
+        } catch Refusal.stale {}
+        try document.checkFile()
+        print(
+            "Bound document: AXDocument, nonempty, wrong text, swapped file or control, decline and replay blocked; one same-field fill, byte readback and no further offer passed."
+        )
+    }
+}

@@ -121,6 +121,17 @@ import ComputerCore
                 print(
                     "ScreenCaptureKit: overlapping local swatches isolated, secure field blocked; no image files.")
             case ["labelled-editor-service"]: SurfaceSmoke.editorService()
+            case ["document-smoke"]:
+                let app = NSApplication.shared
+                app.setActivationPolicy(.prohibited)
+                Task { @MainActor in
+                    do { try await DocumentSmoke.run() } catch {
+                        print("Bound document failed: \(error as? Refusal ?? .unavailable)")
+                        exit(1)
+                    }
+                    NSApp.terminate(nil)
+                }
+                app.run()
             case ["surface-service"], ["surface-smoke"]:
                 // AXPress can pump a nested event loop. Run AppKit's real
                 // lifecycle rather than relying on a bare async main queue.

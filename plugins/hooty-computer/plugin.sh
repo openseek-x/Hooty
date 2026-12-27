@@ -70,6 +70,9 @@ case "${1:-check}" in
     xcrun swift-format lint --strict -r Sources Tests
     ./check.sh
     ./check.sh image
+    result=$("$(swift build --show-bin-path)/ComputerLab" document-smoke)
+    printf '%s\n' "$result"
+    grep -q '^Bound document: .* passed\.$' <<<"$result"
     result=$("$(swift build --show-bin-path)/ComputerLab" consent-smoke)
     printf '%s\n' "$result"
     grep -q '^AppKit: native dialog built off-screen' <<<"$result"

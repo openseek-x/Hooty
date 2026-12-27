@@ -66,6 +66,10 @@ import AppKit
     // Window identity alone is insufficient. If the original blank text view
     // disappears (even for another blank view) never transfer the offer.
     private var createdEditor: (id: UUID, field: Item, written: Bool)?
+    // A file-bound editor is never chosen from a window title or array order.
+    private let document: BoundDocument?
+    private var originalField: Item?
+    private var filled = false
     private var pending: Pending?
     private var expiryTask: Task<Void, Never>?
     private var pendingMenu: MenuReceipt? { didSet { expire(pendingMenu?.id) } }
@@ -102,8 +106,14 @@ import AppKit
         review: (@MainActor (Surface.Change) async throws -> Void)? = nil,
         menuReview: (@MainActor (String) async throws -> Void)? = nil,
         effectReview: (@MainActor (NativeEffect.Change) async throws -> Void)? = nil,
+        document: BoundDocument? = nil,
         now: @escaping () -> ContinuousClock.Instant = { .now }
     ) throws {
+        if let document {
+            guard review != nil, menuReview == nil, effectReview == nil else { throw Refusal.outOfScope }
+            try document.checkFile()
+        }
+        self.document = document
         let pid = try verify()
         guard pid > 1 else { throw Refusal.outOfScope }
         self.pid = pid
@@ -117,6 +127,7 @@ import AppKit
     }
     public func stop() {
         stopped = true
+        originalField = nil
         createdEditor = nil
         pending = nil
         pendingMenu = nil
@@ -181,6 +192,7 @@ import AppKit
         try enter()
         defer { busy = false }
         pending = nil
+        if document != nil, !windows.isEmpty { throw Refusal.stale }
         windows.removeAll()
         createdEditor = nil
         return try inventory().map { item in
@@ -196,7 +208,16 @@ import AppKit
         guard current.count == windows.count,
             windows.values.allSatisfy({ previous in current.contains(where: previous.matches) })
         else { throw Refusal.stale }
+        if document != nil {
+            guard current.count == 1 else { throw Refusal.outOfScope }
+            try checkDocument(target.element)
+        }
         return target.element
+    }
+    private func checkDocument(_ root: AXUIElement) throws {
+        guard let document else { return }
+        try check()
+        try document.check(read(root, kAXDocumentAttribute))
     }
     private func item(
         _ el: AXUIElement, role: String, sub: String?, parent: Int, container: Surface.Capabilities?
@@ -377,7 +398,17 @@ import AppKit
                 CFEqual(field.element, binding.field.element)
             else { throw Refusal.stale }
         }
-        if blankEditor {
+        if let document {
+            // Ordinary document windows can have a non-interactive proxy icon.
+            // No fields, controls or value readers except the single editor.
+            let editors = items.filter { $0.role == kAXTextAreaRole }
+            guard items.allSatisfy({ $0.allowedInEditor || ($0.parent == 0 && $0.role == kAXImageRole) }),
+                editors.count == 1, let editor = editors.first, editor.capability.operation == .fill,
+                editor.attributes.contains(kAXNumberOfCharactersAttribute)
+            else { throw Refusal.unsupported }
+            try checkDocument(root)
+            items[0].title = Data(document.url.lastPathComponent.utf8)
+        } else if blankEditor {
             // No document names, titles, URL, proxy, static text, or old
             // draft bodies are needed for a blank-document postcondition.
             guard items.allSatisfy({ $0.allowedInEditor }),
@@ -396,6 +427,7 @@ import AppKit
         for i in items.indices {
             try guardLive()
             let node = items[i]
+            if document != nil && node.role != kAXTextAreaRole { continue }
             guard
                 node.capability.operation != nil
                     || [kAXTextFieldRole, kAXTextAreaRole, kAXRadioButtonRole, kAXRowRole].contains(node.role)
@@ -415,11 +447,28 @@ import AppKit
             {
                 throw Refusal.stale
             }
-            items[i].state = try value(items[i], blankEditor: blankEditor || binding?.written == false)
+            if let document {
+                guard items[i].role == kAXTextAreaRole else { continue }
+                if let originalField, !items[i].matches(originalField, includingValue: false) {
+                    throw Refusal.stale
+                }
+                try checkDocument(root)
+                let expected = filled ? Data(document.text.utf8) : Data()
+                let state = try value(items[i], blankEditor: !filled)
+                guard state == .text(expected) else { throw Refusal.stale }
+                items[i].state = state
+                if originalField == nil { originalField = items[i] }
+            } else {
+                items[i].state = try value(items[i], blankEditor: blankEditor || binding?.written == false)
+            }
         }
         for i in items.indices {
             let node = items[i]
             let offered = node.state?.offer(node.capability.operation, reviewed: review != nil)
+            if document != nil {
+                if filled || node.role != kAXTextAreaRole { continue }
+                guard offered == .fill else { throw Refusal.stale }
+            }
             if let binding {
                 if binding.written || node.role != kAXTextAreaRole { continue }
                 guard offered == .fill else { throw Refusal.stale }
@@ -470,6 +519,10 @@ import AppKit
         guard let receipt, receipt.id == snapshot, receipt.expires > now(), let index = receipt.bindings[ref],
             receipt.items[index].operation == action.operation, let state = receipt.items[index].state
         else { throw Refusal.stale }
+        if let document {
+            guard !filled, case .fill(let text) = action, text.utf8.elementsEqual(document.text.utf8)
+            else { throw Refusal.outOfScope }
+        }
         return Plan(receipt: receipt, index: index, desired: try state.applying(action, reviewed: review != nil))
     }
     private func validate(_ plan: Plan) throws -> Item {
@@ -481,7 +534,7 @@ import AppKit
             current.indices.allSatisfy({ current[$0].matches(receipt.items[$0]) })
         else { throw Refusal.stale }
         let target = current[plan.index]
-        guard try value(target) == target.state else { throw Refusal.stale }
+        guard try value(target, blankEditor: document != nil) == target.state else { throw Refusal.stale }
         try check()
         guard now() < receipt.expires else { throw Refusal.stale }
         return target
@@ -522,6 +575,14 @@ import AppKit
                 CFEqual(target.element, createdEditor.field.element)
             else { throw Refusal.stale }
             self.createdEditor?.written = true
+        }
+        if document != nil {
+            guard !filled, let originalField, target.matches(originalField), target.operation == .fill,
+                let window = windows[plan.receipt.window]
+            else { throw Refusal.stale }
+            try checkDocument(window.element)
+            guard now() < plan.receipt.expires else { throw Refusal.stale }
+            filled = true
         }
         let result: AXError
         switch plan.desired {
@@ -618,6 +679,7 @@ extension AXSurface {
         return frames
     }
     package func menu() throws -> DocumentMenu.Snapshot {
+        guard document == nil else { throw Refusal.outOfScope }
         try enter()
         defer { busy = false }
         pending = nil
