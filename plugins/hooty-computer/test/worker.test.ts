@@ -363,7 +363,7 @@ it("human trial runner: a missing OS permission stops the turn; only a new, expl
 			assert.equal(await start(), "host_unavailable");
 			assert.match(
 				h.results().at(-1)!.text,
-				/尚未连接可验证身份的 Mac 操作宿主/,
+				/尚未连接可验证身份的 Hooty Computer 宿主.*未访问应用.*不要给终端或 Node 授权/,
 			);
 			let prompts = 0,
 				opens = 0;
