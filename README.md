@@ -33,7 +33,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `plugins/transcript/list/plain-list.tsx`、`plain-list.module.css` | WebKit 补入历史消息时保持当前阅读位置，避免长会话首次上滑连跳多屏 | 历史分页和滚动定位由会话列表内部控制 |
 | `plugins/transcript/list/`、`plugins/transcript/transcript-view.tsx` | [长对话左侧的轮次导航](apps/roam/docs/development-records/2026-12-26-长对话轮次导航.md)支持悬停预览、点击跳转和当前位置高亮 | 列表只渲染部分消息，插件拿不到已加载的完整轮次和列表的定位方法 |
 | `src/things/`、`src/api/v1/server.ts` | 归档、恢复、移除工作区后，通过 `WorkspaceChanges` 通知插件。浏览器与 Computer Use 按会话清理控制权和临时资源 | 事件要与工作区变更一起提交，插件只负责消费通知 |
-| `plugins/html-widgets/` | Widget 可用 `pi.download(blob, name)` 申请导出，显示文件名和大小，由用户确认。保留历史版本选择 | 沙箱只允许宿主页下载，需扩展双方的消息协议 |
+| `plugins/html-widgets/`、`plugins/translations/catalogs/*/html-widgets.ts`、`docs/page.md`、`test/mutations.ts` | Widget 铺满面板，移除顶部版本栏，历史版本仍可通过指定版本的链接打开。`pi.download(blob, name)` 显示文件名和大小，由用户确认导出 | 版本栏和面板边距由内置视图控制，沙箱下载由宿主页处理 |
 | `plugins/sessions/`、`plugins/transcript/` | Hooty 在 `MessageFoot` 和 `AnswerFoot` 中绘制操作栏。编辑发送会替换该条及后续内容，保留原草稿，文件不回滚 | 框架提供发送者和仅针对本条消息的操作，服务端仍在同一事务中更新模型上下文与可见记录 |
 | `plugins/sessions/` | 用户消息和 AI 回复下方的「从这里分叉」新建独立会话，继承原会话的共享或私有状态，只保留截至所选消息（含）的历史和模型上下文。侧边栏可分别进入。共用工作目录，不复制文件、不重跑工具 | 原生分支只在同一会话内，新增服务端协调两个会话进程传递历史，按原权限创建副本 |
 | `plugins/home/server.ts` | 全新安装默认打开新会话 | 上游只允许在没设置过时占位，插件抢不过自带首页 |
@@ -82,6 +82,7 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 - `upstream` 分支只保留上游内容，导入脚本会清空 Google AI Ultra 的两个上游 OAuth 固定值，避免它们进入历史。合并时保留 Hooty 从服务环境读取客户端配置的实现。
 - Google AI Ultra 模型登录需要为本应用配置已获准的 Google 桌面 OAuth 客户端。通过服务的密钥管理工具注入 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID` 和 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET`，重启服务后生效。两个值默认都为空，缺任一项时该模型登录会提示未配置。请勿写入代码、日志或版本库。更换客户端后需重新登录该模型。此配置与 Hooty 云账号登录分开。
 - 以下改动已提前采用上游实现。同步新版本时保留 Hooty 的兼容扩展。
+  - [`99807607b`](https://github.com/earendil-works/pi/commit/99807607b652a36197568751315ed14405b5c9d4) 移除 Widget 顶部版本栏。合并时保留 Hooty 按当前页面地址撤销过期下载确认的逻辑。
   - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：会话阅读者只能看到系统提示词的字符数。按 `getSystemMessageText` 合并正文和分节后计数。
   - [`c2e4c26cb`](https://github.com/earendil-works/pi/commit/c2e4c26cbe35fb019247e9bf0e651d6d8f353a9c)：AI 要有管理员权限才能删除、移走或停用工具集、设置和指令。关掉“继承”的地方不再收到上层的任何规则，包括智能体互通和插件自己的规则；要用就在那里单独显示。
   - [`e91f707a7`](https://github.com/earendil-works/pi/commit/e91f707a7853839919cf697d57227419dd67a655)：消息底部的扩展点 `MessageFoot`。保留 `author`、`input` 和 `AnswerFoot` 的 `branch` 参数。操作栏在 `plugins/hooty-ui/message-actions.tsx`。

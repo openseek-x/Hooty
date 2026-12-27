@@ -18,8 +18,8 @@ widget can do, the agents' tools and who may do what.
 - **Presence** (`pi.presence`): who has the widget open now, each with a live value their frame set; never saved.
 - **Widget sends** (transcript entry `pi.html-widgets.send`): a value a widget's script sends (`pi.send`), placed in
   the session's transcript as the message of the person whose frame sent it.
-- **The widget view** (`pi.html-widgets.widget`): a version in its frame under a bar stepping through the versions,
-  the newest's error count beside it; and widgets as mentions (`@`).
+- **The widget view** (`pi.html-widgets.widget`) shows a version in a frame that fills the pane. A widget can also
+  appear as a mention (`@`).
 
 ## For agents
 
@@ -92,9 +92,10 @@ In the widget's script:
 
 ## For people
 
-- Open a widget from its place, a link, or where the agent showed it beside the transcript. The bar above the frame
-  steps through the versions ("Version 3", "Go to newest" or "Newest" in a narrow pane). While the newest is shown
-  the frame follows new versions, and the bar counts the errors it hit.
+- Open a widget from its place, a link, or where the agent showed it beside the transcript. It fills its pane and
+  follows new versions. The agent can read any errors the widget reports.
+- Every version is kept. A link that names a version opens that version. You can also ask the agent to read an
+  older version or write it again as the newest.
 - When a widget asks to save a file, check the name and size. Only **Save** starts the download. Changing versions cancels the question.
 - The frame stays loaded while another pane shows; moving its pane to another group reloads it.
 - **+ New** → Widget makes one from HTML you paste.
