@@ -1,6 +1,6 @@
 // German catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import { formatBytes, formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -27,5 +27,9 @@ export const catalog = {
 		tooLarge: "Das Widget wäre größer als 2 MiB.",
 		stateRefused: "Die Zustandsänderung des Widgets ist ungültig.",
 		stateTooLarge: "Der Zustand des Widgets wäre größer als 1 MiB.",
+		downloadTitle: "Diese Datei speichern?",
+		downloadText: "Das Widget möchte eine Datei auf deinem Gerät speichern.",
+		downloadSize: (bytes: number) => formatBytes(bytes),
+		downloadAct: "Speichern",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

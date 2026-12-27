@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { link, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	link,
+	mkdir,
+	mkdtemp,
+	readdir,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
@@ -88,4 +96,37 @@ it("serves only isolated regular files, and stops a reader when the copy is remo
 	} finally {
 		await reader.close();
 	}
+});
+
+it("retires only a deleted session's downloads, including partial copies and open readers", async (t) => {
+	const { dir, canceled, shelf, start } = await setup(t);
+	const complete = start("file.csv");
+	const pending = start("file.csv");
+	const kept = start("file.csv", "other");
+	for (const id of [complete, `${pending}.crdownload`, kept])
+		await writeFile(join(dir, id), "abc");
+	shelf.event({ guid: complete, state: "completed", receivedBytes: 3 }, false);
+	const reader = await shelf.reader("s", complete);
+	t.after(() => reader.close());
+	const clearing = shelf.clearSession("s");
+	await assert.rejects(reader.read(0, 1));
+	await clearing;
+	await shelf.clearSession("s");
+	assert.deepEqual([...canceled], [pending]);
+	assert.deepEqual(shelf.list("s"), []);
+	assert.equal(shelf.list("other")[0]?.id, kept);
+	assert.deepEqual(await readdir(dir), [kept]);
+});
+
+it("can retry cleanup after a filesystem failure without restoring access", async (t) => {
+	const { dir, shelf, start } = await setup(t);
+	const id = start("file.csv");
+	const path = join(dir, id);
+	await mkdir(path);
+	await assert.rejects(shelf.clearSession("s"));
+	await rm(path, { recursive: true });
+	await writeFile(path, "abc");
+	await assert.rejects(shelf.reader("s", id));
+	await shelf.clearSession("s");
+	assert.deepEqual(await readdir(dir), []);
 });

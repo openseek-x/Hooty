@@ -1,15 +1,16 @@
 // Images as references on the feed (a window of 50 entries with screenshots in it weighs 38 MB).
-// An entry with no image and no context edits is sent as the same object; one with images is mapped once per entry, so
-// a commit costs one identity comparison per unchanged entry, and a view whose entries or queue didn't change reuses
-// their last mapping whole. What is never drawn stays off the feed: context edits are left out, a queued write goes as
-// its id and mode, and mentions' expansions (up to 200 KB per input) go as empty blocks that keep their place
-// (`saidParts` reads by position) and say what they held, so the page's context estimate counts what the model got. A
-// system message goes without its text, saying what it held the same way: the prompt holds the agent's instructions and
-// files read where it works, more than a reader of the transcript sees (Session Info shows it to who has Configure).
+// An entry with nothing to change (no image, mention, system message or context edit) is sent as the same object; any
+// other is mapped once, so a commit costs one identity comparison per unchanged entry, and a view whose entries or
+// queue didn't change reuses their last mapping whole. What is never drawn stays off the feed: context edits are left
+// out, a queued write goes as its id and mode, and mentions' expansions (up to 200 KB per input) go as empty blocks
+// that keep their place (`saidParts` reads by position) and say what they held, so the page's context estimate counts
+// what the model got. A system message goes without its text, saying what it held the same way: the prompt holds the
+// agent's instructions and files read where it works, more than a reader of the transcript sees (Session Info shows it
+// to who has Configure).
 
 import { invalid, type JsonValue, mapShared } from "@earendil-works/pi-roam/v1";
 import { inputMentions } from "@earendil-works/pi-roam/v1/harness";
-import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/worker";
+import { type ConversationView, type EntryRecord, getSystemMessageText } from "@earendil-works/pi-roam/v1/worker";
 import type { ImageRef, ImageReference } from "./contract.ts";
 import { imageSize } from "./image-size.ts";
 
@@ -114,7 +115,8 @@ function expansions(entry: { readonly kind: string; readonly data?: unknown } | 
 
 /**
  * A mention's expansion block as the feed sends it: empty text in its place, with what it held for the page's context
- * estimate (the transcript's `conversation-figures.ts` reads `emptied`): a text's characters, or an image.
+ * estimate (the transcript's `conversation-figures.ts` reads `emptied`): a text's characters, or an image. An emptied
+ * system message says its characters in the same field.
  */
 type Emptied = {
 	readonly type: "text";
@@ -136,11 +138,8 @@ function withoutPrompts(model: EntryRecord["model"]): EntryRecord["model"] {
 	if (!model?.some((message) => message.role === "system")) return model;
 	return model.map((message) => {
 		if (message.role !== "system") return message;
-		const { content, sections, ...kept } = message;
-		const base = typeof content === "string" ? content : content.map((block) => block.text).join("\n");
-		// The text as the model reads it (pi-ai's `getSystemMessageText`), for its length.
-		const chars = [base, ...Object.values(sections ?? {})].filter(Boolean).join("\n\n").length;
-		return { ...kept, content: "", emptied: { type: "text", chars } };
+		const { content: _content, sections: _sections, ...kept } = message;
+		return { ...kept, content: "", emptied: { type: "text", chars: getSystemMessageText(message).length } };
 	});
 }
 

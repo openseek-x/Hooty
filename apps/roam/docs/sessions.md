@@ -103,6 +103,9 @@ again. Archiving runs none of these steps. Plugins absent when cleanup runs do n
 
 A plugin that keeps rows by a session contributes such a step (`SessionRemoved`, `/v1/server/sessions`;
 [plugins.md](plugins.md) §7, "Rows of a session or a person go with it"): search, agent-to-agent and version control do.
+A plugin that keeps something outside the stores per session (a folder, a browser profile) learns of its archive,
+restore and removal through `WorkspaceChanges` (`/v1/server`; target-api §8, "Telling plugins"), told for every session
+in an archived or removed project too.
 
 ### Models and locations
 
@@ -852,6 +855,9 @@ Paths under `apps/roam/plugins/`.
   edited by its plugin, `transcript/detail.ts`, `transcript/server.ts`, `transcript/detail-picker.tsx`.
 - Figures from committed state: `transcript/conversation-figures.ts` (`transcriptFigures`, `promptsOf`), drawn by
   `transcript/figures.tsx` (`ConversationFigures`).
+- `MessageFoot` receives the stored author when known. For the reader’s own committed input it also gets the text,
+  time and commands scoped to that entry. The host checks the conversation head again when a rewind is confirmed.
+  `AnswerFoot` can place a branch button in the built-in row. Hooty contributes both controls from `hooty-ui`.
 - Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
   smallest card: `transcript/codemode-card.ts`.
 - Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/mark-read.ts` (`useMarkRead`, `markRead`).

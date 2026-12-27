@@ -1,6 +1,6 @@
-# Hooty 的 macOS 发布通道：手动触发（或 main 有新提交）时，构建带 Hooty 界面的 Hooty.app（public 版），按 ad-hoc
-# 签名打包成 DMG，生成 Sparkle 签名过的 appcast。每个版本的 DMG 和更新说明发布到 `v<版本号>` 的 GitHub Release，
-# appcast 发布到固定预发布 `mac` 的 appcast.xml，作为已安装 Hooty 的更新源（每 4 小时检查一次，自动下载并在退出
+# dev、main 和发往 main 的 PR 先执行只读回归。仅 main 的已验证提交可构建发布版 Hooty.app，按 ad-hoc
+# 签名打包成 DMG，生成 Sparkle 签名过的 appcast。版本 Release 保存 DMG、配套的签名清单和更新说明，
+# 同一份清单发布到固定预发布 `mac` 的 appcast.xml，作为已安装 Hooty 的更新源（每 4 小时检查一次，自动下载并在退出
 # 或点“Restart to Update”时安装）。
 #
 # 首次使用前，由有仓库权限的人在自己的终端里运行一次 apps/roam-mac/scripts/setup-mac-channel.sh，生成 Sparkle 密钥并
@@ -11,21 +11,76 @@ name: macOS 发布
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+  push:
+    branches: [main, dev]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: mac
+  group: mac-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.verified.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.15.1
+      - name: 安装依赖并检查浏览器环境
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          node scripts/fix-deps.mjs
+          # 浏览器插件使用随应用发布的引擎。外层网页和 MV3 扩展测试需要完整的 Chrome for Testing。
+          read -r version engine digest <<<"$(node --input-type=module -e '
+            import * as pin from "./apps/roam-mac/scripts/pins/chromium.ts";
+            console.log(pin.CHROMIUM_VERSION, pin.CHROMIUM_URL, pin.CHROMIUM_SHA256)')"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --connect-timeout 15 --max-time 300 --retry 2 "$engine" -o shell.zip
+          echo "$digest  shell.zip" | shasum -a 256 -c -
+          ditto -x -k shell.zip .
+          shell="$RUNNER_TEMP/chrome-headless-shell-mac-arm64/chrome-headless-shell"
+          test -x "$shell"
+          echo "HOOTY_CHROMIUM_BIN=$shell" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error --connect-timeout 15 --max-time 300 --retry 2 \
+            "https://storage.googleapis.com/chrome-for-testing-public/$version/mac-arm64/chrome-mac-arm64.zip" -o chrome.zip
+          echo "5e17989f49537c43cc79c976d395f59fdae24d3e5c819922fd7ead662d9ad743  chrome.zip" | shasum -a 256 -c -
+          ditto -x -k chrome.zip .
+          chrome="$RUNNER_TEMP/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+          test -x "$chrome"
+          echo "CHROMIUM_BIN=$chrome" >> "$GITHUB_ENV"
+      - name: 插件、类型、接口及浏览器回归
+        run: npm run check
+      - name: 会话、消息和文件导出回归
+        run: bash scripts/test-followup.sh
+      - name: 记录通过检查的提交
+        id: verified
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.verify.outputs.sha == github.sha
+    permissions:
+      contents: write
     runs-on: macos-26
     timeout-minutes: 90
     env:
+      VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
       PI_VARIANT: public
       PI_FEED_URL: https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml
       MAC_FEED_TAG: mac
@@ -34,8 +89,10 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
         with:
-          # 完整历史和 tag，用于生成更新说明和打版本 tag。
+          ref: ${{ needs.verify.outputs.sha }}
           fetch-depth: 0
+      - name: 核对发布提交
+        run: bash apps/roam-mac/scripts/verify-release-source.sh
 
       - name: 确定版本号
         working-directory: apps/roam-mac
@@ -43,7 +100,10 @@ jobs:
           set -euo pipefail
           # 版本号由已发布的最新 v* tag 自动递增；还没有版本 tag 时用 version.txt 作为第一个版本。
           latest="$(git tag --merged HEAD --list 'v*' --sort=-version:refname | head -1 || true)"
-          if [ -n "$latest" ]; then
+          if [ -n "$latest" ] && [ "$(git rev-parse "$latest^{commit}")" = "$VERIFIED_SHA" ]; then
+            # 恢复在版本标签创建后中断的发布。
+            version="${latest#v}"
+          elif [ -n "$latest" ]; then
             version="$(./scripts/next-version.sh "${latest#v}")"
           else
             version="$(tr -d '[:space:]' < version.txt)"
@@ -118,10 +178,8 @@ jobs:
           set -euo pipefail
           short="$(tr -d '[:space:]' < apps/roam-mac/version.txt)"
           tag="v$short"
-          # 同一版本再构建时，与上次构建的提交比；新版本第一次构建时，与上一个版本 tag 比；没有 tag 时取最近 20 条提交。
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            range="$tag..HEAD"
-          elif prev="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null)"; then
+          # 重试同一提交时也从上一个版本开始生成说明。
+          if prev="$(git describe --tags --abbrev=0 --match 'v*' --exclude "$tag" HEAD 2>/dev/null)"; then
             range="$prev..HEAD"
           else
             range=""
@@ -155,7 +213,7 @@ jobs:
           ./scripts/appcast-github.sh "$bin" build/dist/Hooty.dmg "$PI_FEED_URL" \
             "https://github.com/${MAC_REPO}/releases/download/v${version}/" "$folder" "$RUNNER_TEMP/notes.md"
           if [ -d "$folder" ]; then
-            ./scripts/publish-github.sh "$folder" "$MAC_FEED_TAG" "$MAC_REPO" "$PI_FEED_URL" "$RUNNER_TEMP/notes.md"
+            SPARKLE_BIN="$bin" ./scripts/publish-github.sh "$folder" "$MAC_FEED_TAG" "$MAC_REPO" "$PI_FEED_URL" "$RUNNER_TEMP/notes.md"
           else
             echo "频道已经是最新构建，本次没有发布"
           fi

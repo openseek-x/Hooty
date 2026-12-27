@@ -52,6 +52,10 @@ export class Runs {
 		this.#active.delete(`${session}:${taskId}`);
 		this.#end(value);
 	}
+	endSession(session: string) {
+		for (const run of this.#active.values())
+			if (run.session === session) this.finish(run);
+	}
 	endWorker(session: string, worker: string) {
 		for (const run of this.#active.values())
 			if (run.session === session && run.worker === worker) this.finish(run);

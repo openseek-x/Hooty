@@ -147,9 +147,13 @@ async function view(w: HooksWorld, look: Look): Promise<void> {
 	await w.shows('iframe[data-html-widgets-frame="1"]');
 	await w.shows("[data-html-widgets-newest]");
 	const newest = 'document.querySelector("[data-html-widgets-newest]")';
-	assert.equal(await w.value(`${newest}.innerText`), "Go to newest");
+	// The desktop follows the reader's language. Check which localized label is visible at each width.
+	const full = await w.value(`${newest}.firstElementChild.textContent`);
+	const short = await w.value(`${newest}.lastElementChild.textContent`);
+	assert.ok(full && short && full !== short);
+	assert.equal(await w.value(`${newest}.innerText`), full);
 	await w.page.browser.evaluate(`document.querySelector("[data-html-widgets-view]").style.inlineSize = "228px"`);
-	assert.equal(await w.value(`${newest}.innerText`), "Newest");
+	assert.equal(await w.value(`${newest}.innerText`), short);
 	const older = await w.page.browser.box("[data-html-widgets-older]");
 	const jump = await w.page.browser.box("[data-html-widgets-newest]");
 	assert.ok(jump.y < older.y + older.height, "the jump stays on the version row in a narrow pane");

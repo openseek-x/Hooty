@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { open, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { invalid } from "@earendil-works/pi-roam/v1";
+import { invalid, reportError } from "@earendil-works/pi-roam/v1";
 import type { DownloadInfo } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { safeFileName } from "./policy.ts";
@@ -36,6 +36,7 @@ export class DownloadShelf {
 	readonly #cancel: (guid: string) => Promise<void>;
 	readonly #notify: (session: string) => void;
 	readonly #items = new Map<string, { session: string; info: DownloadInfo }>();
+	readonly #cleanup = new Map<string, { next: number; delay: number }>();
 	constructor(
 		directory: string,
 		cancel: (id: string) => Promise<void>,
@@ -46,11 +47,14 @@ export class DownloadShelf {
 		this.#notify = notify;
 	}
 	get hasItems() {
-		return this.#items.size > 0;
+		for (const { session } of this.#items.values())
+			if (!this.#cleanup.has(session)) return true;
+		return false;
 	}
 	hasOtherSession(session: string) {
 		for (const item of this.#items.values())
-			if (item.session !== session) return true;
+			if (item.session !== session && !this.#cleanup.has(item.session))
+				return true;
 		return false;
 	}
 	list(session: string) {
@@ -131,6 +135,50 @@ export class DownloadShelf {
 				void rm(join(this.#directory, id), { force: true }).catch(() => {});
 		}
 		this.#notify(item.session);
+	}
+	// Disk failures belong to this profile, never to the queue that revokes other sessions.
+	// The host's clock retries while the profile is live. Shutdown and startup sweep the quarantine.
+	retireSession(session: string) {
+		if (this.#cleanup.has(session) || !this.list(session).length) return;
+		this.#startCleanup(session, 1000);
+	}
+	retryCleanup(now: number) {
+		for (const [session, { next, delay }] of this.#cleanup)
+			if (next <= now) this.#startCleanup(session, Math.min(delay * 2, 60_000));
+	}
+	#startCleanup(session: string, delay: number) {
+		this.#cleanup.set(session, { next: Infinity, delay });
+		void this.clearSession(session).then(
+			() => this.#cleanup.delete(session),
+			(error: NodeJS.ErrnoException) => {
+				this.#cleanup.set(session, { next: Date.now() + delay, delay });
+				if (delay === 1000)
+					reportError(
+						"browser: retrying download cleanup",
+						new Error(error.code ?? "filesystem error"),
+					);
+			},
+		);
+	}
+	// Retire only the session's copies, even in an account-wide profile. Block
+	// readers immediately. Late completions are discarded by event().
+	async clearSession(session: string) {
+		const results = await Promise.allSettled(
+			this.list(session).map(async (info) => {
+				const { id, done } = info;
+				// Keep the id for a retry if the filesystem rejects a removal.
+				this.#items.set(id, {
+					session,
+					info: { ...info, state: "canceled", done: true },
+				});
+				if (!done) await this.#cancel(id).catch(() => {});
+				await rm(join(this.#directory, id), { force: true });
+				await rm(join(this.#directory, `${id}.crdownload`), { force: true });
+				this.#items.delete(id);
+			}),
+		);
+		for (const result of results)
+			if (result.status === "rejected") throw result.reason;
 	}
 	async cancel(session: string, id: string) {
 		if (this.#item(session, id).done) throw unavailable();

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	BACKGROUND_CONTEXT as context,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
+import { WorkspaceChanges } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner,
@@ -17,6 +19,70 @@ import { WorkerDesk } from "../contract.ts";
 import { readFileSync } from "node:fs";
 import { plugin, install } from "./setup.ts";
 import { runtime } from "../host/runtime.ts";
+import { scopeOf } from "../host/desk.ts";
+import { computer } from "../plugin.ts";
+
+it("archive ends the old computer run and a delayed restore preserves the new one", async (t) => {
+	const server = await testServer({ plugins: [plugin] }, context);
+	t.after(() => server.close(context));
+	install(server.dataDir);
+	const user = await owner(server, context);
+	const desk = (await server.host.registry(runtime, context)).value;
+	assert.ok(desk);
+	await server.host.root(async (ctx) => {
+		const store = await thingsStore(server.host, ctx);
+		const workspace = await store.makeWorkspace(
+			{
+				kind: SessionWorkspace.name,
+				workspace: store.pi,
+				name: "Quick restore",
+				input: {},
+				by: { kind: "person", person: user.person },
+			},
+			ctx,
+		);
+		const scope = scopeOf(workspace, "1");
+		assert.equal(desk.owner(scope, { op: "enable" }), "ok");
+		assert.ok(desk.begin(scope, "old"));
+		const archive = (archived: boolean) =>
+			store.setArchived({ parent: store.pi, workspace, archived }, ctx);
+		// makeWorkspace returns before the session's post-commit hook has settled.
+		for (let i = 0; ; i++) {
+			try {
+				await archive(true);
+				break;
+			} catch (error) {
+				if (
+					i === 200 ||
+					!(error instanceof Error) ||
+					!error.message.includes("still being made")
+				)
+					throw error;
+				await delay(10);
+			}
+		}
+		assert.equal(desk.view(scope).running, false);
+		await archive(false);
+		assert.ok(desk.begin(scope, "new"));
+		const handler = (
+			await server.host.registry(WorkspaceChanges, ctx)
+		).value.get(computer.name)?.value;
+		assert.ok(handler);
+		await handler.changed(
+			{
+				change: "restored",
+				top: workspace,
+				workspaces: [{ workspace, kind: SessionWorkspace.name }],
+			},
+			ctx,
+		);
+		assert.equal(desk.view(scope).running, true);
+		assert.equal(
+			(await desk.invoke(scope, "old", { op: "status" })).status,
+			"stopped",
+		);
+	}, context);
+});
 
 it("private instance: no web approval endpoint, no person can invoke worker tools, sharing revokes access", async () => {
 	const server = await testServer({ plugins: [plugin] }, context);

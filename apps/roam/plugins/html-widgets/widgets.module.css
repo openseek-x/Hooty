@@ -64,6 +64,24 @@
 	color: var(--semantic-color-text-negative);
 }
 
+/* The file asked about: the whole name, wrapped, never cut (its end is its kind), then its size. */
+.download {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+}
+
+.downloadName {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+
+.downloadSize {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 .frame {
 	display: block;
 	inline-size: 100%;

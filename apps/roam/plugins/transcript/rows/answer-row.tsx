@@ -7,19 +7,20 @@ import { CopyButton, IconButton, TextReveal } from "@earendil-works/elanor-react
 import type { EntryId } from "@earendil-works/pi-durable";
 import { type EpochMs, epochOf } from "@earendil-works/pi-roam/v1";
 import { type AssistantMessage, ReplyIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { answerOf } from "../content.ts";
 import { AnswerFoot } from "../contract.web.ts";
 import { type MessageTime, useMessageTime } from "../message-time.ts";
 import { messages } from "../messages.ts";
 import type { Reveal } from "../reveals.ts";
+import { branchAction, RevisionContext } from "../revision.ts";
 import { type AnswerRowOf, answerKey } from "../rows.ts";
 import type { ShownTracker } from "../shown.ts";
 import { useStreamingAnswer, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
 import { AnswerFootImpl } from "./answer-foot.tsx";
-import { ActionTip, ForkButton, keepFocus } from "./message-actions.tsx";
+import { ActionTip, keepFocus } from "./message-actions.tsx";
 import styles from "./rows.module.css";
 
 /**
@@ -151,7 +152,7 @@ function Foot(props: {
 			answer={answer}
 			arrived={arrived}
 			BuiltIn={AnswerFootImpl}
-			forkButton={props.entry === undefined ? null : <ForkButton entry={props.entry} />}
+			branch={branchAction(use(RevisionContext), props.entry)}
 			copy={
 				<ActionTip label={t("copyAnswer")}>
 					<CopyButton

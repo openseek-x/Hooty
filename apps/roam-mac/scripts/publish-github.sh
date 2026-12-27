@@ -1,18 +1,23 @@
 #!/bin/bash
 # Publishes what scripts/appcast-github.sh made to GitHub releases: the new DMG (with the release notes) as a normal
 # release of the version's tag `v<short version>` (from <folder>/version), and the appcast alone to the rolling
-# prerelease <feed tag> (`mac`), whose feed URL installed apps follow. The version release keeps its own DMG; the feed
+# prerelease <feed tag> (`mac`), whose feed URL installed apps follow. The version keeps the DMG and its signed
+# appcast together so a retry can verify both original assets without replacing a public build. The feed
 # release keeps only appcast.xml (old *.dmg and *.delta assets there are removed). Creates each release when missing: the
 # version release at the built commit (in a git checkout), the feed release as a prerelease so GitHub's `latest` is the
 # version release. Then checks that the feed at <feed URL> serves the bytes just uploaded and names the new build (the
 # asset CDN can answer the old bytes for a moment, so it tries for up to 100 s).
 #
-# With <notes file> (markdown) it becomes the version release's notes. In a git checkout it also tags the built commit
-# `v<short version>` (from <folder>/version), moving the tag if the same version was built again, and pushes it.
+# The checked commit must still be main. Resuming a public release needs SPARKLE_BIN and SPARKLE_PRIVATE_KEY
+# for sign_update --verify, just as in appcast-github.sh. Never move an existing tag.
 #
 #   ./scripts/publish-github.sh <folder> <feed tag> <repo> <feed URL> [<notes file>]
 set -euo pipefail
 unset CDPATH
+sparkle_key="${SPARKLE_PRIVATE_KEY:-}"
+unset SPARKLE_PRIVATE_KEY
+export -n sparkle_key
+sparkle_key="${sparkle_key%$'\n'}"
 [ $# = 4 ] || [ $# = 5 ] || {
 	echo "usage: publish-github.sh <folder> <feed tag> <repo> <feed URL> [<notes file>]" >&2
 	exit 1
@@ -43,12 +48,6 @@ fi
 [[ "$feed" =~ ^https://[^/]+/.+/appcast\.xml$ ]] || fail "$feed is no https appcast URL"
 command -v gh >/dev/null || fail "gh is not installed"
 
-# The built commit, when in a git checkout: the version release's tag is made there.
-head=""
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-	head="$(git rev-parse HEAD)" || fail "cannot read HEAD"
-fi
-
 upload=()
 while IFS= read -r name; do
 	[ -n "$name" ] || continue
@@ -56,31 +55,64 @@ while IFS= read -r name; do
 	[ -f "$folder/$name" ] || fail "$folder/$name is missing"
 	upload+=("$name")
 done <"$folder/upload"
-[ "${#upload[@]}" -gt 0 ] || fail "upload is empty"
-# The appcast is uploaded last, after the DMG is there.
-case " ${upload[*]} " in
-	*" appcast.xml "*) ;;
-	*) fail "upload does not name appcast.xml" ;;
-esac
+[ "${#upload[@]}" = 2 ] && [ "${upload[1]}" = appcast.xml ] || fail "expected one DMG and appcast.xml"
+dmg="${upload[0]}"
+[[ "$dmg" == "Hooty-$short.dmg" || "$dmg" == "Hooty-Dev-$short.dmg" ]] || fail "unexpected DMG $dmg"
+appcast="$folder/appcast.xml"
+read_item() {
+	local row
+	row="$(/usr/bin/python3 -I "$(dirname "$0")/appcast-feed.py" "$1")" || fail "invalid appcast"
+	[[ "$row" != *$'\n'* ]] || fail "expected a single appcast item"
+	IFS=$'\t' read -r kind build url length signature _ <<<"$row"
+	[[ "$kind" = item && "$build" =~ ^[0-9]{12}$ ]] || fail "invalid appcast build"
+	[[ "$url" = "https://github.com/$repo/releases/download/$version_tag/$dmg" ]] || fail "unexpected DMG URL"
+}
+read_item "$appcast"
+newest="$build"
 
-# The version's release: a normal release, so GitHub's latest release is this version.
-if ! gh release view "$version_tag" -R "$repo" >/dev/null 2>&1; then
-	args=(release create "$version_tag" -R "$repo" --title "Hooty $short")
-	[ -z "$head" ] || args+=(--target "$head")
+# No side effects before the checks. A competing tag at another commit rejects the push.
+bash "$(dirname "$0")/verify-release-source.sh"
+git push origin "$VERIFIED_SHA:refs/tags/$version_tag" || fail "cannot reserve $version_tag for $VERIFIED_SHA"
+
+# Keep a new version in draft until all its assets are present.
+if ! draft="$(gh release view "$version_tag" -R "$repo" --json isDraft -q .isDraft)"; then
+	args=(release create "$version_tag" -R "$repo" --verify-tag --draft --title "Hooty $short")
 	if [ -n "$notes" ]; then
 		args+=(--notes-file "$notes")
 	else
 		args+=(--notes "Hooty macOS $short")
 	fi
 	gh "${args[@]}" >/dev/null || fail "cannot create the release $version_tag"
+	draft="$(gh release view "$version_tag" -R "$repo" --json isDraft -q .isDraft)" || fail "cannot check $version_tag"
 fi
 
-# The version release gets the DMG (the appcast lives in the feed release).
-for name in "${upload[@]}"; do
-	[ "$name" != "appcast.xml" ] || continue
-	gh release upload "$version_tag" "$folder/$name" -R "$repo" --clobber >/dev/null ||
-		fail "cannot upload $name to $version_tag"
-done
+if [ "$draft" = true ]; then
+	gh release upload "$version_tag" "$folder/$dmg" "$appcast" -R "$repo" --clobber >/dev/null ||
+		fail "cannot upload the draft assets to $version_tag"
+	args=(release edit "$version_tag" -R "$repo" --draft=false)
+	if [ -n "$notes" ]; then args+=(--notes-file "$notes"); fi
+	gh "${args[@]}" >/dev/null || fail "cannot publish $version_tag"
+elif [ "$draft" = false ]; then
+	# Rebuilding the same commit need not reproduce the DMG byte for byte. Only the original
+	# signed pair may repair the rolling channel. Verify before parsing or publishing anything.
+	[ -n "$sparkle_key" ] && [ -x "${SPARKLE_BIN:-}/sign_update" ] || fail "missing Sparkle verifier"
+	recovery="$(mktemp -d "$folder/recovery.XXXXXX")"
+	trap 'rm -rf "$recovery"' EXIT
+	gh release download "$version_tag" -R "$repo" --dir "$recovery" --pattern "$dmg" --pattern appcast.xml ||
+		fail "cannot recover the signed assets from $version_tag"
+	verify() {
+		printf '%s' "$sparkle_key" | "$SPARKLE_BIN/sign_update" --ed-key-file - --verify -- "$@" >/dev/null ||
+			fail "invalid signature on $(basename "$1")"
+	}
+	appcast="$recovery/appcast.xml"
+	verify "$appcast"
+	read_item "$appcast"
+	[ "$build" = "$newest" ] || fail "public build differs from the tested build"
+	[[ "$length" =~ ^[0-9]+$ ]] && [ "$length" -eq "$(wc -c <"$recovery/$dmg")" ] || fail "public DMG length mismatch"
+	verify "$recovery/$dmg" "$signature"
+else
+	fail "unknown release state for $version_tag"
+fi
 
 # The feed release: the rolling prerelease whose appcast installed apps follow.
 if ! gh release view "$feed_tag" -R "$repo" >/dev/null 2>&1; then
@@ -88,16 +120,14 @@ if ! gh release view "$feed_tag" -R "$repo" >/dev/null 2>&1; then
 		--notes "Hooty macOS 的自动更新源，由 GitHub Actions 自动更新，请不要手动修改。" >/dev/null ||
 		fail "cannot create the feed release $feed_tag"
 fi
-gh release upload "$feed_tag" "$folder/appcast.xml" -R "$repo" --clobber >/dev/null ||
+gh release upload "$feed_tag" "$appcast" -R "$repo" --clobber >/dev/null ||
 	fail "cannot upload appcast.xml to $feed_tag"
 
 # The feed GitHub serves is the one just made.
-newest="$(/usr/bin/python3 -I "$(dirname "$0")/appcast-feed.py" "$folder/appcast.xml" | awk -F '\t' 'NR == 1 { print $2 }')"
-[[ "$newest" =~ ^[0-9]{12}$ ]] || fail "$folder/appcast.xml names no build"
 served=0
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
 	if curl -sSL --max-time 60 -H 'Cache-Control: no-cache' -A 'hooty-release/publish' -o "$folder/served.xml" \
-		"$feed" && cmp -s "$folder/served.xml" "$folder/appcast.xml"; then
+		"$feed" && cmp -s "$folder/served.xml" "$appcast"; then
 		served=1
 		break
 	fi
@@ -117,18 +147,3 @@ while IFS= read -r name; do
 	gh release delete-asset "$feed_tag" "$name" -R "$repo" -y >/dev/null ||
 		fail "cannot remove the old asset $name from $feed_tag"
 done < <(gh release view "$feed_tag" -R "$repo" --json assets -q '.assets[].name')
-
-# The version release's notes: the commits this build adds.
-if [ -n "$notes" ]; then
-	gh release edit "$version_tag" -R "$repo" --notes-file "$notes" >/dev/null ||
-		fail "cannot update the notes of $version_tag"
-fi
-
-# The version tag points at the built commit (moved when the same version is built again).
-if [ -n "$head" ]; then
-	git tag -f "$version_tag" HEAD >/dev/null || fail "cannot make the tag $version_tag"
-	git push --force origin "refs/tags/$version_tag" >/dev/null 2>&1 || fail "cannot push the tag $version_tag"
-	echo "publish-github: tagged $version_tag"
-else
-	echo "publish-github: not a git checkout, skipping the tag $version_tag" >&2
-fi

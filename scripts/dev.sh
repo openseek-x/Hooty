@@ -29,8 +29,8 @@ case "${1:-}" in
     # 没有 Chromium 时浏览器测试会跳过并说明。
     run=(node --conditions=source --disable-warning=ExperimentalWarning --test --test-force-exit)
     "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-timeout=60000 plugins/hooty-ui/test/*.test.tsx & parts=$!
-    # 上游默认跳过浏览器测试，要显式打开。
-    PI_ROAM_BROWSER_TESTS=${CHROMIUM_BIN:+1} "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-timeout=60000 plugins/hooty-ui/test/*.test.ts plugins/hooty-browser/test/*.test.ts scripts/browser-backup.test.mjs & pages=$!
+    # 同时启动太多独立的 Chrome 实例会让视频连接和扩展页面导航超时。
+    PI_ROAM_BROWSER_TESTS=${CHROMIUM_BIN:+1} "${run[@]}" --import @earendil-works/pi-roam/v1/testing/register --test-concurrency=2 --test-timeout=60000 plugins/hooty-ui/test/*.test.ts plugins/hooty-browser/test/*.test.ts scripts/browser-backup.test.mjs & pages=$!
     failed=0
     for job in "$types" "$roam" "$deps" "$names" "$parts" "$pages"; do wait "$job" || failed=1; done
     # 能不改上游就不改，必须改的在这里一眼看全，并按上游的格式规则检查。

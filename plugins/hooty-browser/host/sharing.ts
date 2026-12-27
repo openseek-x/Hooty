@@ -182,6 +182,16 @@ export class Sharing {
 		for (const grant of this.#active.values())
 			if (grant.until <= now) this.#host.takeControl(grant.session, grant.tab);
 	}
+	endSession(session: string) {
+		for (const [code, pending] of this.#pending) {
+			if (pending.session !== session) continue;
+			this.#pending.delete(code);
+			clearTimeout(pending.timer);
+			pending.device.close();
+		}
+		for (const grant of this.#active.values())
+			if (grant.session === session) this.stop(grant.tab);
+	}
 	dispose() {
 		for (const tab of this.#active.keys()) this.stop(tab);
 		for (const { timer, device } of this.#pending.values()) {

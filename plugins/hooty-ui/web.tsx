@@ -6,9 +6,11 @@ import { TitleBarView, type TitleBarViewProps } from "@earendil-works/pi-roam/v1
 import { CodingRailSections, RailFootView, SessionHere, SessionRowMark } from "@earendil-works/pi-roam/v1/web/coding";
 import { SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
+	AnswerFoot,
 	ComposerFooterView,
 	type ComposerFooterViewProps,
 	composerPart,
+	MessageFoot,
 	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect } from "react";
@@ -16,6 +18,7 @@ import { approvals } from "./approval.tsx";
 import chat from "./chat.module.css";
 import { StartHint } from "./hint.tsx";
 import { Mark, Working } from "./marks.tsx";
+import { AnswerActions, SentActions } from "./message-actions.tsx";
 import { messages } from "./messages.ts";
 import { ModePicker } from "./mode-picker.tsx";
 import { Notifier, NotifyNudge } from "./notify.tsx";
@@ -35,6 +38,8 @@ import { AskingReader, RowMark } from "./waiting.tsx";
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	self.contribute(Components, [
+		componentOf(MessageFoot, SentActions),
+		componentOf(AnswerFoot, AnswerActions, { replaces: true }),
 		componentOf(TitleBarView, TitleBar, { replaces: true }),
 		componentOf(RailFootView, RailFoot, { replaces: true }),
 		componentOf(SessionRowMark, RowMark, { replaces: true }),

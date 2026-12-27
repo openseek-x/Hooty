@@ -19,6 +19,7 @@ import {
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { createContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Message } from "./chips.tsx";
+import type { BranchAction, SentInput } from "./contract.web.ts";
 import { conversationDraft, draftStoreOf } from "./draft.ts";
 import { messages } from "./messages.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -41,6 +42,32 @@ type Commands = {
 	readonly ready: () => Actions | undefined;
 };
 export const RevisionContext = createContext<Commands | undefined>(undefined);
+
+/** Give a renderer authority over one entry only, never the writable feed or the draft store. */
+export function branchAction(actions: Commands | undefined, entry: EntryId | undefined): BranchAction | undefined {
+	if (!actions?.canFork || entry === undefined) return undefined;
+	return { button: actions.button, fork: () => void actions.ready()?.fork?.(entry) };
+}
+
+export function revisionAction(
+	actions: Commands | undefined,
+	entry: EntryId,
+	message: () => Message,
+): SentInput["revision"] {
+	if (!actions) return undefined;
+	return {
+		button: actions.button,
+		edit: () => actions.ready()?.edit(entry, message()),
+		prepareRewind: () => {
+			const through = actions.ready()?.through;
+			if (through === undefined) return undefined;
+			return async () => {
+				const live = actions.ready();
+				if (live?.through === through) await live.rewind(entry);
+			};
+		},
+	};
+}
 
 function useCommands(actions: Actions | undefined) {
 	const current = useRef(actions);

@@ -6,23 +6,23 @@
 import { IconButton, Message } from "@earendil-works/elanor-react";
 import type { EntryId } from "@earendil-works/pi-durable";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
-import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { INPUT_ENTRY, type InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
-import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
-import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type EntryRecord, useComponent } from "@earendil-works/pi-roam/v1/web";
 import { Fragment, type ReactNode, use, useCallback, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
+import { saidValue } from "../chips.tsx";
 import { imagesOf, type ShownMention, saidOf, sentAtOf, textOf } from "../content.ts";
-import { MessageFoot, SenderLine } from "../contract.web.ts";
+import { MessageFoot, type MessageFootProps, SenderLine } from "../contract.web.ts";
 import { MentionChipView } from "../mention-chip.tsx";
 import { useMessageLabels } from "../message-labels.ts";
 import { useMessageTime } from "../message-time.ts";
 import { messageParts, plainText, type QuotedLine } from "../quote-text.ts";
+import { branchAction, RevisionContext, revisionAction } from "../revision.ts";
 import { type Sender, SendersContext, senderOf } from "../senders.ts";
 import { TranscriptContext } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
-import { SentActions } from "./message-actions.tsx";
 import styles from "./rows.module.css";
 
 /**
@@ -30,7 +30,6 @@ import styles from "./rows.module.css";
  * person, marked as said to the people here.
  */
 export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readonly expand?: object | undefined }) {
-	const shared = use(TranscriptContext);
 	const senders = use(SendersContext);
 	const labels = useMessageLabels();
 	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
@@ -38,7 +37,6 @@ export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readon
 	return (
 		<UserMessage
 			expand={expand}
-			sentEntry={sender.kind === "reader" && entry.kind === INPUT_ENTRY ? entry.id : undefined}
 			footer={entry.kind === ChatEntry.kind ? labels.chat : undefined}
 			sender={sender}
 			text={textOf(content)}
@@ -48,11 +46,9 @@ export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readon
 			// The main agent's messages to a subagent (`main` as it wrote, whichever is main now) are instructions, shown
 			// whole there; another agent's message is output, Markdown under Show more.
 			agentOutput={sender.kind === "subagent" && !(author?.kind === "conversation" && author.main === true)}
-			foot={
-				shared === undefined ? null : (
-					<MessageFoot session={shared.session} conversation={shared.conversation} entry={entry.id} />
-				)
-			}
+			entry={entry.id}
+			ownInput={sender.kind === "reader" && entry.kind === INPUT_ENTRY}
+			author={author}
 		/>
 	);
 }
@@ -81,7 +77,6 @@ export function UserMessage(props: {
 	readonly mentions?: readonly ShownMention[] | undefined;
 	readonly images?: ReactNode;
 	readonly sentAt?: EpochMs | undefined;
-	readonly sentEntry?: EntryId | undefined;
 	readonly pending?: boolean;
 	readonly footer?: string | undefined;
 	/** A note in the bubble where a sent message's time goes (a queued run's "Queued (steer)"). */
@@ -92,8 +87,11 @@ export function UserMessage(props: {
 	readonly expand?: object | undefined;
 	/** What it says, drawn by its entry kind's renderer (a drawn input: a page's send), in place of `text`. */
 	readonly body?: ReactNode;
-	/** What a plugin draws under it (`MessageFoot`). */
-	readonly foot?: ReactNode;
+	/** The entry it is stored as, which a plugin may draw something under (`MessageFoot`); none while on its way. */
+	readonly entry?: EntryId;
+	readonly ownInput?: boolean;
+	/** Who sent it as its entry stores it, for `MessageFoot` (`sender` is how the page draws them). */
+	readonly author?: InputAuthor | undefined;
 }) {
 	const labels = useMessageLabels();
 	const time = useMessageTime();
@@ -150,7 +148,7 @@ export function UserMessage(props: {
 					<SaidText mentions={props.mentions ?? NO_MENTIONS} text={props.text} />
 				</Message.Text>
 			)}
-			{sent === undefined || props.sentEntry !== undefined ? null : (
+			{sent === undefined ? null : (
 				<Message.Info>
 					{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
 					{own ? <Message.Status /> : null}
@@ -178,26 +176,66 @@ export function UserMessage(props: {
 			data-transcript-user={own ? "own" : sender.kind}
 		>
 			<Message.Bubble className={styles.bubble}>{content}</Message.Bubble>
-			{props.sentEntry !== undefined ? (
-				<Message.Footer className={`${styles.actionsFooter} ${styles.sentFooter}`} data-transcript-sent-footer="">
-					{sent && props.sentAt !== undefined && (
-						<>
-							<Message.Status />
-							<time className={styles.answerTime} dateTime={sent.dateTime} title={sent.label}>
-								<TimeAgo at={props.sentAt} relative />
-							</time>
-						</>
-					)}
-					<SentActions entry={props.sentEntry} text={props.text} mentions={props.mentions ?? NO_MENTIONS} />
-				</Message.Footer>
-			) : props.footer === undefined && actions === undefined ? null : (
+			{props.footer === undefined && actions === undefined ? null : (
 				<Message.Footer className={actions === undefined ? undefined : styles.actionsFooter}>
 					{actions === undefined ? null : <Actions actions={actions} />}
 					{props.footer}
 				</Message.Footer>
 			)}
-			{props.foot}
+			{props.entry === undefined ? null : (
+				<Foot
+					entry={props.entry}
+					author={props.author}
+					input={
+						props.ownInput
+							? {
+									text: props.text,
+									mentions: props.mentions ?? NO_MENTIONS,
+									time: sent && props.sentAt !== undefined ? { ...sent, at: props.sentAt } : undefined,
+								}
+							: undefined
+					}
+				/>
+			)}
 		</Message.Root>
+	);
+}
+
+/** What a plugin draws under stored message `entry` by `author` (`MessageFoot`), below its bubble; nothing without one. */
+function Foot({
+	entry,
+	author,
+	input,
+}: Pick<MessageFootProps, "entry" | "author"> & {
+	readonly input:
+		| {
+				readonly text: string;
+				readonly mentions: readonly ShownMention[];
+				readonly time: NonNullable<MessageFootProps["input"]>["time"];
+		  }
+		| undefined;
+}) {
+	const actions = use(RevisionContext);
+	const shared = use(TranscriptContext);
+	const isFilled = useComponent(MessageFoot) !== undefined;
+	if (shared === undefined || !isFilled) return null;
+	return (
+		<div className={styles.messageFoot}>
+			<MessageFoot
+				session={shared.session}
+				conversation={shared.conversation}
+				entry={entry}
+				author={author}
+				input={
+					input && {
+						text: input.text,
+						time: input.time,
+						branch: branchAction(actions, entry),
+						revision: revisionAction(actions, entry, () => saidValue(input.text, input.mentions)),
+					}
+				}
+			/>
+		</div>
 	);
 }
 

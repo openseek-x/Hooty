@@ -280,6 +280,10 @@
 		--semantic-number-opacity-message-pending: 0.88;
 	}
 
+	[data-transcript-user="own"]:has([data-transcript-sent-footer]) > :first-child > :last-child:has(> time) {
+		display: none;
+	}
+
 	/* 没有操作栏的消息，时间仍浮在气泡左边。 */
 	[data-transcript-user="own"] > :first-child > :last-child:has(> time) {
 		position: absolute;
@@ -401,5 +405,50 @@
 
 	:root:root .mode svg:first-child {
 		display: none;
+	}
+}
+
+.sentFooter {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-icon-secondary);
+	max-inline-size: 100%;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.messageActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	margin: 0;
+	gap: 0;
+}
+
+.messageActions svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.messageActions > * {
+	position: relative;
+	margin: 0;
+	min-inline-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--semantic-dimension-size-small);
+}
+
+.messageActions > :not(:disabled, :hover, :focus-visible, :active) {
+	opacity: var(--semantic-number-opacity-message-pending);
+}
+
+@media (pointer: coarse) {
+	.messageActions {
+		gap: var(--semantic-dimension-space-gap-small);
+	}
+	.messageActions > * {
+		min-block-size: var(--semantic-dimension-size-x-large);
 	}
 }

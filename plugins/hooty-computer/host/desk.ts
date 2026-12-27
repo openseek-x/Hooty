@@ -223,7 +223,9 @@ export class Desk {
 		return book;
 	}
 	private record(scope: string, kind: string) {
-		const book = this.book(scope);
+		// An async reply can outlive session removal. Never recreate a deleted book.
+		const book = this.books.get(scope);
+		if (!book) return;
 		book.events = [{ kind, at: Date.now() }, ...book.events.slice(0, 11)];
 		this.notify();
 	}
@@ -307,6 +309,7 @@ export class Desk {
 	begin(scope: string, run: string) {
 		if (this.runs.has(scope) || (this.directory && this.runs.size > 0))
 			return false;
+		this.book(scope);
 		this.runs.set(scope, run);
 		this.notify();
 		return true;
@@ -321,6 +324,25 @@ export class Desk {
 		this.resetDirectory();
 		if (this.writer?.scope === scope) this.release();
 		this.notify();
+	}
+	// A worker can be gone while a resumption bookmark survives. Include those
+	// scopes too. Application-level grants belong to the owner, not a session.
+	endSession(session: string, removed: boolean) {
+		// begin() and owner() create a book before any scoped resources.
+		const prefix = `[${JSON.stringify(session)},`;
+		for (const scope of this.books.keys()) {
+			if (!scope.startsWith(prefix)) continue;
+			this.checkpoints.delete(scope);
+			this.lastTarget.delete(scope);
+			this.issuing.delete(scope);
+			const run = this.runs.get(scope);
+			if (run) this.end(scope, run);
+			this.surfaces.end(scope);
+			this.apps.end(scope);
+			if (this.writer?.scope === scope) this.release();
+			if (this.pilotScope === scope) this.dropPilot();
+			if (removed) this.books.delete(scope);
+		}
 	}
 	revoke() {
 		this.allowed = false;

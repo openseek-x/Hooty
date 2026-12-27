@@ -16,8 +16,10 @@ import {
 	givesTo,
 	RolePersons,
 	ServerRuntime,
+	WorkspaceChanges,
 } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ComputerTools, verbs, WorkerDesk } from "./contract.ts";
 import { Desk, scopeOf } from "./host/desk.ts";
 import { bindDesktop, takeDesktop } from "./host/desktop.ts";
@@ -55,6 +57,17 @@ export default defineFacet((host) => {
 	contribute(host, computer.id("service"), (self) => {
 		const desk = new Desk(self.registry(ServerRuntime).value.dataDir);
 		self.contribute(runtime, desk);
+		self.contribute(WorkspaceChanges, {
+			owner: computer.name,
+			leaving: ({ workspace, kind }) => {
+				if (kind === SessionWorkspace.name) desk.endSession(workspace, false);
+			},
+			changed: async ({ change, workspaces }) => {
+				if (change !== "removed") return;
+				for (const { workspace, kind } of workspaces)
+					if (kind === SessionWorkspace.name) desk.endSession(workspace, true);
+			},
+		});
 		// Removing a guest later must not silently resurrect the previous app grant.
 		const people = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
 		// RolePersons isn't live during activation. Read the current identity

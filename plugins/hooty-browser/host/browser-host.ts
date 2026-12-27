@@ -13,11 +13,16 @@ import {
 	forbidden,
 	invalid,
 	type PiRoamPrincipal,
+	reportError,
 	untilAborted,
 	uuidv7,
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+	ServerRuntime,
+	WorkspaceChanges,
+} from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type {
 	ActInput,
 	ActResult,
@@ -130,6 +135,25 @@ export function serveHost(host: FacetHost<PiRoamPrincipal>): void {
 		const published = self.writable<RunningBrowsers>(RESTARTING);
 		const browserHost = new BrowserHost(runtime.value.dataDir, published);
 		self.contribute(RunningBrowsersRegistry, published);
+		self.contribute(WorkspaceChanges, {
+			owner: browserPlugin.name,
+			leaving: ({ workspace, kind }) => {
+				if (kind === SessionWorkspace.name)
+					void browserHost
+						.endSession(workspace, false)
+						.catch((error) =>
+							reportError("browser: ending the previous session", error),
+						);
+			},
+			changed: async ({ change, workspaces }) => {
+				if (change !== "removed") return;
+				const closing: Promise<void>[] = [];
+				for (const { workspace, kind } of workspaces)
+					if (kind === SessionWorkspace.name)
+						closing.push(browserHost.endSession(workspace, true));
+				await Promise.all(closing);
+			},
+		});
 		self.onLive(async (ctx) => {
 			browserHost.start();
 			await untilAborted(ctx);
@@ -335,6 +359,7 @@ export class BrowserHost {
 	readonly #locked = new Set<string>();
 	readonly #closing = new Map<string, Promise<void>>();
 	readonly #opening = new Map<string, number>();
+	readonly #openingTabs = new Set<{ session: string; cancelled: boolean }>();
 	#otherSession(profile: ProfileRuntime, session: string) {
 		return (
 			profile.downloads.hasOtherSession(session) ||
@@ -531,6 +556,30 @@ export class BrowserHost {
 	checkRun(session: string, taskId: string, run: string) {
 		this.#runs.check(session, taskId, run);
 	}
+	// Revoke synchronously, before waiting for Chromium. A profile can contain
+	// personal tabs belonging to other sessions; never stop it as a whole here.
+	async endSession(session: string, removed: boolean) {
+		for (const opening of this.#openingTabs)
+			if (opening.session === session) opening.cancelled = true;
+		this.sharing.endSession(session);
+		const closing: Promise<void>[] = [];
+		for (const tab of this.#tabs.values()) {
+			if (tab.session !== session) continue;
+			this.#takeControl(tab);
+			if (removed || tab.profile.kind === "task") {
+				closing.push(this.#closeTab(tab));
+			} else {
+				for (const viewer of tab.viewers) viewer.sendJson({ type: "closed" });
+				tab.viewers.clear();
+				closing.push(this.#stopScreencast(tab));
+			}
+		}
+		this.#runs.endSession(session);
+		if (removed)
+			for (const profile of this.#profiles.values())
+				if (profile.kind !== "task") profile.downloads.retireSession(session);
+		await Promise.all(closing);
+	}
 	#revoke(run: Run) {
 		for (const tab of this.#tabs.values()) {
 			if (tab.session !== run.session) continue;
@@ -562,6 +611,7 @@ export class BrowserHost {
 		}
 		this.sharing.expire(now);
 		for (const profile of this.#profiles.values()) {
+			profile.downloads.retryCleanup(now);
 			if (profile.tabs.size || profile.downloads.hasItems) {
 				profile.idleSince = undefined;
 				continue;
@@ -1732,12 +1782,27 @@ export class BrowserHost {
 	}
 
 	async #openTab(options: OpenedTab): Promise<TabRuntime> {
+		const opening = { session: options.session, cancelled: false };
+		this.#openingTabs.add(opening);
+		try {
+			return await this.#startTab(options, opening);
+		} finally {
+			this.#openingTabs.delete(opening);
+		}
+	}
+
+	async #startTab(
+		options: OpenedTab,
+		opening: { cancelled: boolean },
+	): Promise<TabRuntime> {
 		if (this.#disposed)
 			throw invalid("args", "browser: host is stopping", {
 				message: messages.message("restarting"),
 			});
 		const profile = await this.#ensureProfile(options.kind, options.profileId);
-		if (this.#disposed || profile.disposed)
+		if (opening.cancelled && profile.kind === "task" && !profile.tabs.size)
+			await this.#disposeProfile(profile, true);
+		if (this.#disposed || profile.disposed || opening.cancelled)
 			throw new Error("browser: stopping");
 		profile.idleSince = undefined;
 		const initial =
@@ -1796,12 +1861,15 @@ export class BrowserHost {
 			if (
 				profile.disposed ||
 				this.#disposed ||
+				opening.cancelled ||
 				(options.creatorRun &&
 					this.#runs.current(options.session, options.creatorRun.taskId) !==
 						options.creatorRun)
 			)
 				throw new Error("browser: ended during startup");
 			await this.#initializeTab(tab, initial);
+			if (opening.cancelled || tab.closed)
+				throw new Error("browser: ended during startup");
 			this.#publishTab(tab);
 			return tab;
 		} catch (error) {

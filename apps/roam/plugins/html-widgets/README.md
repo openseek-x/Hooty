@@ -24,7 +24,7 @@ widget can do, the agents' tools and who may do what.
 ## For agents
 
 `pi__html_widgets__widget` (behind code mode; read `api("pi__html_widgets__widget")` before making one: it teaches
-`pi.state`, `pi.presence` and `pi.send`). A `widget` comes from `pi__things__workspace__things` or a make's answer:
+`pi.state`, `pi.presence`, `pi.send` and `pi.download`). A `widget` comes from `pi__things__workspace__things` or a make's answer:
 
 - `make({ workspace?, name, html })`: a widget in your session, or in a place (Editor there), its first version.
   Answers `{ widget, version }`.
@@ -76,11 +76,26 @@ In the widget's script:
   version="…">` with the value. Treat it as that person's words. It rejects for a widget in no session and for a
   person who may not send to its agents.
 
+- `const saved = await pi.download(blob, name)` saves a file for the person (a `Blob` or `File` of any size, handed over
+  as it is: its bytes go to no server): Pi asks them with the file's name and size, and only their **Save** starts the
+  download. Answers `true` once it started, `false` when they cancelled. It rejects for anything but a Blob and a
+  string, while another file of the widget waits for an answer, and while the widget is behind another pane. Call it
+  from a button's press. `name` is cleaned (no path, control or bidi characters, at most 200 bytes, its extension
+  kept). `<a download>`, file pickers and the share sheet stay blocked by the sandbox.
+
+  ```js
+  save.onclick = async () => {
+    const saved = await pi.download(new Blob([csv], { type: "text/csv" }), "table.csv");
+    save.textContent = saved ? "Saved" : "Save";
+  };
+  ```
+
 ## For people
 
 - Open a widget from its place, a link, or where the agent showed it beside the transcript. The bar above the frame
   steps through the versions ("Version 3", "Go to newest" or "Newest" in a narrow pane). While the newest is shown
   the frame follows new versions, and the bar counts the errors it hit.
+- When a widget asks to save a file, check the name and size. Only **Save** starts the download. Changing versions cancels the question.
 - The frame stays loaded while another pane shows; moving its pane to another group reloads it.
 - **+ New** → Widget makes one from HTML you paste.
 - What a widget sends shows in the transcript as your message: the widget's chip, its version and the value as JSON.

@@ -20,7 +20,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { collect } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, InputAuthor, Location } from "@earendil-works/pi-roam/v1/harness";
 import type {
 	MentionAvailability,
 	MentionScope,
@@ -154,7 +154,7 @@ export const ComposerFooterView = transcriptWeb.component<ComposerFooterViewProp
  * `dateTime` for a `<time>` and `label` in the reader's words, `null` where an entry has none; `quote`: quotes it into
  * the host's composer, `null` where the host offers no quoting; `arrived`: it was written in while it showed, so the
  * built-in foot fades in after its last letter), the built-in pieces drawn from that data (`copy`, Elanor's copy button
- * with its tooltip; `forkButton`; `quoteButton`; `timeNode`), and `BuiltIn`, the built-in foot. The foot's element, its spacing
+ * with its tooltip; `quoteButton`; `timeNode`), and `BuiltIn`, the built-in foot. The foot's element, its spacing
  * from the text above and its layout are its own: nothing around it adds any.
  */
 export type AnswerFootProps = {
@@ -162,6 +162,9 @@ export type AnswerFootProps = {
 	readonly time: { readonly dateTime: string; readonly label: string } | null;
 	readonly quote: (() => void) | null;
 	readonly arrived: boolean;
+	/** Available only for a committed answer the reader may branch from. */
+	readonly branch?: BranchAction | undefined;
+	/** An optional button a replacement places in the built-in row before Copy. */
 	readonly forkButton?: ReactNode;
 	readonly copy: ReactNode;
 	readonly quoteButton: ReactNode | null;
@@ -435,17 +438,45 @@ export type SenderLineProps = { readonly sender: MessageSender };
  */
 export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line");
 
-/** What `MessageFoot` is placed with: a stored message to the agent, or one said to the people here, by its entry. */
+/** A button binds to the transcript's live disabled state without subscribing every stored row to streaming. */
+export type BranchAction = {
+	readonly button: Ref<HTMLButtonElement>;
+	readonly fork: () => void;
+};
+
+/** Operations scoped to this input. Confirmation captures a head, so later messages cannot be lost. */
+export type SentInput = {
+	readonly text: string;
+	readonly time: { readonly at: EpochMs; readonly label: string; readonly dateTime: string } | undefined;
+	readonly branch: BranchAction | undefined;
+	readonly revision:
+		| {
+				readonly button: Ref<HTMLButtonElement>;
+				readonly edit: () => void;
+				readonly prepareRewind: () => (() => Promise<void>) | undefined;
+		  }
+		| undefined;
+};
+
+/**
+ * What `MessageFoot` is placed with: a stored message by its entry, whoever sent it: to the agent (a person's, another
+ * agent's, a plugin's), or said to the people here (chat mode). `author`: who sent it, a chat message's its person; the
+ * stored value, one object for the entry's life. `undefined` for a message Pi Roam wrote no author of: Durable's own (a
+ * hook that has the agent go on) and one of another plugin's entry kind, whose data only that plugin reads.
+ */
 export type MessageFootProps = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly entry: EntryId;
+	readonly author: InputAuthor | undefined;
+	/** The reader's own committed input only. Chat, plugin sends and queued messages never acquire these commands. */
+	readonly input?: SentInput | undefined;
 };
 
 /**
  * The place under a stored message's bubble, empty as built in: a plugin fills it (what the message cost, say). What it
- * draws brings its own spacing and is a row of the message's grid (`grid-column: 1 / -1` for its whole width). None
- * under a message queued or on its way.
+ * draws stands on the bubble's side, as wide as it is (`align-self: stretch` for the row's whole width), and brings its
+ * own spacing. None under a message queued or on its way. One plugin fills it: a second one's is reported.
  */
 export const MessageFoot = transcriptWeb.component<MessageFootProps>("message-foot");
 

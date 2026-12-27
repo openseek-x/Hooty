@@ -95,6 +95,34 @@ it("stopping cancels only this run, rejects late reads and does not require a ha
 	desk.end(scope, "a");
 	assert.equal((await observe("next")).status, "observed");
 });
+it("archiving cancels all conversations and pending consent in one session; deletion forgets its state", async (t) => {
+	const { desk, observe, act, edit, view, review, decide } = create(t);
+	const sibling = scopeOf("local-2", "1");
+	assert.ok(desk.begin(sibling, "c"));
+	desk.owner(scope, { op: "enable" });
+	edit("原稿");
+	const { snapshot } = await observe();
+	assert.ok(snapshot);
+	const pending = act(snapshot, { kind: "submit" });
+	const consent = await review();
+	desk.endSession("local", false);
+	assert.equal((await pending).status, "stopped");
+	assert.equal(decide(consent.id), "stale");
+	assert.equal((await observe()).status, "stopped");
+	assert.equal(desk.view(other).running, false);
+	assert.equal(view().text, "原稿");
+	assert.equal(view().receipt, 0);
+	assert.equal(
+		(await desk.invoke(sibling, "c", { op: "observe" })).status,
+		"observed",
+	);
+	desk.endSession("local", true);
+	desk.endSession("local", true);
+	assert.equal(view().text, "");
+	assert.deepEqual(view().events, []);
+	assert.equal(desk.view(sibling).running, true);
+	assert.equal(desk.view(sibling).allowed, true);
+});
 it("a manual step ends access for the current execution without pausing the device", async (t) => {
 	const { desk, observe, view } = create(t);
 	desk.owner(scope, { op: "enable" });

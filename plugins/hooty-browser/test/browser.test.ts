@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync, globSync } from "node:fs";
+import { mkdir, mkdtemp, rename, rm, rmdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,7 +14,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { WebSocket } from "@earendil-works/pi-roam/v1/server";
+import { WebSocket, WorkspaceChanges } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -48,6 +49,7 @@ import {
 	safeFileName,
 } from "../host/policy.ts";
 import { publicAddress, taskNetwork } from "../host/task-network.ts";
+import { browserPlugin } from "../plugin.ts";
 
 it("binds grants to one conversation; taking over invalidates agent visibility and old user input", () => {
 	const control = new ControlArbiter("27", true);
@@ -257,6 +259,136 @@ async function fixture(t: TestContext) {
 	assert.ok(addr && typeof addr !== "string");
 	return `http://127.0.0.1:${addr.port}`;
 }
+
+it(
+	"workspace notifications revoke only the archived session, preserving the shared personal profile",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const url = await fixture(t);
+		const server = await testServer(
+			{ plugins: [join(import.meta.dirname, "..")] },
+			context,
+		);
+		t.after(() => server.close(context));
+		const user = await owner(server, context);
+		const host = liveHost(
+			await until(
+				await server.host.registry(RunningBrowsersRegistry, context),
+				(v) => v.kind === "live",
+				within("browser host", context),
+			),
+		);
+		await server.host.root(async (ctx) => {
+			const store = await thingsStore(server.host, ctx);
+			const make = (name: string) =>
+				store.makeWorkspace(
+					{
+						workspace: store.pi,
+						kind: SessionWorkspace.name,
+						name,
+						input: {},
+						by: { kind: "person", person: user.person },
+					},
+					ctx,
+				);
+			const first = await make("First");
+			const second = await make("Second");
+			for (const session of [first, second]) {
+				host.beginRun(session, "1", "worker", "run");
+				const tab = await host.userOpen(
+					session,
+					user.person,
+					`${url}/remember`,
+				);
+				host.handOff(session, tab.tab, "1", tab.epoch, tab.documentRev);
+			}
+			host.library.save(user.person, "bookmarks", `${url}/`, "keep");
+			let disconnected = false;
+			host.sharing.wait(first, user.person, {
+				sendJson() {},
+				sendFrame() {},
+				close() {
+					disconnected = true;
+				},
+			});
+			const firstTabs = () => host.tabsOf(first, user.person);
+			const archive = (archived: boolean) =>
+				store.setArchived(
+					{ parent: store.pi, workspace: first, archived },
+					ctx,
+				);
+			await archive(true);
+			assert.ok(disconnected);
+			assert.throws(() => host.checkRun(first, "1", "run"));
+			assert.equal(firstTabs()[0]?.holder, "user");
+			await archive(false);
+			host.beginRun(first, "1", "worker", "new");
+			const handler = (
+				await server.host.registry(WorkspaceChanges, ctx)
+			).value.get(browserPlugin.name)?.value;
+			assert.ok(handler);
+			await handler.changed(
+				{
+					change: "restored",
+					top: first,
+					workspaces: [{ workspace: first, kind: SessionWorkspace.name }],
+				},
+				ctx,
+			);
+			host.checkRun(first, "1", "new");
+			assert.deepEqual(host.agentList(first, "1"), []);
+			// Keep the first session's quarantine path busy while the next deletion is delivered.
+			const tab = firstTabs()[0].tab;
+			await host.userNavigate(first, tab, `${url}/payload-direct`);
+			const download = async () => (await host.downloads(first, tab))[0];
+			for (let i = 0; i < 120 && !(await download())?.done; i++)
+				await delay(20);
+			const file = await download();
+			assert.equal(file?.state, "completed");
+			const paths = globSync(`browser/**/${file.id}`, { cwd: server.dataDir });
+			assert.equal(paths.length, 1);
+			const path = join(server.dataDir, paths[0]);
+			const partial = `${path}.crdownload`;
+			await rename(path, partial);
+			await mkdir(path);
+			await store.removeWorkspace({ workspace: first }, ctx);
+			for (let i = 0; i < 200 && firstTabs().length; i++) await delay(10);
+			assert.deepEqual(firstTabs(), []);
+			host.checkRun(second, "1", "run");
+			assert.equal(host.agentList(second, "1").length, 1);
+			assert.equal(host.library.hasBookmark(user.person, `${url}/`), true);
+			const again = await host.userOpen(second, user.person, `${url}/remember`);
+			assert.match((await host.userText(second, again.tab)).text, /known/);
+			await store.removeWorkspace({ workspace: second }, ctx);
+			for (let i = 0; i < 200 && host.tabsOf(second, user.person).length; i++)
+				await delay(10);
+			assert.deepEqual(host.tabsOf(second, user.person), []);
+			assert.ok(existsSync(partial));
+			await rmdir(path);
+			for (let i = 0; i < 300 && existsSync(partial); i++) await delay(20);
+			assert.equal(existsSync(partial), false);
+		}, context);
+	},
+);
+
+it(
+	"ending a session during task profile startup cannot publish a late tab",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "hooty-startup-"));
+		const host = new BrowserHost(dir, { set() {} });
+		host.start();
+		t.after(async () => {
+			await host.dispose();
+			await rm(dir, { recursive: true, force: true });
+		});
+		host.beginRun("s", "1", "worker", "run");
+		const opening = host.agentOpen("s", "1", "https://task.invalid/");
+		await host.endSession("s", false);
+		await assert.rejects(opening, /stopping/);
+		assert.deepEqual(host.agentList("s", "1"), []);
+	},
+);
 
 it(
 	"updates a tab title after an in-page change without navigation or another history write",
@@ -2227,6 +2359,10 @@ it(
 			assert.deepEqual(dim, [219, 108, true]);
 			if (process.env.HOOTY_BROWSER_SHOT)
 				await b.screenshot(`${process.env.HOOTY_BROWSER_SHOT}-annotated.png`);
+			// The side pane can finish loading before the conversation mounts its attachment target.
+			await b.wait(
+				`document.querySelector('[data-coding-session] [data-message]')?.isContentEditable && !!document.querySelector('[data-coding-session] [data-composer-attach]')`,
+			);
 			await b.click("[data-ask-hooty]");
 			await b.wait(
 				`!!document.querySelector('[data-mention-type="pi.files.file"], [data-reference-panel] [role=alert], [data-upload=failed]')`,

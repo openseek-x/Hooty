@@ -1,6 +1,6 @@
 // Korean catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import { formatBytes, formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -27,5 +27,9 @@ export const catalog = {
 		tooLarge: "위젯 크기가 2 MiB를 넘게 됩니다.",
 		stateRefused: "위젯의 상태 변경이 올바르지 않습니다.",
 		stateTooLarge: "위젯의 상태 크기가 1 MiB를 넘게 됩니다.",
+		downloadTitle: "이 파일을 저장할까요?",
+		downloadText: "위젯이 기기에 파일을 저장하려고 합니다.",
+		downloadSize: (bytes: number) => formatBytes(bytes),
+		downloadAct: "저장",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

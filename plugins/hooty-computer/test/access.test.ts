@@ -152,6 +152,7 @@ for (const event of [
 	"revoked",
 	"identity changed",
 	"run ended",
+	"session deleted",
 	"manual step",
 	"system permission",
 	"locked",
@@ -186,6 +187,9 @@ for (const event of [
 			case "run ended":
 				desk.end(scope, "r");
 				break;
+			case "session deleted":
+				desk.endSession("owner", true);
+				break;
 			case "manual step":
 				await desk.invoke(scope, "r", {
 					op: "request_user",
@@ -202,6 +206,8 @@ for (const event of [
 				break;
 		}
 		assert.deepEqual(await waiting, { status: expected });
+		if (event === "session deleted")
+			assert.deepEqual(desk.view(scope).events, []);
 		decision.resolve({ status: "granted", port });
 		await new Promise<void>((done) => setImmediate(done));
 		assert.equal(desk.view(scope).allowed, false);

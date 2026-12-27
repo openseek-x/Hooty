@@ -1,4 +1,4 @@
-// The built-in `AnswerFoot` shows Fork, Copy, Quote when available, and the time below a finished answer.
+// The built-in `AnswerFoot` shows Copy, Quote when available, and the time below a finished answer.
 
 import type { AnswerFootProps } from "../contract.web.ts";
 import styles from "./rows.module.css";

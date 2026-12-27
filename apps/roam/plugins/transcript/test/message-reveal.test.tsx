@@ -84,7 +84,7 @@ it("previews a turn outside the drawn window, jumps to it and keeps the reader t
 	const view = await scroller();
 	await w.page.screen.findByText("Question 2");
 	await w.page.loaded();
-	assert.equal(document.querySelector("[data-turn-navigation]"), null, "short conversations have no marks");
+	assert.ok(document.querySelector("[data-turn-navigation]") === null, "short conversations have no marks");
 	for (let i = 3; i <= 18; i++) await append(i);
 	await waitFor(() => assert.equal(document.querySelectorAll("[data-turn]").length, 18));
 	// Reopen at the tail so the first question is no longer drawn.
@@ -93,7 +93,7 @@ it("previews a turn outside the drawn window, jumps to it and keeps the reader t
 	w.show();
 	const reopened = await scroller();
 	const first = await w.page.screen.findByRole("button", { name: "Question 1" });
-	assert.equal(reopened.querySelector(`[data-scroll-anchor="entry:${first.getAttribute("data-turn")}"]`), null);
+	assert.ok(reopened.querySelector(`[data-scroll-anchor="entry:${first.getAttribute("data-turn")}"]`) === null);
 	await w.page.user.hover(first);
 	const card = await waitFor(() => {
 		const preview = document.querySelector("[data-turn-preview]");

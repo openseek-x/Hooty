@@ -14,7 +14,8 @@ export const extension = join(
 	"../../../extensions/hooty-chrome",
 );
 export async function extensionBrowser(t: TestContext) {
-	const executable = findChromium();
+	// The embedded headless shell used by the inner browser cannot load MV3.
+	const executable = process.env.CHROMIUM_BIN || findChromium();
 	if (!executable) throw Error("No Chromium for extension testing");
 	const profile = await mkdtemp(join(tmpdir(), "hooty-mv3-"));
 	const child = spawn(

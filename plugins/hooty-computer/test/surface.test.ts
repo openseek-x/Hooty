@@ -683,6 +683,21 @@ it("no substitution of object, operation, window, control receipt or delivery re
 	}
 });
 
+it("archive removes resumption bookmarks left after a run ends, preserving the owner's app grant", async (t) => {
+	const { desk, a, grant, use } = host(t, async () => listing);
+	await grant(a);
+	assert.equal((await use({ op: "open", app: a })).status, "opened");
+	assert.equal(
+		(await desk.invoke(scope, "r1", { op: "request_user", reason: "请处理" }))
+			.status,
+		"needs_user",
+	);
+	desk.endSession("owner", false);
+	assert.ok(desk.begin(scope, "next"));
+	assert.equal((await use({ op: "resume" }, "next")).status, "no_checkpoint");
+	assert.ok(desk.view(scope).allowed);
+});
+
 it("an unreadable security label halts before mutation and permits only a fresh lookup on a new turn", async (t) => {
 	const log: string[] = [];
 	const {

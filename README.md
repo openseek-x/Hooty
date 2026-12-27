@@ -32,7 +32,9 @@ npm run stop     # 只停止 Hooty 开发实例
 |---|---|---|
 | `plugins/transcript/list/plain-list.tsx`、`plain-list.module.css` | WebKit 补入历史消息时保持当前阅读位置，避免长会话首次上滑连跳多屏 | 历史分页和滚动定位由会话列表内部控制 |
 | `plugins/transcript/list/`、`plugins/transcript/transcript-view.tsx` | [长对话左侧的轮次导航](apps/roam/docs/development-records/2026-12-26-长对话轮次导航.md)支持悬停预览、点击跳转和当前位置高亮 | 列表只渲染部分消息，插件拿不到已加载的完整轮次和列表的定位方法 |
-| `plugins/sessions/`、`plugins/transcript/`、`plugins/translations/catalogs/zh-Hans`、`zh-Hant` | 消息下方支持编辑、回到这里和复制。编辑发送后在当前对话替换该条及后续内容，保留原草稿，不回滚文件 | 消息行没有操作扩展点，`plugins/harness/` 和会话进程在同一事务中更新模型上下文与可见记录 |
+| `src/things/`、`src/api/v1/server.ts` | 归档、恢复、移除工作区后，通过 `WorkspaceChanges` 通知插件。浏览器与 Computer Use 按会话清理控制权和临时资源 | 事件要与工作区变更一起提交，插件只负责消费通知 |
+| `plugins/html-widgets/` | Widget 可用 `pi.download(blob, name)` 申请导出，显示文件名和大小，由用户确认。保留历史版本选择 | 沙箱只允许宿主页下载，需扩展双方的消息协议 |
+| `plugins/sessions/`、`plugins/transcript/` | Hooty 在 `MessageFoot` 和 `AnswerFoot` 中绘制操作栏。编辑发送会替换该条及后续内容，保留原草稿，文件不回滚 | 框架提供发送者和仅针对本条消息的操作，服务端仍在同一事务中更新模型上下文与可见记录 |
 | `plugins/sessions/` | 用户消息和 AI 回复下方的「从这里分叉」新建独立会话，继承原会话的共享或私有状态，只保留截至所选消息（含）的历史和模型上下文。侧边栏可分别进入。共用工作目录，不复制文件、不重跑工具 | 原生分支只在同一会话内，新增服务端协调两个会话进程传递历史，按原权限创建副本 |
 | `plugins/home/server.ts` | 全新安装默认打开新会话 | 上游只允许在没设置过时占位，插件抢不过自带首页 |
 | `plugins/coding/rail-sections.tsx` | 侧边栏先列项目，再列会话 | 列表顺序写死，用样式调会和键盘顺序对不上 |
@@ -79,15 +81,17 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 - 上游根目录 `package.json` 里的 `typescript`、`@biomejs/biome`、`@types/node` 换了版本时，这里的也要跟着换。
 - `upstream` 分支只保留上游内容，导入脚本会清空 Google AI Ultra 的两个上游 OAuth 固定值，避免它们进入历史。合并时保留 Hooty 从服务环境读取客户端配置的实现。
 - Google AI Ultra 模型登录需要为本应用配置已获准的 Google 桌面 OAuth 客户端。通过服务的密钥管理工具注入 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID` 和 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET`，重启服务后生效。两个值默认都为空，缺任一项时该模型登录会提示未配置。请勿写入代码、日志或版本库。更换客户端后需重新登录该模型。此配置与 Hooty 云账号登录分开。
-- 有 3 个官方改动还没发版，已经提前合进来，内容和官方一致。升级到包含它们的版本时，这几处有冲突就用官方的：
-  - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：能看会话的人不再收到系统提示词。
+- 以下改动已提前采用上游实现。同步新版本时保留 Hooty 的兼容扩展。
+  - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：会话阅读者只能看到系统提示词的字符数。按 `getSystemMessageText` 合并正文和分节后计数。
   - [`c2e4c26cb`](https://github.com/earendil-works/pi/commit/c2e4c26cbe35fb019247e9bf0e651d6d8f353a9c)：AI 要有管理员权限才能删除、移走或停用工具集、设置和指令。关掉“继承”的地方不再收到上层的任何规则，包括智能体互通和插件自己的规则；要用就在那里单独显示。
-  - [`e91f707a7`](https://github.com/earendil-works/pi/commit/e91f707a7853839919cf697d57227419dd67a655)：消息下方的插件扩展点 `MessageFoot`，现在还没有用到。
+  - [`e91f707a7`](https://github.com/earendil-works/pi/commit/e91f707a7853839919cf697d57227419dd67a655)：消息底部的扩展点 `MessageFoot`。保留 `author`、`input` 和 `AnswerFoot` 的 `branch` 参数。操作栏在 `plugins/hooty-ui/message-actions.tsx`。
 - 已提前适配上游端口转发 v2（[`09062d6db`](https://github.com/earendil-works/pi/commit/09062d6db9f4ba47febe4885626e47c4ee970a6a)）。转发列表和管理入口跟随机器，AI 工具开关单独保留。首次启动时，插件把旧版配置升级到 v2，保留原有工具开关，移除旧的转发管理权限。禁用工具后，能看到机器的用户仍能看见转发列表。升级前请停机备份实例数据，回退时恢复配套的旧版程序和数据。
 - 以后同步上游端口改动时，保留 Hooty 的限时分享、密码保护、到期撤销和服务端链接过滤。只有具备机器使用权限的所有者才能管理分享，AI 无法替人分享。
 - 上游把组件测试换成了真实浏览器里的 `/v1/testing/component`，没有 `/v1/testing/page` 了。新写的组件测试都用新的。
 - 从旧版 Hooty 升到 1.12.0，第一次打开搜索库会在事务里转换中文分隔符，保留归档会话的索引。升级后要检查普通和归档会话的中文搜索。回退时先停实例并保存新增数据，再从升级前的备份恢复配套的搜索库和 WAL。
 - Hooty 从 npm 安装依赖，生成文件可能与上游源码仓库不同。如果 `host-bridge/test/build` 或 `html-widgets/test/state-bridge` 报生成内容不一致，在 `apps/roam` 下分别运行 `node --conditions=source plugins/host-bridge/spec/fixture/build.ts` 和 `node --conditions=source plugins/html-widgets/build-state-bridge.ts`，核对差异并复测。
+
+首次启用 `WorkspaceChanges` 前停机备份实例。启动时 Chord 注册 v1 通知队列表和持久任务，无须手动执行 SQL。恢复会话后需要重新交还控制权。回退步骤见[会话清理与消息扩展开发记录](apps/roam/docs/development-records/2026-12-27-跟进会话清理与消息扩展.md)。
 
 ### 2026-12-26 升级验证记录
 
@@ -118,13 +122,16 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过；Window
 
 ### macOS 发布通道
 
-`.github/workflows/mac.yml` 在 `main` 有新提交或手动触发时，构建带 Hooty 界面的 `Hooty.app`（`public` 版，bundle id `com.hooty.app`；本地构建用 `dev` 版 `Hooty Dev.app`，bundle id `com.hooty.app.dev`），内置 Node 26.15.1 和本仓库的 Pi Roam，`plugins/hooty-ui` 作为内置插件打进 runtime；ad-hoc 签名并打包成 DMG，生成 Sparkle 签名过的 appcast，发布到 GitHub Release 固定标签 `mac`。已安装的 Hooty 每 4 小时检查一次这个 appcast，自动下载，退出或点“Restart to Update”时安装。
+`.github/workflows/mac.yml` 在推送到 `dev`、`main`，提交到 `main` 的 PR 和手动触发时运行只读检查。先执行 `npm run check`，再执行 `bash scripts/test-followup.sh`。本地复现时把 `CHROMIUM_BIN` 设为完整 Chrome for Testing 的可执行文件，把 `HOOTY_CHROMIUM_BIN` 设为应用同版的 `chrome-headless-shell`。更新内置引擎时同时核对工作流里完整版压缩包的 SHA-256。
+
+只有 `main` 推送或手动选择 `main` 且检查通过时才会发布。构建前和推送版本标签前，脚本要求检查结果、事件提交、检出提交和远端 `main` 一致。发布版为 `Hooty.app`（`public` 版，`com.hooty.app`），开发版为 `Hooty Dev.app`（`dev` 版，`com.hooty.app.dev`）。发布版内置 Node 26.15.1、Pi Roam 和 Hooty 插件。应用每 4 小时检查 Sparkle 签名的 appcast，自动下载更新，退出或点“Restart to Update”时安装。
 
 - 首次使用前，在终端运行一次 `apps/roam-mac/scripts/setup-mac-channel.sh`：在登录钥匙串里为 `hooty-mac` 生成 Sparkle 密钥，把私钥设成仓库密钥 `SPARKLE_PRIVATE_KEY`、公钥设成仓库变量 `MAC_SPARKLE_PUBLIC_KEY`。私钥不要提交，丢了这个密钥所有已装的 Hooty 都收不到更新。
 - 没有 Apple 开发者证书，应用是 ad-hoc 签名的：第一次安装打开时系统会拦截，去“系统设置 → 隐私与安全性”点“仍要打开”。之后的自动更新不再需要这一步。
 - 下载地址：每个版本的 GitHub Release（tag `v<版本号>`，例如 `v0.0.2`）里有对应的 `Hooty-<版本号>.dmg` 和更新说明；固定的预发布 `mac` 只保留 `appcast.xml` 作为 Sparkle 的更新源（`https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml`）。
-- 版本号：自动递增。发布时取最近可达的 `v*` tag（还没有版本 tag 时用 `apps/roam-mac/version.txt`）作为当前版本，按 `x.y.z` 递增：`z` 最大 100、`y` 最大 20、`x` 不限，到上限后进位（例如 `0.0.100` 后是 `0.1.0`，`0.20.100` 后是 `1.0.0`）；构建时把下一个版本写进工作区的 `apps/roam-mac/version.txt`，作为应用版本（`CFBundleShortVersionString`）。每次构建的 `CFBundleVersion` 是提交时间到分钟（UTC），Sparkle 按它判断新旧。发布成功后会给构建的提交打 `v<版本号>` 标签（例如 `v0.0.2`），并把自上次发布以来的提交写成更新说明，放进 GitHub Release 和 appcast（Sparkle 更新时显示）。仓库里的 `version.txt` 是初始版本（当前 `0.0.1`），之后的版本由已发布的 tag 决定。
+- 版本号：自动递增。发布时取最近可达的 `v*` tag（还没有版本 tag 时用 `apps/roam-mac/version.txt`）作为当前版本，按 `x.y.z` 递增：`z` 最大 100、`y` 最大 20、`x` 不限，到上限后进位（例如 `0.0.100` 后是 `0.1.0`，`0.20.100` 后是 `1.0.0`）；构建时把下一个版本写进工作区的 `apps/roam-mac/version.txt`，作为应用版本（`CFBundleShortVersionString`）。每次构建的 `CFBundleVersion` 是提交时间到分钟（UTC），Sparkle 按它判断新旧。上传前先为通过检查的提交创建版本标签。上传中断后可在同一提交重试，不会移动已有标签。DMG 上传成功后发布版本，再更新 appcast。更新说明取上个版本以来的提交。仓库里的 `version.txt` 是初始版本（当前 `0.0.1`），之后的版本由已发布的 tag 决定。
 - 手动发布：在 Actions 里运行“macOS 发布”，或在本地 `gh workflow run mac.yml --ref main`。同一个提交重复运行不会重复发布（版本号是提交时间到分钟）。
+- 发布中断时，在同一提交上重试。草稿会重新上传 DMG 和配套的签名清单 `appcast.xml`。版本已公开时，只读取原有文件，核验两份签名、构建号、下载地址和长度，再用原清单修复 `mac` 更新源。旧版本缺少签名清单或校验失败时停止，保留现有安装包和更新源。
 - 本地复现构建：`node apps/roam-mac/scripts/pieces-hooty.ts --out "$TMPDIR/pieces"`（要用 Node 26.15.1），再在 `apps/roam-mac` 里依次运行 `./scripts/payload.sh "$TMPDIR/pieces"`、`PI_VARIANT=public PI_FEED_URL=… PI_SPARKLE_PUBLIC_KEY=… ./scripts/build-app.sh`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/sign-app.sh "build/Hooty.app"`、`PI_VARIANT=public ./scripts/smoke-app.sh "build/Hooty.app"`、`PI_VARIANT=public DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/dmg.sh "build/Hooty.app"`。
 - 应用名和 bundle id 已改成 Hooty 的（发布版 `Hooty` / `com.hooty.app`，本地开发版 `Hooty Dev` / `com.hooty.app.dev`）；发布后再改 bundle id 已装用户就收不到更新。
 

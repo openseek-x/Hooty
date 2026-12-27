@@ -1,5 +1,6 @@
 // The HTML widgets plugin's texts people see.
 
+import { formatBytes } from "@earendil-works/pi-roam/v1";
 import { htmlWidgetsPlugin } from "./plugin.ts";
 
 /** The HTML widgets plugin's texts, by key. */
@@ -25,5 +26,10 @@ export const messages = htmlWidgetsPlugin.messages({
 		tooLarge: "The widget would be larger than 2 MiB.",
 		stateRefused: "The widget's change of its state isn't valid.",
 		stateTooLarge: "The widget's state would be larger than 1 MiB.",
+		// The question before a file a widget made is saved (`pi.download`): its name and size show under the text.
+		downloadTitle: "Save this file?",
+		downloadText: "The widget wants to save a file to your device.",
+		downloadSize: (bytes: number) => formatBytes(bytes),
+		downloadAct: "Save",
 	},
 });

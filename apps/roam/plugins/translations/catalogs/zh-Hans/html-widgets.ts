@@ -1,6 +1,6 @@
 // Simplified Chinese catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import { formatBytes, formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -27,5 +27,9 @@ export const catalog = {
 		tooLarge: "小组件将超过 2 MiB。",
 		stateRefused: "小组件对其状态的更改无效。",
 		stateTooLarge: "小组件的状态将超过 1 MiB。",
+		downloadTitle: "保存此文件？",
+		downloadText: "小组件想将文件保存到你的设备。",
+		downloadSize: (bytes: number) => formatBytes(bytes),
+		downloadAct: "保存",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
