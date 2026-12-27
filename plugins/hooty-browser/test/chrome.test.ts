@@ -139,6 +139,7 @@ it(
 			assert.equal(await pane.evaluate(width), 0);
 			await settings.close();
 			await target.activate();
+			await target.wait("!document.hidden", "selected tab visible");
 			const grant = await popup();
 			await grant.wait(
 				`!document.querySelector('#grant').hidden`,
@@ -147,9 +148,17 @@ it(
 			if (control)
 				await grant.evaluate(`document.querySelector('#control').click()`);
 			await grant.evaluate(`document.querySelector('#share').click()`);
-			await pane.wait(`${stage}==='shared'&&${width}>0`, "shared pixels");
+			// 扩展会再核对活动标签。等它回复后再切回面板，避免在后台等首帧解码。
+			await grant.wait(
+				`document.querySelector('#grant').hidden`,
+				"extension answered share request",
+			);
 			await grant.close();
 			await pane.activate();
+			await pane.wait(
+				`!document.hidden&&${stage}==='shared'&&${width}>0`,
+				"shared pixels",
+			);
 		};
 		await start(true);
 		const pixel = `document.querySelector('[data-chrome-frame]').getContext('2d').getImageData(70,70,1,1).data`;
