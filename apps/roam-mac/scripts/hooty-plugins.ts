@@ -29,6 +29,7 @@ async function bundleComputer(src: string, dest: string) {
 					"desk.ts",
 					"desktop.ts",
 					"frame.ts",
+					"identity.ts",
 					"interrupt.ts",
 					"native.ts",
 					"runtime.ts",
