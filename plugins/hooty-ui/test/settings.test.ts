@@ -28,6 +28,37 @@ const BACK = "[data-hooty-settings-back]";
 const MENU_SETTINGS = "[data-coding-action='pi.coding.settings']";
 const value = (selector: string) => `${q(selector)}?.value`;
 
+it("另一端删除正在编辑的第一份说明后，未保存的文字不能落到下一份", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(DESKTOP);
+	const b = page.browser;
+	try {
+		const things = await thingsStore(page.server.host, context);
+		const workspace = things.pi;
+		const by = { kind: "person", person: page.as.person } as const;
+		const make = (text: string) =>
+			things.make({ kind: InstructionsKind.name, workspace, by, name: text, input: { text } }, context);
+		const first = await make("第一份");
+		const second = await make("第二份");
+		await page.open("/?app=pi.coding.app&modal=pi.chrome.me/instructions");
+		const original = `[data-hooty-note="${first}"]`;
+		const remaining = `[data-hooty-note="${second}"]`;
+		await b.wait(`${has(original)} && ${has(remaining)}`);
+		await b.type(original, "编辑中的文字");
+		await things.remove({ workspace, thing: first }, context);
+		await b.wait(`!${has(original)} && ${has(remaining)}`);
+		assert.equal(await b.evaluate(value(remaining)), "第二份");
+		await b.escape();
+		await b.wait(`!${has("[data-me]")}`);
+		await page.open("/?app=pi.coding.app&modal=pi.chrome.me/instructions");
+		await b.wait(has(remaining));
+		assert.equal(await b.evaluate(value(remaining)), "第二份");
+		assert.deepEqual(await idsIn(page, workspace, InstructionsKind.name), [second]);
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
 it("电脑：齿轮打开弹窗，各栏都在，说明写了就存、只有一份", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(DESKTOP);
 	const b = page.browser;

@@ -14,7 +14,7 @@
 | `settings.tsx` | 弹窗里的设置：AI（模型、给 AI 的说明、技能、常用提示词、外部工具）和更多（项目设置、Hooty 云、高级） |
 | `project-settings.tsx` | 一个项目自己的几样，和“单独改过的设置” |
 | `settings-parts.tsx` | 上面两个共用的：原地点开条目、返回、同类条目的列表 |
-| `note.tsx` | 写给 AI 的说明，停笔就存，第一次写才新建 |
+| `note.tsx` | 写给 AI 的说明，停笔就存，第一次写才新建。每份说明独立保存草稿 |
 | `settings.module.css` | 弹窗里这些栏目的排版 |
 | `guard-rules.ts` | 哪些命令要先问，识别带引号的 cat 文件输入，定位需要核对的行 |
 | `mode-picker.tsx` | 输入框里的会话审批模式，新会话在首条消息发出前保存选择 |

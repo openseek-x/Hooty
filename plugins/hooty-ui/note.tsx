@@ -65,7 +65,9 @@ const SAVE_AFTER = 800;
 type Queue = { want: string | undefined; last: string; out: boolean; made: InstructionsId | undefined };
 const queues = new WeakMap<Host, Map<string, Queue>>();
 
-function useQueue(host: Host, key: string): Queue {
+function useQueue(host: Host, workspace: WorkspaceId, thing: InstructionsId | undefined): Queue {
+	// 只有新建时没有编号。已有说明即使变成列表第一项也只能接手自己的队列。
+	const key = thing ?? workspace;
 	const queue = useMemo<Queue>(
 		() => queues.get(host)?.get(key) ?? { want: undefined, last: "", out: false, made: undefined },
 		[host, key],
@@ -76,11 +78,13 @@ function useQueue(host: Host, key: string): Queue {
 			all = new Map();
 			queues.set(host, all);
 		}
+		if (thing !== undefined) all.delete(workspace);
 		all.set(key, queue);
 		return () => {
-			if (!queue.out && queue.want === undefined && queue.made === undefined) all.delete(key);
+			if (!queue.out && queue.want === undefined && queue.made === undefined && all.get(key) === queue)
+				all.delete(key);
 		};
-	}, [host, key, queue]);
+	}, [host, key, queue, thing, workspace]);
 	return queue;
 }
 
@@ -105,16 +109,11 @@ function Editor({
 	const stored = useWatch(access?.read?.text);
 	const text = thing === undefined ? "" : stored;
 	const writable = thing === undefined ? makes : access?.edit !== undefined;
-	// 第一份的队列跟着位置走：新建前后是同一个框。
-	const queue = useQueue(host, makes ? workspace : (thing ?? workspace));
-	const [draft, setDraft] = useState(() => queue.want ?? (queue.out ? queue.last : undefined));
-	const [saved, setSaved] = useState(false);
+	const queue = useQueue(host, workspace, thing);
+	const [draft, setDraft] = useState<{ queue: Queue; text: string }>();
+	const [savedFor, setSavedFor] = useState<Queue>();
+	const saved = savedFor === queue;
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const now = useRef(thing);
-	useLayoutEffect(() => {
-		now.current = thing;
-		if (thing !== undefined) queue.made = undefined;
-	}, [thing, queue]);
 
 	const save = async () => {
 		clearTimeout(timer.current);
@@ -125,7 +124,8 @@ function Editor({
 			queue.want = undefined;
 			queue.last = next;
 			const result = await action.overlap(async (ctx) => {
-				const to = now.current ?? queue.made;
+				// 保存开始后另一端可能删除这份说明，不能用当前位置的新编号替代原目标。
+				const to = thing ?? queue.made;
 				if (to !== undefined) await write(host, workspace, to, next, ctx);
 				else if (next.trim() !== "")
 					queue.made = (await makeIn(workspace, InstructionsKind, { name: label, input: { text: next } }, ctx))
@@ -138,7 +138,7 @@ function Editor({
 			}
 		}
 		queue.out = false;
-		setSaved(queue.want === undefined);
+		setSavedFor(queue.want === undefined ? queue : undefined);
 	};
 	const leaving = useRef(save);
 	useLayoutEffect(() => {
@@ -154,8 +154,9 @@ function Editor({
 
 	if (text === undefined) return hold.kind === "failed" ? <ErrorLine text={hold.error} /> : null;
 	// 存好了就跟着最新的走：别人改了，这里也会变。
-	if (draft !== undefined && draft === text && !queue.out && queue.want === undefined) setDraft(undefined);
-	const value = draft ?? text;
+	if (draft && (draft.queue !== queue || (draft.text === text && !queue.out && queue.want === undefined)))
+		setDraft(undefined);
+	const value = draft?.queue === queue ? draft.text : (queue.want ?? (queue.out ? queue.last : text));
 	if (!writable && value === "") return tip === "" ? null : <RowNote>{t("noNote")}</RowNote>;
 	return (
 		<div className={styles.note}>
@@ -167,8 +168,8 @@ function Editor({
 				}}
 				onValueChange={(next: string) => {
 					clearTimeout(timer.current);
-					setDraft(next);
-					setSaved(false);
+					setDraft({ queue, text: next });
+					setSavedFor(undefined);
 					queue.want = next;
 					timer.current = setTimeout(() => void save(), SAVE_AFTER);
 				}}
