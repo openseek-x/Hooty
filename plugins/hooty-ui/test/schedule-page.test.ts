@@ -1,9 +1,10 @@
 // 定时任务的页面：侧边栏“新会话”下面有入口；点开画在编码应用的主区域里（左侧边栏保留），能新建（用简单的频率选项）、启停、看运行记录和删除。
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, epochNow, epochOf, PI_WORKSPACE, until } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, within } from "@earendil-works/pi-roam/v1/testing";
 import { Schedules } from "../schedule.ts";
+import { ScheduleStore } from "../schedule-server.ts";
 import { has, open, q, START } from "./open.ts";
 
 const ENTRY = "[data-hooty-schedules]";
@@ -88,10 +89,34 @@ it("电脑：从侧边栏进入主区域，新建、启停、看记录和删除"
 		await b.click("[data-hooty-schedule-cancel]");
 		await b.wait(has(CARD));
 
-		// 运行记录：还没运行过；返回回到列表。
+		// 页面打开后，服务端新增记录和写回最终状态都要直接可见。
 		await b.click("[data-hooty-schedule-history]");
 		await b.wait(`${has("[data-hooty-schedule-runs]")} && !${has(CARD)}`);
 		assert.ok(!(await b.evaluate(has("[data-hooty-schedule-run]"))));
+		const id = await b.evaluate<string>(`${q("[data-hooty-schedule-runs]")}.dataset.hootyScheduleRuns`);
+		await page.server.host.root(async (ctx) => {
+			const store = await ctx.get(ScheduleStore, {});
+			const at = epochNow();
+			const task = await store.claim(
+				{ id, owner: page.as.person, scheduledFor: at, startedAt: at, status: "fired" },
+				ctx,
+			);
+			assert.ok(task);
+			await b.wait(has("[data-hooty-schedule-run=fired]"));
+			await store.settle(
+				{
+					id,
+					scheduledFor: at,
+					status: "failed",
+					error: "history-update",
+					session: task.session,
+					place: task.place,
+					mode: task.mode,
+				},
+				ctx,
+			);
+			await b.wait(`${q("[data-hooty-schedule-run=failed]")}?.textContent.includes("history-update")`);
+		}, context);
 		await b.click("[data-hooty-schedule-back]");
 		await b.wait(has(CARD));
 
@@ -159,6 +184,48 @@ for (const viewport of [DESKTOP, PHONE]) {
 		},
 	);
 }
+
+it("手机：按需展开更早的运行记录，到末尾后不再显示按钮", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(PHONE);
+	const b = page.browser;
+	try {
+		await page.server.host.root(async (ctx) => {
+			const store = await ctx.get(ScheduleStore, {});
+			const owner = page.as.person;
+			const id = "phone-history";
+			const now = epochNow();
+			const input = {
+				name: "周报",
+				prompt: "本周进展",
+				place: PI_WORKSPACE,
+				mode: "new",
+				cron: "0 8 * * 1",
+				timezone: "UTC",
+				enabled: false,
+			} as const;
+			await store.create({ id, owner, input, nextRunAt: epochOf(0) }, ctx);
+			for (let index = 0; index < 21; index++) {
+				const at = epochOf(now - index);
+				await store.claim({ id, owner, scheduledFor: at, startedAt: at, status: "missed" }, ctx);
+			}
+		}, context);
+		await page.open("/");
+		await b.wait(has(START));
+		await b.click("[data-coding-rail-open]");
+		await b.click(ENTRY);
+		await b.click("[data-hooty-schedule-history]");
+		const more = "[data-hooty-schedule-more]";
+		const count = "document.querySelectorAll('[data-hooty-schedule-run]').length";
+		await b.wait(has(more));
+		assert.equal(await b.evaluate(count), 20);
+		await b.click(more);
+		await b.wait(`${count} === 21`);
+		assert.ok(!(await b.evaluate(has(more))));
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
 
 it("手机：抽屉里也有入口，点开是定时任务页面，返回回到新会话", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(PHONE);

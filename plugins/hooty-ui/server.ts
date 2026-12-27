@@ -2,6 +2,8 @@
 
 import {
 	allow,
+	BACKGROUND_CONTEXT,
+	type Context,
 	constant,
 	defineFacet,
 	deny,
@@ -9,18 +11,22 @@ import {
 	forbidden,
 	method,
 	obj,
+	opt,
 	queries,
 	query,
+	SessionId,
 	str,
 } from "@earendil-works/pi-roam/v1";
 import {
 	callerKey,
 	OwnerAccess,
 	PageHeadScripts,
+	SessionAccess,
 	serveRequestTypes,
 	serveSelections,
-	SessionAccess,
+	Things,
 } from "@earendil-works/pi-roam/v1/server";
+import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { BACK_IN } from "./back-in.ts";
 import {
 	type Choice,
@@ -46,13 +52,14 @@ const Settings = hooty.table("settings", {
 	key: ["name"],
 });
 const MODE = "command-mode";
+const sessionKey = (session: SessionId) => `${MODE}/${session}`;
 
-const SettingsStore = hooty.local("settings-store", {
-	version: 1,
+export const SettingsStore = hooty.local("settings-store", {
+	version: 2,
 	params: {},
 	members: {
 		values: queries(obj({ value: str() }), { of: obj({ name: str() }) }),
-		set: method(obj({ name: str(), value: str() })),
+		set: method(obj({ session: opt(SessionId), value: str() })),
 	},
 });
 
@@ -63,20 +70,35 @@ export default defineFacet((host, self) => {
 	serveSchedules(host);
 	serveSelections(host, [RecentSessions]);
 	self.contribute(PageHeadScripts, { source: BACK_IN, when: "signedOut" });
+	self.contribute(SessionRemoved, async (session, ctx) => {
+		await (await ctx.get(SettingsStore, {})).set({ session, value: "inherit" }, ctx);
+	});
 	host.serve(SettingsStore, (_params, own) => {
 		const rows = own.table(Settings);
+		const things = own.get(Things, {});
+		const write = (name: string, value: string, ctx: Context) =>
+			own.tx(async (tx) => {
+				if (value === "inherit") tx.delete(rows, { name });
+				else tx.put(rows, { name, value });
+				return null;
+			}, ctx);
 		return {
 			values: own.queries(
 				rows,
 				{ reads: ["value"], map: ({ value }) => ({ value }) },
 				{ of: ({ name }: { name: string }) => query(Settings).where((row) => eq(row.name, name)) },
 			),
-			set: (row, ctx) =>
-				own.tx(async (tx) => {
-					if (row.value === "inherit") tx.delete(rows, { name: row.name });
-					else tx.put(rows, row);
-					return null;
-				}, ctx),
+			set: async ({ session, value }, ctx) => {
+				if (session === undefined) return write(MODE, value, ctx);
+				const name = sessionKey(session);
+				await write(name, value, ctx);
+				// 删除回调可能先于这次写入。提交后再查一次，归档中的会话仍保留设置。
+				if (value !== "inherit") {
+					const found = await things.archivedOf({ workspaces: [session] }, BACKGROUND_CONTEXT);
+					if (found.length === 0) await write(name, "inherit", BACKGROUND_CONTEXT);
+				}
+				return null;
+			},
 		};
 	});
 	host.serve(
@@ -95,7 +117,7 @@ export default defineFacet((host, self) => {
 						throw forbidden("hooty: only an owner changes the command mode", {
 							message: messages.message("askOwnerOnly"),
 						});
-					await store.set({ name: MODE, value: mode }, ctx);
+					await store.set({ value: mode }, ctx);
 					return null;
 				},
 			};
@@ -113,7 +135,7 @@ export default defineFacet((host, self) => {
 		SessionMode,
 		({ session }, principal, _admitted, own) => {
 			const store = own.get(SettingsStore, {});
-			const name = `${MODE}/${session}`;
+			const name = sessionKey(session);
 			const global = own.liveQuery(store.values.of, { name: MODE }, { first: 1 });
 			const row = own.liveQuery(store.values.of, { name }, { first: 1 });
 			const defaultMode = own.derive([global], ([{ rows }]) => modeOf(rows[0]?.value));
@@ -132,7 +154,7 @@ export default defineFacet((host, self) => {
 						throw forbidden("hooty: only an owner changes the session mode", {
 							message: messages.message("askOwnerOnly"),
 						});
-					await store.set({ name, value: mode }, ctx);
+					await store.set({ session, value: mode }, ctx);
 					return null;
 				},
 			};

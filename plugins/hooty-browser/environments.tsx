@@ -1,35 +1,15 @@
 import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Environment } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane.module.css";
 import type { BrowserAccess } from "./stream.ts";
 
-export function useEnvironments(
-	browser: BrowserAccess | undefined,
-	revision: number,
-	refresh: string,
-) {
-	const { overlap } = useAction(browser);
-	const [items, set] = useState<Environment[]>([]);
-	useEffect(() => {
-		if (!browser) return;
-		let active = true;
-		void overlap((ctx) => browser.environments({}, ctx)).then((result) => {
-			if (active && result.kind === "done") set(result.value.items);
-		});
-		return () => {
-			active = false;
-		};
-	}, [browser, overlap, revision, refresh]);
-	return items;
-}
 export type EnvironmentProps = {
 	browser: BrowserAccess;
 	items: Environment[];
 	active?: string;
 	choose: (id?: string) => void;
-	refresh: () => void;
 };
 type Intent =
 	| { kind: "new" }
@@ -39,7 +19,6 @@ export function Environments({
 	items,
 	active,
 	choose,
-	refresh,
 }: EnvironmentProps) {
 	const { t } = useMessages(messages);
 	const { run, pending, error } = useAction(browser);
@@ -58,10 +37,7 @@ export function Environments({
 					ctx,
 				),
 			);
-			if (result.kind === "done") {
-				begin();
-				refresh();
-			}
+			if (result.kind === "done") begin();
 		} else {
 			if (intent.kind === "remove" && label !== intent.item.label) return;
 			const result = await run((ctx) =>
@@ -74,10 +50,7 @@ export function Environments({
 					ctx,
 				),
 			);
-			if (result.kind === "done") {
-				begin();
-				refresh();
-			}
+			if (result.kind === "done") begin();
 		}
 	}
 	const action =

@@ -306,6 +306,7 @@ export class BrowserHost {
 	readonly #profiles = new Map<string, ProfileRuntime>();
 	readonly #tabs = new Map<TabId, TabRuntime>();
 	readonly #watchers = new Map<string, Set<() => void>>();
+	readonly #profileWatchers = new Set<() => void>();
 	#disposed = false;
 	readonly sharing = new Sharing(this);
 	#nextSweep = Date.now() + 3600_000;
@@ -457,7 +458,15 @@ export class BrowserHost {
 			: [...tasks, ...named];
 		return { profile, tasks, profiles };
 	}
+	/** 管理页只在打开、手动刷新或清理后重新测量目录。 */
 	async data(session: string, owner: string): Promise<BrowserData> {
+		return this.summary(
+			session,
+			owner,
+			await bytesIn(this.#personalFolder(owner)),
+		);
+	}
+	summary(session: string, owner: string, bytes: number): BrowserData {
 		const { profile, tasks, profiles } = this.#environments(session, owner);
 		return {
 			personal: !!profile,
@@ -472,7 +481,7 @@ export class BrowserHost {
 			exits: this.#exits,
 			history: this.library.count(owner, "history"),
 			bookmarks: this.library.count(owner, "bookmarks"),
-			bytes: await bytesIn(this.#personalFolder(owner)),
+			bytes,
 		};
 	}
 	async manage(session: string, owner: string, action: ManageAction) {
@@ -666,6 +675,7 @@ export class BrowserHost {
 		this.#disposed = true;
 		clearInterval(this.#timer);
 		this.sharing.dispose();
+		this.#profileWatchers.clear();
 		this.library.close();
 		// Chord may already have detached the writable when the facet goes away.
 		try {
@@ -709,6 +719,20 @@ export class BrowserHost {
 			.filter((tab) => this.hasTab(session, tab.id, owner))
 			.map((tab) => this.#rowOf(tab))
 			.sort((a, b) => (a.tab < b.tab ? -1 : a.tab > b.tab ? 1 : 0));
+	}
+
+	/** 命名环境跨会话共用。只在环境、标签或下载集合变化时更新统计，不监听画面和加载进度。 */
+	watchData(owner: string, changed: () => void) {
+		const stop = this.library.watch(owner, changed);
+		this.#profileWatchers.add(changed);
+		return () => {
+			stop();
+			this.#profileWatchers.delete(changed);
+		};
+	}
+
+	#profilesChanged() {
+		for (const changed of this.#profileWatchers) changed();
 	}
 
 	/** Calls `changed` when a tab of `session` changes; returns the unsubscribe. */
@@ -1745,7 +1769,8 @@ export class BrowserHost {
 			downloads: new DownloadShelf(
 				downloadsDir,
 				(guid) => runtime.cdp.send<void>("Browser.cancelDownload", { guid }),
-				(session) => {
+				(session, change) => {
+					if (change === "contents") this.#profilesChanged();
 					const downloads = profile.downloads.list(session);
 					for (const id of profile.tabs) {
 						const tab = this.#tabs.get(id);
@@ -1758,6 +1783,7 @@ export class BrowserHost {
 			disposed: false,
 		};
 		this.#profiles.set(key, profile);
+		this.#profilesChanged();
 		runtime.process.once("exit", () => {
 			if (!profile.disposed) this.#exits++;
 			void this.#disposeProfile(profile, kind === "task").catch(() => {});
@@ -1844,6 +1870,7 @@ export class BrowserHost {
 		};
 		this.#tabs.set(id, tab);
 		profile.tabs.add(id);
+		this.#profilesChanged();
 		profile.sessions.set(attached.sessionId, id);
 		try {
 			if (
@@ -2039,6 +2066,7 @@ export class BrowserHost {
 		tab.abort?.abort();
 		this.#tabs.delete(tab.id);
 		tab.profile.tabs.delete(tab.id);
+		this.#profilesChanged();
 		tab.profile.sessions.delete(tab.sessionId);
 		for (const viewer of tab.viewers) viewer.sendJson({ type: "closed" });
 		tab.viewers.clear();
@@ -2072,6 +2100,7 @@ export class BrowserHost {
 	}
 	async #stopProfile(profile: ProfileRuntime, removeDir: boolean) {
 		this.#profiles.delete(profile.key);
+		this.#profilesChanged();
 		for (const tabId of profile.tabs) {
 			const tab = this.#tabs.get(tabId);
 			if (tab === undefined) continue;
@@ -2358,6 +2387,7 @@ export class BrowserHost {
 		};
 		this.#tabs.set(id, tab);
 		profile.tabs.add(id);
+		this.#profilesChanged();
 		profile.sessions.set(attached.sessionId, id);
 		await this.#initializeTab(tab);
 		this.#publishTab(tab);
@@ -2370,6 +2400,7 @@ export class BrowserHost {
 		tab.abort?.abort();
 		this.#tabs.delete(tab.id);
 		tab.profile.tabs.delete(tab.id);
+		this.#profilesChanged();
 		tab.profile.sessions.delete(tab.sessionId);
 		for (const viewer of tab.viewers) viewer.sendJson({ type: "closed" });
 		tab.viewers.clear();

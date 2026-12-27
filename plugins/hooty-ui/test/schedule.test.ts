@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, it } from "node:test";
 import {
 	type Ctx,
@@ -35,7 +36,7 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { RUNS_KEPT, type ScheduleInput, Schedules, type ScheduleView } from "../schedule.ts";
+import { RUNS_KEPT, ScheduleHistory, type ScheduleInput, Schedules, type ScheduleView } from "../schedule.ts";
 import { checkDue, ScheduleStore } from "../schedule-server.ts";
 
 const HOOTY = join(import.meta.dirname, "..");
@@ -119,7 +120,7 @@ async function waitRow(id: string, done: (row: ScheduleView) => boolean, what: s
 async function moveNextRun(id: string, at: number): Promise<void> {
 	await asServer(async (ctx) => {
 		const store = await ctx.get(ScheduleStore, {});
-		const row = await store.get({ id }, ctx);
+		const row = await store.get({ id, owner: owner.person }, ctx);
 		assert.ok(row !== null);
 		await store.update(
 			{
@@ -175,6 +176,7 @@ it("只有主人能管理；内容不对直接拒绝", async () => {
 		assert.deepEqual(list.rows, []);
 		assert.equal(s.editable.value, false);
 		await assert.rejects(s.create(input(), ctx), refusedWith("forbidden", "scheduleOwnerOnly"));
+		await assert.rejects(ctx.get(ScheduleHistory, { schedule: "any", screen: "guest" }), { code: "forbidden" });
 	});
 	await as(owner, async (ctx) => {
 		const s = await ctx.get(Schedules, {});
@@ -311,7 +313,7 @@ it("旧扫描在停用、重设同一时刻、修改内容或时间之后都不�
 			const tasks = await client.get(Schedules, {});
 			await tasks.setEnabled({ id, enabled: false }, client);
 			assert.equal(await claim(scanned), null);
-			assert.equal((await store.get({ id }, ctx))?.nextRunAt, 0);
+			assert.equal((await store.get({ id, owner: owner.person }, ctx))?.nextRunAt, 0);
 			await tasks.setEnabled({ id, enabled: true }, client);
 			await moveNextRun(id, at);
 			assert.equal(await claim(scanned), null);
@@ -322,7 +324,7 @@ it("旧扫描在停用、重设同一时刻、修改内容或时间之后都不�
 			const moved = await tasks.update({ id, fields: { cron: "0 12 * * *" } }, client);
 			assert.equal(await claim(changed), null);
 			assert.ok(moved.nextRunAt > epochNow());
-			assert.equal((await store.get({ id }, ctx))?.nextRunAt, moved.nextRunAt);
+			assert.equal((await store.get({ id, owner: owner.person }, ctx))?.nextRunAt, moved.nextRunAt);
 			assert.deepEqual(await tasks.runs({ id }, client), []);
 		});
 	});
@@ -347,7 +349,7 @@ it("时区计算期间频率已变，拒绝写入按旧频率算出的时间", a
 			),
 			refusedWith("invalid", "scheduleTimingChanged"),
 		);
-		assert.deepEqual(await store.get({ id }, ctx), saved);
+		assert.deepEqual(await store.get({ id, owner: owner.person }, ctx), saved);
 	});
 });
 
@@ -372,18 +374,116 @@ it("两端分别停用和改名，且改名不推迟已到期的任务", async (
 	});
 });
 
+it("另一位所有者知道任务编号也不能订阅、读取或触发它", async () => {
+	const id = await create({ enabled: false });
+	const at = epochNow();
+	await asServer(async (ctx) => {
+		await (await ctx.get(ScheduleStore, {})).claim(
+			{ id, owner: owner.person, scheduledFor: at, startedAt: at, status: "missed" },
+			ctx,
+		);
+	});
+	const other = await person(t, { name: "Other", in: [home] }, context);
+	await (await thingsStore(t.host, context)).setOwner({ person: other.person, owner: true }, context);
+	await as(other, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		assert.equal(tasks.editable.value, true);
+		await assert.rejects(ctx.get(ScheduleHistory, { schedule: id, screen: "other" }), { code: "forbidden" });
+		assert.deepEqual(await tasks.runs({ id }, ctx), []);
+		await assert.rejects(tasks.runNow({ id }, ctx), refusedWith("invalid", "scheduleNotFound"));
+	});
+	assert.equal((await rowOf(id)).lastScheduledFor, at);
+});
+
+it("收回所有者权限后，已打开的任务列表和运行记录同步失效", async () => {
+	const other = await person(t, { name: "Other", in: [home] }, context);
+	const store = await thingsStore(t.host, context);
+	await store.setOwner({ person: other.person, owner: true }, context);
+	await as(other, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		await tasks.create(input({ enabled: false }), ctx);
+		const list = await tasks.list.watch(ctx);
+		const { rows } = await until(tasks.list, (value) => value.rows.length === 1, within("own schedule", ctx));
+		const id = rows[0]!.id;
+		const history = await ctx.get(ScheduleHistory, { schedule: id, screen: "own" });
+		const watch = await history.list.watch(ctx);
+		await store.setOwner({ person: other.person, owner: false }, ctx);
+		await until(history.state, (value) => value.kind !== "live", within("history revoked", ctx));
+		await until(tasks.list, (value) => value.rows.length === 0, within("list cleared", ctx));
+		await assert.rejects(tasks.runs({ id }, ctx), refusedWith("forbidden", "scheduleOwnerOnly"));
+		await watch.stop();
+		await list.stop();
+	});
+});
+
+it("任务列表和归属查询走索引，运行记录首屏和翻页走主键，无临时排序", async (test) => {
+	// 在临时服务的连接上检查 Chord 实际生成的查询，避免用手写的等价 SQL 代替。
+	const plans: string[][] = [];
+	const prepare = DatabaseSync.prototype.prepare;
+	test.mock.method(DatabaseSync.prototype, "prepare", function (this: DatabaseSync, sql: string) {
+		if (sql.startsWith("SELECT") && sql.includes("hooty.ui.schedule-store:")) {
+			plans.push(
+				prepare
+					.call(this, `EXPLAIN QUERY PLAN ${sql}`)
+					.all()
+					.map((step) => String(step.detail)),
+			);
+		}
+		return prepare.call(this, sql);
+	});
+	const id = await create({ enabled: false });
+	await asServer(async (ctx) => {
+		const store = await ctx.get(ScheduleStore, {});
+		const now = epochNow();
+		for (let index = 0; index < 21; index++) {
+			const at = epochOf(now - index);
+			await store.claim({ id, owner: owner.person, scheduledFor: at, startedAt: at, status: "fired" }, ctx);
+		}
+	});
+	await as(owner, async (ctx) => {
+		const history = await ctx.get(ScheduleHistory, { schedule: id, screen: "plans" });
+		const watch = await history.list.watch(ctx);
+		assert.equal(watch.value.rows.length, 20);
+		await history.more(ctx);
+		await until(history.list, (list) => list.rows.length === 21, within("last run", ctx));
+		await watch.stop();
+	});
+	const steps = plans.flat().join("\n");
+	assert.ok(steps.includes("by_owner (owner=?)"), steps);
+	assert.ok(steps.includes("USING PRIMARY KEY (id=?)"), steps);
+	assert.ok(steps.includes("USING PRIMARY KEY (schedule=?)"), steps);
+	assert.ok(steps.includes("USING PRIMARY KEY (schedule=? AND scheduledFor<?)"), steps);
+	assert.ok(!steps.includes("TEMP B-TREE"), steps);
+});
+
 it("只在超过上限时清理最早的运行记录，重启后仍按计划时间去重", async () => {
 	const id = await create({ enabled: false });
 	const begin = epochNow() - RUNS_KEPT;
 	const claim = async (index: number) =>
 		asServer(async (ctx) => {
 			const at = epochOf(begin + index);
-			return (await ctx.get(ScheduleStore, {})).claim({ id, scheduledFor: at, startedAt: at, status: "fired" }, ctx);
+			return (await ctx.get(ScheduleStore, {})).claim(
+				{ id, owner: owner.person, scheduledFor: at, startedAt: at, status: "fired" },
+				ctx,
+			);
 		});
 	for (let index = 0; index < RUNS_KEPT; index++) assert.ok(await claim(index));
 	const latest = await as(owner, async (ctx) => (await ctx.get(Schedules, {})).runs({ id }, ctx));
 	assert.equal(latest.length, 20);
 	assert.equal(latest[0]!.scheduledFor, begin + RUNS_KEPT - 1);
+	await as(owner, async (ctx) => {
+		const first = await ctx.get(ScheduleHistory, { schedule: id, screen: "first" });
+		const other = await ctx.get(ScheduleHistory, { schedule: id, screen: "other" });
+		const watching = await first.list.watch(ctx);
+		const separate = await other.list.watch(ctx);
+		assert.deepEqual(watching.value.rows, latest);
+		assert.equal(watching.value.moreAfter, true);
+		await first.more(ctx);
+		await until(first.list, (list) => list.rows.length === 40, within("more runs", ctx));
+		assert.deepEqual(other.list.value.rows, latest);
+		await watching.stop();
+		await separate.stop();
+	});
 	t = await t.restart(context);
 	assert.equal(await claim(0), null);
 	assert.ok(await claim(RUNS_KEPT));
@@ -398,12 +498,12 @@ it("手动运行恰好占了计划时间，自动扫描不重复投递且能继�
 	await moveNextRun(id, at);
 	await asServer(async (ctx) => {
 		const store = await ctx.get(ScheduleStore, {});
-		await store.claim({ id, scheduledFor: at, startedAt: at, status: "fired" }, ctx);
+		await store.claim({ id, owner: owner.person, scheduledFor: at, startedAt: at, status: "fired" }, ctx);
 		await tick();
-		const row = await store.get({ id }, ctx);
+		const row = await store.get({ id, owner: owner.person }, ctx);
 		assert.ok(row && row.nextRunAt > epochNow());
 		assert.equal(row.lastSession, "");
-		assert.equal((await store.runRows({ schedule: id }, ctx)).length, 1);
+		assert.equal((await store.runRows({ schedule: id, owner: owner.person }, ctx)).length, 1);
 	});
 });
 

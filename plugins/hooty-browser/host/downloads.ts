@@ -34,13 +34,13 @@ function origin(value: unknown) {
 export class DownloadShelf {
 	readonly #directory: string;
 	readonly #cancel: (guid: string) => Promise<void>;
-	readonly #notify: (session: string) => void;
+	readonly #notify: (session: string, change: "contents" | "progress") => void;
 	readonly #items = new Map<string, { session: string; info: DownloadInfo }>();
 	readonly #cleanup = new Map<string, { next: number; delay: number }>();
 	constructor(
 		directory: string,
 		cancel: (id: string) => Promise<void>,
-		notify: (session: string) => void,
+		notify: (session: string, change: "contents" | "progress") => void,
 	) {
 		this.#directory = directory;
 		this.#cancel = cancel;
@@ -134,7 +134,10 @@ export class DownloadShelf {
 			if (params.state === "completed")
 				void rm(join(this.#directory, id), { force: true }).catch(() => {});
 		}
-		this.#notify(item.session);
+		this.#notify(
+			item.session,
+			begin || item.info.done ? "contents" : "progress",
+		);
 	}
 	// Disk failures belong to this profile, never to the queue that revokes other sessions.
 	// The host's clock retries while the profile is live. Shutdown and startup sweep the quarantine.
@@ -189,7 +192,7 @@ export class DownloadShelf {
 		if (!info.done) throw unavailable();
 		await rm(join(this.#directory, id), { force: true });
 		this.#items.delete(id);
-		this.#notify(session);
+		this.#notify(session, "contents");
 	}
 	async reader(session: string, id: string) {
 		const info = this.#item(session, id);

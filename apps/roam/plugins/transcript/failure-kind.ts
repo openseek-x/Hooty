@@ -1,7 +1,7 @@
-// 模型报错的常见原因，从原文里认出来，好用一句人话说清。认不出的照旧显示原文。
-// 各家的写法不一样，只认状态码和常见说法；顺序有讲究：余额用完也常报 429，要排在“太频繁”前面。
+// Only provider codes, stop reasons and structured response status identify a model failure.
+import type { AssistantMessage } from "@earendil-works/pi-roam/v1/web";
 
-/** 认得出的原因，对应 `messages.ts` 里的一句话。 */
+/** Titles in messages.ts. An unknown failure keeps its original detail visible. */
 export type FailureKind =
 	| "failedKey"
 	| "failedBalance"
@@ -12,33 +12,89 @@ export type FailureKind =
 	| "failedBusy"
 	| "failedNetwork";
 
-const KINDS: readonly (readonly [FailureKind, RegExp])[] = [
-	[
-		"failedBalance",
-		/\b402\b|insufficient[ _](?:quota|balance|funds|credits?)|exceeded your current quota|credit balance|payment required|billing|arrears|余额|欠费|额度(?:不足|已用)/i,
-	],
-	[
-		"failedKey",
-		/\b401\b|unauthori[sz]ed|authentication|(?:invalid|incorrect|missing|no|expired)[ _](?:x-)?api[ _-]?key|api key (?:is )?(?:invalid|expired|not valid)|token (?:is )?expired|密钥|令牌/i,
-	],
-	[
-		"failedLong",
-		/context[ _](?:length|window)|maximum context|prompt is too long|too many (?:input )?tokens|input is too long|超出.*(?:长度|上下文)/i,
-	],
-	["failedOften", /\b429\b|rate[ _-]?limit|too many requests|限流|频率|过于频繁/i],
-	[
-		"failedModel",
-		/model[ _]not[ _]found|\bmodel\b.{0,80}\b(?:does not exist|not found|not supported)|no such model|模型不存在/i,
-	],
-	["failedRefused", /content[ _](?:filter|policy)|sensitive|refused to complete|data_inspection|敏感|安全审核/i],
-	["failedBusy", /\b5(?:00|02|03|04|29)\b|overloaded|service unavailable|internal server error|bad gateway|繁忙/i],
-	[
-		"failedNetwork",
-		/fetch failed|network|connection (?:error|refused|reset|closed|lost)|ECONN\w*|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|timed? ?out|socket|certificate/i,
-	],
-];
+const CODES = new Map<string, FailureKind>([
+	["invalid_api_key", "failedKey"],
+	["authentication_error", "failedKey"],
+	["insufficient_quota", "failedBalance"],
+	["insufficient_balance", "failedBalance"],
+	["rate_limit_exceeded", "failedOften"],
+	["rate_limit_error", "failedOften"],
+	["ThrottlingException", "failedOften"],
+	["context_length_exceeded", "failedLong"],
+	["model_not_found", "failedModel"],
+	["content_filter", "failedRefused"],
+	["incomplete.content_filter", "failedRefused"],
+	["content_policy_violation", "failedRefused"],
+	["overloaded_error", "failedBusy"],
+	["ServiceUnavailableException", "failedBusy"],
+	["network_error", "failedNetwork"],
+	["ECONNRESET", "failedNetwork"],
+	["ECONNREFUSED", "failedNetwork"],
+	["ETIMEDOUT", "failedNetwork"],
+]);
 
-/** `detail` 说的是哪种原因；没有原文或认不出来是 `undefined`。 */
-export function failureKind(detail: string | undefined): FailureKind | undefined {
-	return detail === undefined ? undefined : KINDS.find(([, pattern]) => pattern.test(detail))?.[0];
+const STATUS = new Map<number, FailureKind>([
+	[401, "failedKey"],
+	[402, "failedBalance"],
+	[429, "failedOften"],
+	[500, "failedBusy"],
+	[502, "failedBusy"],
+	[503, "failedBusy"],
+	[504, "failedBusy"],
+	[529, "failedBusy"],
+]);
+
+function code(value: unknown): FailureKind | undefined {
+	return typeof value === "string" ? CODES.get(value) : undefined;
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A specific provider code (e.g. insufficient_quota) takes precedence over a shared HTTP status (429). */
+function response(body: Record<string, unknown>, status?: number): FailureKind | undefined {
+	const error = record(body.error) ? body.error : body;
+	const http = body.status ?? body.statusCode ?? status;
+	return (
+		code(error.code) ??
+		code(error.type) ??
+		code(body.errorCode) ??
+		(typeof http === "number" ? STATUS.get(http) : undefined)
+	);
+}
+
+/** Some providers preserve a JSON body in errorMessage, optionally framed by the SDK as "status: JSON" or "status JSON". */
+function fromBody(detail: string): FailureKind | undefined {
+	const start = detail.indexOf("{");
+	if (start < 0) return undefined;
+	const frame = detail.slice(0, start).trim();
+	const status = Number.parseInt(frame, 10);
+	if (frame && frame !== String(status) && frame !== `${status}:`) return undefined;
+	let body: unknown;
+	try {
+		body = JSON.parse(detail.slice(start));
+	} catch (error) {
+		// A truncated body is still useful to the reader, but cannot identify the failure.
+		if (error instanceof SyntaxError) return undefined;
+		throw error;
+	}
+	return record(body) ? response(body, status) : undefined;
+}
+
+/** Ignore transport diagnostics from earlier, recovered attempts (e.g. a WebSocket fallback to SSE). */
+export function failureKind(
+	detail: string | undefined,
+	message?: Pick<AssistantMessage, "rawStopReason" | "diagnostics">,
+): FailureKind | undefined {
+	const reason = code(message?.rawStopReason);
+	if (reason) return reason;
+	const failure = message?.diagnostics?.findLast(
+		({ type }) => type === "pi_messages_response_failure" || type === "bedrock_response_failure",
+	);
+	return (
+		code(failure?.error?.code) ??
+		(failure?.details && response(failure.details)) ??
+		(detail ? fromBody(detail) : undefined)
+	);
 }

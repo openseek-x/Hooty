@@ -2,15 +2,18 @@ import {
 	CloseSmallIcon,
 	RefreshIcon,
 	useAction,
+	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
-import type { BrowserData, BrowserTab, ManageAction } from "./contract.ts";
+import { useState } from "react";
+import type { BrowserTab, ManageAction } from "./contract.ts";
 import { type EnvironmentProps, Environments } from "./environments.tsx";
 import { messages } from "./messages.ts";
+import { type BrowserScope, BrowserStats } from "./own-pages.ts";
 import styles from "./pane.module.css";
 import type { BrowserAccess } from "./stream.ts";
 
+const DATA = ["summary"] as const;
 const labels = {
 	stop: ["stopProfile", "stopNote"],
 	cache: ["clearCache", "cacheNote"],
@@ -25,12 +28,14 @@ const labels = {
 } as const;
 type Intent = ManageAction | "view" | "control";
 export function Manage({
+	scope,
 	connect,
 	environments,
 	browser,
 	row,
 	close,
 }: {
+	scope: BrowserScope;
 	browser: BrowserAccess;
 	environments: Omit<EnvironmentProps, "browser">;
 	connect?: () => void;
@@ -38,22 +43,13 @@ export function Manage({
 	close: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { run, overlap, pending, error } = useAction(browser);
-	const [refresh, update] = useState(0);
-	const [data, show] = useState<BrowserData>();
+	const { run, pending, error } = useAction(browser);
+	const hold = useHeld(BrowserStats, scope, DATA);
+	const data = hold.kind === "ready" ? hold.held.data.summary : undefined;
 	const [code, change] = useState("");
 	const [intent, ask] = useState<Intent>();
 	const [done, finish] = useState(false);
 	const revision = `${row?.tab}/${row?.epoch}/${row?.documentRev}`;
-	useEffect(() => {
-		let active = true;
-		void overlap((ctx) => browser.data({}, ctx)).then((result) => {
-			if (active && result.kind === "done") show(result.value);
-		});
-		return () => {
-			active = false;
-		};
-	}, [browser, overlap, refresh]);
 	const allow =
 		!!row &&
 		!row.private &&
@@ -96,11 +92,13 @@ export function Manage({
 			if (result.kind === "done") close();
 			return;
 		}
-		const result = await run((ctx) => browser.manage({ action: which }, ctx));
+		if (hold.kind !== "ready") return;
+		const result = await run((ctx) =>
+			hold.held.plain.manage({ action: which }, ctx),
+		);
 		if (result.kind === "done") {
 			ask(undefined);
 			finish(true);
-			update((n) => n + 1);
 		}
 	}
 	return (
@@ -110,11 +108,11 @@ export function Manage({
 				<button
 					type="button"
 					aria-label={t("reload")}
-					disabled={pending}
-					onClick={() => {
-						update((n) => n + 1);
-						environments.refresh();
-					}}
+					data-browser-refresh=""
+					disabled={pending || hold.kind !== "ready"}
+					onClick={() =>
+						hold.kind === "ready" && run((ctx) => hold.held.plain.refresh(ctx))
+					}
 				>
 					<RefreshIcon />
 				</button>
@@ -133,7 +131,8 @@ export function Manage({
 				</output>
 			)}
 			{done && <output>{t("managed")}</output>}
-			{intent ? (
+			{intent &&
+			(intent === "view" || intent === "control" || hold.kind === "ready") ? (
 				<section>
 					<strong>{t(labels[intent][0])}</strong>
 					{(intent === "view" || intent === "control") && (
@@ -245,7 +244,13 @@ export function Manage({
 							</section>
 						</>
 					) : (
-						<p>{t("loading")}</p>
+						<p>
+							{hold.kind === "failed"
+								? hold.error
+								: hold.kind === "unavailable"
+									? (hold.why ?? t("noBrowser"))
+									: t("loading")}
+						</p>
 					)}
 				</>
 			)}

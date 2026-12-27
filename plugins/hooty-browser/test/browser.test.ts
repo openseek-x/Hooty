@@ -36,7 +36,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { addressTarget } from "../address.ts";
-import { BrowserDoor } from "../contract.ts";
+import { BrowserDoor, Browsers, LIBRARY_PAGE_SIZE } from "../contract.ts";
 import {
 	BrowserHost,
 	liveHost,
@@ -50,6 +50,7 @@ import {
 	safeFileName,
 } from "../host/policy.ts";
 import { publicAddress, taskNetwork } from "../host/task-network.ts";
+import { BookmarkState, BrowserStats, SavedPages } from "../own-pages.ts";
 import { browserPlugin } from "../plugin.ts";
 
 it("binds grants to one conversation; taking over invalidates agent visibility and old user input", () => {
@@ -2252,6 +2253,86 @@ it(
 		assert.throws(() => host.saveEnvironment("owner", "Race", env));
 		await remove;
 		assert.deepEqual(host.environments("two", "owner"), []);
+	},
+);
+it(
+	"follows saved pages, environments and counts without rescanning storage for each change",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const { page, address, session } = await paneServer();
+		const b = page.browser;
+		try {
+			const host = liveHost(
+				await until(
+					await page.server.host.registry(RunningBrowsersRegistry, context),
+					(v) => v.kind === "live",
+					within("host", context),
+				),
+			);
+			const owner = page.as.person;
+			const measure = t.mock.method(host, "data");
+			const link = "https://example.org/shared";
+			// 会话来自 paneServer 创建的会话地址。即使所有者已登录，缺少本机证明也不能读。
+			const scope = { session: session as SessionId, local: "0".repeat(64) };
+			await (await page.server.client(page.as, context)).root(async (ctx) => {
+				await assert.rejects(ctx.get(Browsers, scope), { code: "forbidden" });
+				await assert.rejects(ctx.get(BrowserStats, scope), {
+					code: "forbidden",
+				});
+				await assert.rejects(
+					ctx.get(SavedPages, {
+						...scope,
+						environment: "",
+						kind: "history",
+						query: "",
+						offset: 0,
+					}),
+					{ code: "forbidden" },
+				);
+				await assert.rejects(
+					ctx.get(BookmarkState, { ...scope, environment: "", url: link }),
+					{ code: "forbidden" },
+				);
+			}, context);
+			host.library.save("another", "history", link, "other owner");
+			for (let n = 0; n <= LIBRARY_PAGE_SIZE; n++)
+				host.library.save(owner, "history", `${link}/${n}`, `Page ${n}`);
+			await page.open(address);
+			const entries = "document.querySelectorAll('[data-library-open]')";
+			await b.wait(`${entries}.length === ${LIBRARY_PAGE_SIZE}`);
+			await b.click("[data-library-older]");
+			await b.wait(`${entries}.length === 1`);
+			assert.doesNotMatch(
+				await b.text("[data-browser-library]"),
+				/other owner/,
+			);
+			await b.type("[data-browser-library] input[type=search]", "New visit");
+			await b.wait(`${entries}.length === 0`);
+			host.library.save(owner, "history", link, "New visit");
+			await b.wait(`${entries}[0]?.textContent.includes("New visit")`);
+			await b.click("[data-library-section=bookmarks]");
+			await b.wait(
+				"!!document.querySelector('[data-browser-library=bookmarks]')",
+			);
+			assert.equal(await b.evaluate(`${entries}.length`), 0);
+			host.library.save(owner, "bookmarks", link, "Saved later");
+			await b.wait(`${entries}[0]?.textContent.includes("Saved later")`);
+			assert.equal(measure.mock.callCount(), 0);
+			await b.click("[data-open-manage]");
+			const empty =
+				"document.querySelector('[data-browser-action=bookmarks]')?.disabled";
+			await b.wait(`${empty} === false`);
+			assert.equal(measure.mock.callCount(), 1);
+			host.library.remove(owner, "bookmarks", link);
+			host.saveEnvironment(owner, "Shared workspace");
+			await b.wait(
+				`${empty} && document.querySelector('[data-env-row] bdi')?.textContent === "Shared workspace"`,
+			);
+			assert.equal(measure.mock.callCount(), 1);
+			assert.deepEqual([page.server.errors, b.errors], [[], []]);
+		} finally {
+			await page.close(context);
+		}
 	},
 );
 it(

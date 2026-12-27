@@ -11,6 +11,7 @@ import {
 	arr,
 	BACKGROUND_CONTEXT,
 	bool,
+	type ColumnsOf,
 	type Context,
 	type Ctx,
 	constant,
@@ -25,6 +26,7 @@ import {
 	forbidden,
 	gt,
 	type Host,
+	inArray,
 	invalid,
 	isChordError,
 	lte,
@@ -39,6 +41,7 @@ import {
 	queries,
 	query,
 	type Reference,
+	type RowOf,
 	reportError,
 	SessionId,
 	sessionOf,
@@ -66,6 +69,7 @@ import {
 	RunRow,
 	type RunStatus,
 	ScheduleChange,
+	ScheduleHistory,
 	ScheduleInput,
 	ScheduleMode,
 	type ScheduleRow,
@@ -81,7 +85,7 @@ const TICK_MS = 15_000;
 const LATE_MS = 5 * 60_000;
 /** 每次最多处理多少个到期任务。 */
 const DUE_PAGE = 50;
-/** 一个任务在页面上最多看多少条运行记录。 */
+/** 每次展开多少条运行记录。 */
 const RUNS_SHOWN = 20;
 
 /** 任务表：一个任务一行。 */
@@ -128,11 +132,13 @@ const RunTable = hooty.table("schedule-runs", {
 
 /** 本插件服务端自己用的存储对象。 */
 export const ScheduleStore = hooty.local("schedule-store", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		/** 主人的全部任务，新的在前（页面实时列表）。 */
-		rows: queries(ScheduleView, { all: obj({ owner: PersonId }) }),
+		rows: queries(ScheduleView, { all: obj({ owners: arr(PersonId) }) }),
+		owners: queries(obj({ owner: PersonId }), { bySchedule: obj({ schedule: str() }) }),
+		history: queries(RunRow, { bySchedule: obj({ schedule: str() }) }),
 		create: method(obj({ id: str(), input: ScheduleInput, owner: PersonId, nextRunAt: EpochMs }), nul()),
 		update: method(
 			obj({
@@ -143,15 +149,16 @@ export const ScheduleStore = hooty.local("schedule-store", {
 			ScheduleView,
 		),
 		remove: method(obj({ id: str(), owner: PersonId }), nul()),
-		get: method(obj({ id: str() }), union([ScheduleView, nul()])),
+		get: method(obj({ id: str(), owner: PersonId }), union([ScheduleView, nul()])),
 		due: method(obj({ now: EpochMs }), arr(ScheduleView)),
 		/**
-		 * 自动执行须与扫描时的计划一致。手动运行不传 plan，不推进下一次计划时间。
+		 * 自动执行须与扫描时的计划一致。手动运行传 owner 代替 plan，不推进下一次计划时间。
 		 * 成功时返回占位时的任务，重复或计划已过期时返回 null。
 		 */
 		claim: method(
 			obj({
 				id: str(),
+				owner: opt(PersonId),
 				scheduledFor: EpochMs,
 				status: str<RunStatus>(),
 				startedAt: EpochMs,
@@ -175,7 +182,7 @@ export const ScheduleStore = hooty.local("schedule-store", {
 			nul(),
 		),
 		/** 一个任务最近几次运行记录，新的在前。 */
-		runRows: method(obj({ schedule: str() }), arr(RunRow)),
+		runRows: method(obj({ schedule: str(), owner: PersonId }), arr(RunRow)),
 	},
 });
 
@@ -202,7 +209,12 @@ function viewOf(row: ScheduleRow): ScheduleView {
 	};
 }
 
-/** 某个任务的运行记录，新的在前。 */
+/** 存储列只写入会话编号或代表尚无会话的空串，和任务列表使用同一约定。 */
+function runView({ scheduledFor, status, startedAt, session, error }: RowOf<ColumnsOf<typeof RunTable>>): RunRow {
+	return { scheduledFor, status, startedAt, session: session as SessionId, error };
+}
+
+/** 以任务限定联合主键的第一列，再倒序读第二列。 */
 function runsOf(schedule: string) {
 	return query(RunTable)
 		.where((row) => eq(row.schedule, schedule))
@@ -233,17 +245,37 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				table,
 				{ map: viewOf },
 				{
-					all: ({ owner }: { owner: PersonId }) =>
+					// by_owner，只有当前所有者自己的编号；权限撤销后不匹配任何行。
+					all: ({ owners }: { owners: PersonId[] }) =>
 						query(ScheduleTable)
-							.where((row) => eq(row.owner, owner))
+							.where((row) => inArray(row.owner, owners))
+							.orderBy((row) => row.owner, "desc")
 							.orderBy((row) => row.createdAt, "desc"),
+				},
+			),
+			owners: self.queries(
+				table,
+				{ reads: ["owner"], map: ({ owner }) => ({ owner }) },
+				// 用任务主键检查归属，不读取提示词。
+				{
+					bySchedule: ({ schedule }: { schedule: string }) =>
+						query(ScheduleTable).where((row) => eq(row.id, schedule)),
+				},
+			),
+			history: self.queries(
+				runs,
+				{ map: runView },
+				{
+					bySchedule: ({ schedule }: { schedule: string }) => runsOf(schedule),
 				},
 			),
 			create: ({ id, input, owner, nextRunAt }, ctx) =>
 				self.tx(async (tx) => {
 					const mine = await tx.page(
 						table,
-						query(ScheduleTable).where((row) => eq(row.owner, owner)),
+						query(ScheduleTable)
+							.where((row) => eq(row.owner, owner))
+							.orderBy((row) => row.createdAt, "desc"),
 						MAX_SCHEDULES,
 					);
 					if (mine.items.length >= MAX_SCHEDULES)
@@ -304,10 +336,10 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.deleteWhere(runs, (row) => eq(row.schedule, id));
 					return null;
 				}, ctx),
-			get: ({ id }, ctx) =>
+			get: ({ id, owner }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
-					return row === undefined ? null : viewOf(row);
+					return row?.owner === owner ? viewOf(row) : null;
 				}, ctx),
 			due: ({ now }, ctx) =>
 				self.tx(async (tx) => {
@@ -320,13 +352,14 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return page.items.map(viewOf);
 				}, ctx),
-			claim: ({ id, scheduledFor, status, startedAt, plan }, ctx) =>
+			claim: ({ id, owner, scheduledFor, status, startedAt, plan }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
 					if (row === undefined) {
 						if (plan) return null;
 						throw notFound();
 					}
+					if (!plan && row.owner !== owner) throw notFound();
 					// 扫描和判忙都发生在事务外。停用、改计划或另一轮运行后，旧扫描不再有效。
 					if (
 						plan &&
@@ -382,22 +415,37 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return null;
 				}, ctx),
-			runRows: ({ schedule }, ctx) =>
+			runRows: ({ schedule, owner }, ctx) =>
 				self.tx(async (tx) => {
+					if ((await tx.get(table, { id: schedule }))?.owner !== owner) return [];
 					const page = await tx.page(runs, runsOf(schedule), RUNS_SHOWN);
-					return page.items.map(({ scheduledFor, status, startedAt, session, error }) => ({
-						scheduledFor,
-						status,
-						startedAt,
-						session: session as SessionId,
-						error,
-					}));
+					return page.items.map(runView);
 				}, ctx),
 		};
 	});
 }
 
 function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(
+		ScheduleHistory,
+		({ schedule }, _principal, _admitted, self) => {
+			const store = self.get(ScheduleStore, {});
+			const list = self.list("runs", [[store.history.bySchedule, { schedule }]], { first: RUNS_SHOWN });
+			return { list: list.value, more: (ctx) => list.more(ctx) };
+		},
+		{
+			admit: ({ schedule }, principal, self) => {
+				const denied = deny("hooty: only the owner reads scheduled task history");
+				if (principal.kind !== "person") return constant(denied);
+				const { owner } = self.get(OwnerAccess, { callerKey: callerKey(principal) });
+				const store = self.get(ScheduleStore, {});
+				const task = self.liveQuery(store.owners.bySchedule, { schedule }, { first: 1 });
+				return self.derive([owner, task], ([is, { rows }]) =>
+					is && rows[0]?.owner === principal.person ? allow({}) : denied,
+				);
+			},
+		},
+	);
 	host.serve(
 		Schedules,
 		(_params, principal, _admitted, self) => {
@@ -408,7 +456,8 @@ function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 			const owner =
 				person === undefined ? undefined : self.get(OwnerAccess, { callerKey: callerKey(principal) }).owner;
 			const editable = owner === undefined ? constant(false) : self.derive([owner], ([is]) => is === true);
-			const list = self.list("list", person === undefined ? [] : [[store.rows.all, { owner: person }]]).value;
+			const mine = self.derive([editable], ([can]) => ({ owners: can && person !== undefined ? [person] : [] }));
+			const list = self.list("list", [[store.rows.all, mine]]).value;
 			const ownerPerson = () => {
 				if (owner?.value !== true || person === undefined) throw notOwner();
 				return person;
@@ -421,7 +470,7 @@ function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 				const change = { id, fields: clean };
 				if (clean.cron === undefined && clean.timezone === undefined && !clean.enabled)
 					return store.update({ owner, change }, ctx);
-				const row = await store.get({ id }, ctx);
+				const row = await store.get({ id, owner }, ctx);
 				if (row === null) throw notFound();
 				const cron = clean.cron ?? row.cron;
 				const timezone = clean.timezone ?? row.timezone;
@@ -453,13 +502,11 @@ function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				},
 				runNow: async ({ id }, ctx) => {
-					ownerPerson();
-					await runNow(deps, id, ctx);
+					await runNow(deps, id, ownerPerson(), ctx);
 					return null;
 				},
 				runs: async ({ id }, ctx) => {
-					ownerPerson();
-					return store.runRows({ schedule: id }, ctx);
+					return store.runRows({ schedule: id, owner: ownerPerson() }, ctx);
 				},
 			};
 		},
@@ -563,9 +610,9 @@ async function previousBusy(deps: Deps, row: ScheduleView, ctx: Context): Promis
 }
 
 /** 立即运行一次：不检查上一轮是否在跑，也不改下一次计划时间。 */
-async function runNow(deps: Deps, id: string, ctx: Context): Promise<void> {
+async function runNow(deps: Deps, id: string, owner: PersonId, ctx: Context): Promise<void> {
 	const scheduledFor = epochNow();
-	const claimed = await deps.store.claim({ id, scheduledFor, status: "fired", startedAt: scheduledFor }, ctx);
+	const claimed = await deps.store.claim({ id, owner, scheduledFor, status: "fired", startedAt: scheduledFor }, ctx);
 	if (claimed) await fire(deps, claimed, scheduledFor, ctx);
 }
 

@@ -20,6 +20,7 @@ import {
 	str,
 	type ThingKind,
 	union,
+	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import {
 	ConversationKey,
@@ -301,15 +302,21 @@ const Environment = obj({
 	running: bool(),
 });
 export type Environment = Static<typeof Environment>;
+export const LOCAL_BROWSER = {
+	session: SessionId,
+	local: str({ min: 64, max: 64 }),
+};
 export const Browsers = browserPlugin.remote("browsers", {
-	version: 6,
-	params: { session: SessionId, local: str({ min: 64, max: 64 }) },
+	version: 7,
+	params: LOCAL_BROWSER,
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { tabs: listOf(BrowserTab), libraryRevision: int() },
+	state: {
+		tabs: listOf(BrowserTab),
+		environments: whileFollowed(arr(Environment)),
+	},
 	methods: {
 		// Owner-only. Never include saved pages, preferences or search strings in BrowserTab or BrowserTools.
-		environments: method(obj({}), obj({ items: arr(Environment) })),
 		saveEnvironment: method(
 			obj({ id: opt(EnvironmentId), label: str({ max: 64 }) }),
 			obj({ id: EnvironmentId }),
@@ -318,8 +325,6 @@ export const Browsers = browserPlugin.remote("browsers", {
 			obj({ id: EnvironmentId, label: str({ max: 64 }), remove: bool() }),
 		),
 		chromeLease: method(obj({}), obj({ url: str() })),
-		data: method(obj({}), BrowserData),
-		manage: method(obj({ action: ManageAction })),
 		shareTab: method(
 			obj({
 				tab: TabId,
@@ -329,15 +334,6 @@ export const Browsers = browserPlugin.remote("browsers", {
 				mode: oneOf("view", "control", "off"),
 			}),
 		),
-		library: method(
-			obj({
-				kind: LibraryKind,
-				environment: opt(EnvironmentId),
-				query: str({ max: 200 }),
-				offset: int({ min: 0 }),
-			}),
-			LibraryPage,
-		),
 		remember: method(obj({ on: bool(), environment: opt(EnvironmentId) })),
 		clearHistory: method(obj({ environment: opt(EnvironmentId) })),
 		forget: method(
@@ -346,10 +342,6 @@ export const Browsers = browserPlugin.remote("browsers", {
 				environment: opt(EnvironmentId),
 				url: str({ max: 2048 }),
 			}),
-		),
-		bookmarked: method(
-			obj({ environment: opt(EnvironmentId), url: str({ max: 2048 }) }),
-			obj({ saved: bool() }),
 		),
 		bookmark: method(
 			obj({

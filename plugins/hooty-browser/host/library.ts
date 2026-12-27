@@ -1,5 +1,5 @@
 // Keep local navigation data out of the synchronized server/worker stores. The caller supplies the owner from the
-// admitted principal (or from a personal tab), never from method args. Only a change counter is watched remotely.
+// admitted principal (or from a personal tab), never from method args.
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";

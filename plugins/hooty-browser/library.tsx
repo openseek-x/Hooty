@@ -6,6 +6,7 @@ import {
 	HistoryIcon,
 	PublicIcon,
 	useAction,
+	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
@@ -13,14 +14,16 @@ import {
 	type BrowserTab,
 	LIBRARY_PAGE_SIZE,
 	type LibraryKind,
-	type LibraryPage,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { BookmarkState, type BrowserScope, SavedPages } from "./own-pages.ts";
 import styles from "./pane.module.css";
 import { canSaveAddress } from "./saved-url.ts";
 import type { BrowserAccess } from "./stream.ts";
 
-type Props = { browser: BrowserAccess; revision: number };
+type Props = { browser: BrowserAccess; scope: BrowserScope };
+const SAVED = ["saved"] as const;
+const PAGE = ["page"] as const;
 
 function Star({ filled = false }: { filled?: boolean }) {
 	return (
@@ -37,13 +40,9 @@ function Star({ filled = false }: { filled?: boolean }) {
 	);
 }
 
-export function Bookmark({
-	row,
-	browser,
-	revision,
-}: Props & { row: BrowserTab }) {
+export function Bookmark({ row, browser, scope }: Props & { row: BrowserTab }) {
 	const { t } = useMessages(messages);
-	const { overlap, pending, error } = useAction(browser);
+	const { run, pending, error } = useAction(browser);
 	const { tab, documentRev, url } = row;
 	const environment = row.profile === "named" ? row.profileId : undefined;
 	const enabled =
@@ -52,27 +51,23 @@ export function Bookmark({
 		!row.loading &&
 		!row.error &&
 		canSaveAddress(url);
-	const [state, set] = useState<{ url: string; saved: boolean }>();
-	useEffect(() => {
-		if (!enabled) {
-			set(undefined);
-			return;
-		}
-		let canceled = false;
-		void overlap((ctx) => browser.bookmarked({ url, environment }, ctx)).then(
-			(result) => {
-				if (!canceled && result.kind === "done")
-					set({ url, saved: result.value.saved });
-			},
-		);
-		return () => {
-			canceled = true;
-		};
-	}, [overlap, browser, enabled, url, revision, environment]);
-	const saved = enabled && state?.url === url && state.saved;
+	const hold = useHeld(
+		BookmarkState,
+		enabled ? { ...scope, url, environment: environment ?? "" } : undefined,
+		SAVED,
+	);
+	const saved = hold.kind === "ready" && hold.held.data.saved;
 	const title =
-		error ||
-		t(!enabled ? "notSaveable" : saved ? "removeBookmark" : "addBookmark");
+		error ??
+		(!enabled
+			? t("notSaveable")
+			: hold.kind === "failed"
+				? hold.error
+				: hold.kind === "unavailable"
+					? (hold.why ?? t("noBrowser"))
+					: hold.kind === "loading"
+						? t("loading")
+						: t(saved ? "removeBookmark" : "addBookmark"));
 	return (
 		<button
 			type="button"
@@ -80,9 +75,9 @@ export function Bookmark({
 			title={title}
 			aria-label={title}
 			aria-pressed={saved}
-			disabled={!enabled || pending || state?.url !== url}
+			disabled={hold.kind !== "ready" || pending}
 			onClick={() =>
-				overlap((ctx) =>
+				run((ctx) =>
 					browser.bookmark({ tab, url, documentRev, on: !saved }, ctx),
 				)
 			}
@@ -95,7 +90,7 @@ export function Bookmark({
 export function Library({
 	environment,
 	browser,
-	revision,
+	scope,
 	open,
 	beforeConfirm,
 	close,
@@ -110,28 +105,28 @@ export function Library({
 	const [query, filter] = useState("");
 	const [offset, page] = useState(0);
 	const [confirm, ask] = useState(false);
-	const [data, set] = useState<LibraryPage>();
-	const { overlap, error, pending } = useAction(browser);
+	const { run, error, pending } = useAction(browser);
+	const [settled, settle] = useState("");
+	// 只延迟输入，不保留前一次查询的结果。清空输入时立即回到全部条目。
 	useEffect(() => {
-		let canceled = false;
-		const timer = setTimeout(
-			() => {
-				void overlap((ctx) =>
-					browser.library({ kind, query, offset, environment }, ctx),
-				).then((result) => {
-					if (canceled || result.kind !== "done") return;
-					if (!result.value.entries.length && offset)
-						page(Math.max(0, offset - LIBRARY_PAGE_SIZE));
-					else set(result.value);
-				});
-			},
-			query ? 120 : 0,
-		);
-		return () => {
-			canceled = true;
-			clearTimeout(timer);
-		};
-	}, [browser, kind, query, offset, revision, overlap, environment]);
+		if (!query) return;
+		const timer = setTimeout(() => settle(query), 120);
+		return () => clearTimeout(timer);
+	}, [query]);
+	const hold = useHeld(
+		SavedPages,
+		!query || query === settled
+			? { ...scope, kind, query, offset, environment: environment ?? "" }
+			: undefined,
+		PAGE,
+	);
+	const data = hold.kind === "ready" ? hold.held.data.page : undefined;
+	const problem =
+		hold.kind === "failed"
+			? hold.error
+			: hold.kind === "unavailable"
+				? (hold.why ?? t("noBrowser"))
+				: error;
 	const history = kind === "history";
 	const showFilter = !!(query || offset || data?.entries.length || data?.more);
 	return (
@@ -146,7 +141,6 @@ export function Library({
 						onClick={() => {
 							if (kind === key) return;
 							switchKind(key);
-							set(undefined);
 							filter("");
 							page(0);
 						}}
@@ -181,9 +175,12 @@ export function Library({
 					}}
 				/>
 			)}
-			{error && <output className={styles.warning}>{error}</output>}
-			<div className={styles.entries} aria-busy={pending}>
-				{data && data.entries.length === 0 && (
+			{problem && <output className={styles.warning}>{problem}</output>}
+			<div
+				className={styles.entries}
+				aria-busy={pending || hold.kind === "loading"}
+			>
+				{data && offset === 0 && data.entries.length === 0 && (
 					<p>
 						{t(
 							query ? "noMatches" : history ? "emptyHistory" : "emptyBookmarks",
@@ -223,7 +220,7 @@ export function Library({
 							title={t(history ? "removeEntry" : "removeBookmark")}
 							aria-label={`${t(history ? "removeEntry" : "removeBookmark")} ${item.url}`}
 							onClick={() =>
-								overlap((ctx) =>
+								run((ctx) =>
 									browser.forget({ kind, url: item.url, environment }, ctx),
 								)
 							}
@@ -244,6 +241,7 @@ export function Library({
 						</button>
 						<button
 							type="button"
+							data-library-older=""
 							disabled={!data.more || pending}
 							onClick={() => page(offset + LIBRARY_PAGE_SIZE)}
 						>
@@ -262,9 +260,7 @@ export function Library({
 							disabled={pending}
 							onChange={(e) => {
 								const on = e.currentTarget.checked;
-								void overlap((ctx) =>
-									browser.remember({ on, environment }, ctx),
-								);
+								void run((ctx) => browser.remember({ on, environment }, ctx));
 							}}
 						/>
 						{t("remember")}

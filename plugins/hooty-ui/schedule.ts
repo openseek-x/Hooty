@@ -131,6 +131,16 @@ export const RunRow = obj({
 });
 export type RunRow = Static<typeof RunRow>;
 
+/** 每个屏幕独立翻页，只订阅正在查看的任务。 */
+export const ScheduleHistory = hooty.remote("schedule-history", {
+	version: 1,
+	params: { schedule: str(), screen: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(RunRow) },
+	methods: { more: method() },
+});
+
 /**
  * 页面用的实时对象：主人自己的任务列表（新的在前）、能不能改（只有主人能）、以及增删改和立即运行。
  * 只有人能连；不是主人时列表为空、改不了。

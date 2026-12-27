@@ -47,6 +47,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `../roam-mac/PiKit/` 的 `RadiusSource`、`PageModel`、`PiPage` 和相关测试 | [个人机器连接](apps/roam/docs/development-records/2026-12-27-修复个人机器连接与会话加载.md)刷新失败时撤下旧绿点，等待账号登录时保留登录入口 | 设备菜单和窗口连接状态由原生客户端管理 |
 | `../roam-mac/Makefile`、`PiKit` 的 `PiHome`、`Pi`、`PiRoamCommand`、`ThisMacSource`、`LocalPi*`、`RuntimeCopies`、`CommandChannel`、`ServerUpdate`、文案和测试 | Dev 使用独立的 Pi 目录和端口，重启更新前核对服务是否空闲 | 查找实例、选择运行包和重启都在插件启动前由原生端决定 |
 | `plugins/transcript/list/plain-list.tsx`、`plain-list.module.css` | WebKit 补入历史消息时保持当前阅读位置，避免长会话首次上滑连跳多屏 | 历史分页和滚动定位由会话列表内部控制 |
+| `plugins/transcript/failure-kind.ts`、`rows/live-rows.tsx`、`test/failure-kind.test.ts`、`test/transcript-view.component.test.tsx` | [模型失败提示](apps/roam/docs/development-records/2026-12-28-会话清理与页面订阅及错误分类.md)按停止原因、诊断字段和结构化响应分类。无法确定时展开原文 | 失败行由会话列表直接渲染，插件扩展点无法替换其标题和详情 |
 | `plugins/transcript/list/`、`plugins/transcript/transcript-view.tsx` | [长对话左侧的轮次导航](apps/roam/docs/development-records/2026-12-26-长对话轮次导航.md)支持悬停预览、点击跳转和当前位置高亮 | 列表只渲染部分消息，插件拿不到已加载的完整轮次和列表的定位方法 |
 | `../roam-mac/PiKit/Sources/Pi/ComputerLaunch.swift`、`../roam-mac/scripts/hooty-plugins.ts` | 本机开发版可用固定的自签名证书启动 Computer Use，只在 `HOOTY_LOCAL_DEV` 下编译；打包清单加入 `live.ts` | 签名核对和打包由桌面外壳负责 |
 | `src/things/`、`src/api/v1/server.ts` | 归档、恢复、移除工作区后，通过 `WorkspaceChanges` 通知插件。浏览器与 Computer Use 按会话清理控制权和临时资源 | 事件要与工作区变更一起提交，插件只负责消费通知 |

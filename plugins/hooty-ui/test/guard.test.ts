@@ -37,10 +37,12 @@ import {
 	type TestServer,
 	testModelProvider,
 	testServer,
+	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type Choice, CommandMode, type Mode, SessionMode } from "../guard.ts";
+import { SettingsStore } from "../server.ts";
 
 const HOOTY = join(import.meta.dirname, "..");
 
@@ -284,6 +286,34 @@ it("会话独立保存，跟随默认的会话才随全局值变化，重启后�
 	assert.equal(await effective(a), "off");
 	await setMode("all");
 	assert.equal(await effective(a), "all");
+});
+
+it("归档保留审批选择，永久删除只清掉该会话的选择，重启后仍成立", async () => {
+	const a = await sessionCalling("bash", { command: "true" });
+	const b = await sessionCalling("bash", { command: "true" });
+	await setMode("all");
+	await choose(a, "read-only");
+	await choose(b, "off");
+	const store = await thingsStore(t.host, context);
+	await asServer(async (ctx) => {
+		const ref = await ctx.get(SessionMode, { session: a });
+		const settings = await ctx.get(SettingsStore, {});
+		await store.setArchived({ parent: home, workspace: a, archived: true }, ctx);
+		await settings.set({ session: a, value: "read-only" }, ctx);
+		await store.setArchived({ parent: home, workspace: a, archived: false }, ctx);
+		assert.equal(ref.choice.value, "read-only");
+		await store.removeWorkspace({ workspace: a }, ctx);
+		await until(ref.choice, (value) => value === "inherit", within("session setting removed", ctx));
+		// 模拟删除前已通过鉴权，删除回调完成后才到达存储的写入。
+		await settings.set({ session: a, value: "off" }, ctx);
+	});
+	t = await t.restart(context);
+	await asServer(async (ctx) => {
+		const ref = await ctx.get(SessionMode, { session: a });
+		assert.equal(ref.choice.value, "inherit");
+		assert.equal(ref.mode.value, "all");
+	});
+	assert.equal(await effective(b), "off");
 });
 
 it("只读允许读文件，阻止直接写入、编辑与嵌套脚本", async () => {

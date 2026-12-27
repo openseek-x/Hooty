@@ -7,6 +7,7 @@ import {
 	type AdmitSelf,
 	allow,
 	type Caller,
+	type Context,
 	type Ctx,
 	constant,
 	contribute,
@@ -14,6 +15,7 @@ import {
 	type FacetHost,
 	type FollowObserver,
 	forbidden,
+	type JsonValue,
 	ordered,
 	PersonId,
 	type PiRoamPrincipal,
@@ -53,6 +55,12 @@ import {
 	LOCAL_PATH,
 	VIEW_PATH,
 } from "./own.ts";
+import {
+	BookmarkState,
+	type BrowserScope,
+	BrowserStats,
+	SavedPages,
+} from "./own-pages.ts";
 import { browserPlugin } from "./plugin.ts";
 
 /** A session's tabs as the host keeps them: the source `Browsers.tabs` lists. */
@@ -64,6 +72,36 @@ const BrowserSessionRows = browserPlugin.local("session-rows", {
 
 /** A change of the rows as the source tells it. */
 type Told = Parameters<FollowObserver<BrowserTab[]>["advance"]>[0];
+
+/** 把本机读取失败交给订阅者，不能让读者的异常中断触发通知的写操作。 */
+function observe<T extends JsonValue>(
+	observer: FollowObserver<unknown>,
+	ctx: Context,
+	watch: (changed: () => void) => () => void,
+	read: () => T,
+	value = read(),
+) {
+	const detach = watch(() => {
+		let next: T;
+		try {
+			next = read();
+		} catch (error) {
+			observer.advance({ kind: "failed", error }, ctx);
+			return;
+		}
+		observer.advance(
+			{ kind: "value", value: next, ops: [["r", next]], retired: false },
+			ctx,
+		);
+	});
+	return { value, detach };
+}
+
+/** 只有通过本机校验并持有会话权限的人可以订阅。 */
+function personOf(principal: PiRoamPrincipal) {
+	if (principal.kind !== "person") throw forbidden("browser: person only");
+	return principal.person;
+}
 
 /** Serves `Browsers` and its source on `host`: for a person present in the session. */
 export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
@@ -180,31 +218,111 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 			),
 		};
 	});
+	const admit = (
+		params: BrowserScope,
+		principal: PiRoamPrincipal,
+		self: AdmitSelf,
+	) => {
+		if (
+			principal.kind !== "person" ||
+			!principal.signIn ||
+			params.local !== proof(principal.signIn)
+		)
+			return constant(NOT_HERE);
+		return admitPresent(params, principal, self);
+	};
+	host.serve(
+		SavedPages,
+		({ environment, kind, query, offset }, principal, _admitted, self) => {
+			const owner = personOf(principal);
+			const running = self.registry(RunningBrowsersRegistry);
+			return {
+				page: self.follow(running, async (current, observer, ctx) => {
+					const { library } = liveHost(current);
+					return observe(
+						observer,
+						ctx,
+						(changed) => library.watch(owner, changed),
+						() =>
+							library.list(
+								library.scope(owner, environment || undefined),
+								kind,
+								query,
+								offset,
+							),
+					);
+				}),
+			};
+		},
+		{ admit },
+	);
+	host.serve(
+		BookmarkState,
+		({ environment, url }, principal, _admitted, self) => {
+			const owner = personOf(principal);
+			const running = self.registry(RunningBrowsersRegistry);
+			return {
+				saved: self.follow(running, async (current, observer, ctx) => {
+					const { library } = liveHost(current);
+					return observe(
+						observer,
+						ctx,
+						(changed) => library.watch(owner, changed),
+						() =>
+							library.hasBookmark(
+								library.scope(owner, environment || undefined),
+								url,
+							),
+					);
+				}),
+			};
+		},
+		{ admit },
+	);
+	host.serve(
+		BrowserStats,
+		({ session }, principal, _admitted, self) => {
+			const owner = personOf(principal);
+			const running = self.registry(RunningBrowsersRegistry);
+			const refresh = self.writable(0);
+			let attached: RunningBrowsers | undefined;
+			// 初次 on 报告的宿主已在激活时读取，只在宿主替换后重新订阅。
+			self.on(running, ({ value }) => {
+				if (value !== attached) refresh.set(refresh.value + 1);
+			});
+			return {
+				summary: self.follow(refresh, async (_revision, observer, ctx) => {
+					attached = running.value;
+					const browser = liveHost(attached);
+					const data = await browser.data(session, owner);
+					return observe(
+						observer,
+						ctx,
+						(changed) => browser.watchData(owner, changed),
+						() => browser.summary(session, owner, data.bytes),
+						data,
+					);
+				}),
+				refresh: async () => {
+					refresh.set(refresh.value + 1);
+					return null;
+				},
+				manage: async ({ action }) => {
+					await liveHost(running.value).manage(session, owner, action);
+					refresh.set(refresh.value + 1);
+					return null;
+				},
+			};
+		},
+		{ admit },
+	);
 	host.serve(
 		Browsers,
 		({ session }, principal, _admitted, self) => {
 			const running = self.registry(RunningBrowsersRegistry);
-			if (principal.kind !== "person") throw forbidden("browser: person only");
-			const source = self.get(BrowserSessionRows, {
-				session,
-				owner: principal.person,
-			});
+			const owner = personOf(principal);
+			const source = self.get(BrowserSessionRows, { session, owner });
 			const signIns = self.get(SignIns, {});
-			const owner = principal.person;
-			const libraryRevision = self.writable(0);
-			let detach = () => {};
-			self.on(running, ({ value }) => {
-				detach();
-				const notify = () => libraryRevision.set(libraryRevision.value + 1);
-				if (value.kind === "live") {
-					detach = value.host.library.watch(owner, notify);
-					notify();
-				}
-			});
-			self.open(
-				async () => null,
-				() => detach(),
-			);
 			const checked = (tab: BrowserTab["tab"]) => {
 				const browser = liveHost(running.value);
 				if (!browser.hasTab(session, tab, owner))
@@ -231,8 +349,14 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return { url };
 				},
-				environments: async () => ({
-					items: liveHost(running.value).environments(session, owner),
+				environments: self.follow(running, async (current, observer, ctx) => {
+					const browser = liveHost(current);
+					return observe(
+						observer,
+						ctx,
+						(changed) => browser.watchData(owner, changed),
+						() => browser.environments(session, owner),
+					);
 				}),
 				saveEnvironment: async ({ id, label }) => ({
 					id: liveHost(running.value).saveEnvironment(owner, label, id),
@@ -247,12 +371,6 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return null;
 				},
-				libraryRevision: self.derive([libraryRevision], ([value]) => value),
-				data: async () => liveHost(running.value).data(session, owner),
-				manage: async ({ action }) => {
-					await liveHost(running.value).manage(session, owner, action);
-					return null;
-				},
 				shareTab: async ({ tab, epoch, documentRev, mode, code }) => {
 					checked(tab).shareTab(
 						session,
@@ -264,15 +382,6 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 						code,
 					);
 					return null;
-				},
-				library: async ({ kind, query, offset, environment }) => {
-					const { library } = liveHost(running.value);
-					return library.list(
-						library.scope(owner, environment),
-						kind,
-						query,
-						offset,
-					);
 				},
 				remember: async ({ on, environment }) => {
 					const host = liveHost(running.value);
@@ -288,12 +397,6 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 					const { library } = liveHost(running.value);
 					library.remove(library.scope(owner, environment), kind, url);
 					return null;
-				},
-				bookmarked: async ({ url, environment }) => {
-					const { library } = liveHost(running.value);
-					return {
-						saved: library.hasBookmark(library.scope(owner, environment), url),
-					};
 				},
 				bookmark: async ({ tab, url, documentRev, on }) => {
 					checked(tab).bookmark(session, tab, url, documentRev, on);
@@ -415,17 +518,7 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 				}),
 			};
 		},
-		{
-			admit: (params, principal, self) => {
-				if (
-					principal.kind !== "person" ||
-					!principal.signIn ||
-					params.local !== proof(principal.signIn)
-				)
-					return constant(NOT_HERE);
-				return admitPresent(params, principal, self);
-			},
-		},
+		{ admit },
 	);
 }
 

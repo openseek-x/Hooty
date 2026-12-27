@@ -29,13 +29,13 @@ import {
 	type TabId,
 } from "./contract.ts";
 import { Downloads } from "./downloads.tsx";
-import { useEnvironments } from "./environments.tsx";
 import { FindBar } from "./find-bar.tsx";
 import type { ActivityUpdate } from "./host/activity.ts";
 import { Bookmark, Library } from "./library.tsx";
 import { LiveView } from "./live-view.tsx";
 import { Manage, StopSharing } from "./manage.tsx";
 import { messages } from "./messages.ts";
+import type { BrowserScope } from "./own-pages.ts";
 import styles from "./pane.module.css";
 import { ReferencePanel } from "./reference.tsx";
 import { RemoteView } from "./remote-view.tsx";
@@ -45,7 +45,7 @@ import type { MediaMode, MediaStatus, VideoReceiver } from "./video.ts";
 import { SearchHint, useView, ViewControls } from "./view-controls.tsx";
 
 type Props = SidePartProps<TabId | undefined>;
-const READ = ["tabs", "libraryRevision"] as const;
+const READ = ["tabs", "environments"] as const;
 export function Pane(props: Props) {
 	return <LocalPane key={props.session} {...props} />;
 }
@@ -94,7 +94,8 @@ function SessionPane({
 	preview,
 }: Props & { local: string; preview: boolean }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(Browsers, { session, local }, READ);
+	const scope = { session, local };
+	const hold = useHeld(Browsers, scope, READ);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	const rows = hold.kind === "ready" ? hold.held.data.tabs.rows : [];
 	const row = rows.find((tab) => tab.tab === route.value) ?? rows.at(-1);
@@ -103,12 +104,7 @@ function SessionPane({
 	const [start, setStart] = useState("");
 	const [manage, setManage] = useState(false);
 	const [chrome, connect] = useState(false);
-	const [refresh, bump] = useState(0);
-	const items = useEnvironments(
-		hold.kind === "ready" ? hold.held.plain : undefined,
-		hold.kind === "ready" ? hold.held.data.libraryRevision : 0,
-		[manage, refresh, rows.length, row?.tab].join(":"),
-	);
+	const items = hold.kind === "ready" ? hold.held.data.environments : [];
 	const active =
 		row?.profile === "named"
 			? row.profileId
@@ -131,7 +127,6 @@ function SessionPane({
 		);
 	const browser = hold.held.plain;
 
-	const revision = hold.held.data.libraryRevision;
 	const settings = (
 		<button
 			type="button"
@@ -307,12 +302,12 @@ function SessionPane({
 				<ChromeView browser={browser} close={() => connect(false)} />
 			) : manage ? (
 				<Manage
+					scope={scope}
 					connect={preview ? () => connect(true) : undefined}
 					environments={{
 						items,
 						active,
 						choose: switchTo,
-						refresh: () => bump((n) => n + 1),
 					}}
 					key={`${row?.tab}/${row?.epoch}/${row?.documentRev}`}
 					browser={browser}
@@ -332,7 +327,7 @@ function SessionPane({
 						if (view.full) void view.toggle();
 					}}
 					row={row}
-					revision={revision}
+					scope={scope}
 					open={open}
 					browser={browser}
 					conversation={conversation}
@@ -386,7 +381,7 @@ function SessionPane({
 						</small>
 						{settings}
 					</form>
-					<Library browser={browser} revision={revision} open={open} />
+					<Library browser={browser} scope={scope} open={open} />
 				</div>
 			)}
 		</section>
@@ -400,7 +395,7 @@ function Tab({
 	choose,
 	full,
 	leave,
-	revision,
+	scope,
 	open,
 	row,
 	browser,
@@ -414,7 +409,7 @@ function Tab({
 	choose: (v: Engine) => void;
 	full: boolean;
 	leave: () => void;
-	revision: number;
+	scope: BrowserScope;
 	open: (url: string) => void;
 	browser: BrowserAccess;
 	session: Props["session"];
@@ -629,7 +624,7 @@ function Tab({
 						}
 					}}
 				/>
-				<Bookmark browser={browser} row={row} revision={revision} />
+				<Bookmark browser={browser} row={row} scope={scope} />
 				<button
 					type="button"
 					title={t("citeTitle")}
@@ -862,7 +857,7 @@ function Tab({
 									row.profile === "named" ? row.profileId : undefined
 								}
 								browser={browser}
-								revision={revision}
+								scope={scope}
 								beforeConfirm={leave}
 								open={(target) => {
 									setPanel(undefined);

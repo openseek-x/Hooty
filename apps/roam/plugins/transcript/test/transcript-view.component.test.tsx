@@ -466,11 +466,25 @@ describe("the transcript", () => {
 	// Opus, round 2 recheck (R1): a failed answer's row was an alert, announced every time it scrolled into the band.
 	it("shows a failed answer as a notice with its reason, never an alert", async () => {
 		const w = await world();
-		await w.write.failed({ error: "the provider said no" }, context);
+		const detail = "the provider said no after 401 tokens";
+		await w.write.failed({ error: detail }, context);
 		w.show();
 		const notice = await present('[data-transcript] [data-notice="negative"]');
-		await waitFor(() => assert.ok(notice.textContent?.includes("the provider said no"), "its reason"));
+		await waitFor(() => assert.ok(notice.textContent?.includes(detail), "its reason"));
+		assert.ok(notice.querySelector("button") === null, "no guessed advice");
 		assert.ok(document.querySelector("[data-transcript] [role=alert]") === null, "no alert inside the transcript");
+	});
+
+	it("keeps the original model response under the provider-specific advice", async () => {
+		const w = await world();
+		const detail = '429: {"error":{"code":"insufficient_quota"}}';
+		await w.write.failed({ error: detail }, context);
+		w.show();
+		const notice = await present('[data-transcript] [data-notice="negative"]');
+		const title = await present('[data-transcript] [data-notice="negative"] button');
+		assert.ok(title.textContent?.includes("run out of credit"));
+		await w.page.user.click(title);
+		await waitFor(() => assert.ok(notice.textContent?.includes(detail)));
 	});
 
 	// Astra, round 1 (must 10): the bench's empty session shows its start and no answer.

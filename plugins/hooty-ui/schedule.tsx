@@ -25,6 +25,7 @@ import {
 	useLinks,
 	useMessages,
 	useNames,
+	useScreenId,
 	useThings,
 	useWorkspace,
 	type ViewRoute,
@@ -36,8 +37,8 @@ import {
 	CRON_MAX,
 	NAME_MAX,
 	PROMPT_MAX,
-	type RunRow,
 	type RunStatus,
+	ScheduleHistory,
 	type ScheduleMode,
 	Schedules,
 	SchedulesKind,
@@ -827,33 +828,25 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 	);
 }
 
+const HISTORY = ["list"] as const;
+
 function Runs({ row }: { readonly row: ScheduleView }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(Schedules, {}, READ);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const action = useAction(held);
-	const [runs, setRuns] = useState<readonly RunRow[]>();
+	const hold = useHeld(ScheduleHistory, { schedule: row.id, screen: useScreenId() }, HISTORY);
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	const links = useLinks();
-	const run = action.run;
-	const plain = held?.plain;
-	useEffect(() => {
-		if (plain === undefined) return;
-		let live = true;
-		void run((ctx) => plain.runs({ id: row.id }, ctx)).then((result) => {
-			if (live && result.kind === "done") setRuns(result.value);
-		});
-		return () => {
-			live = false;
-		};
-	}, [plain, row.id, run]);
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleOwnerOnly")}</RowNote>;
+	const { list } = hold.held.data;
 	return (
 		<div className={styles.runs} data-hooty-schedule-runs={row.id}>
 			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
-			{runs === undefined ? null : runs.length === 0 ? (
+			{list.rows.length === 0 ? (
 				<RowNote>{t("scheduleRunsEmpty")}</RowNote>
 			) : (
 				<ul className={styles.runList}>
-					{runs.map((entry) => (
+					{list.rows.map((entry) => (
 						<li className={styles.run} data-hooty-schedule-run={entry.status} key={entry.scheduledFor}>
 							<div className={styles.runHead}>
 								<span className={styles.runStatus} data-status={entry.status}>
@@ -876,6 +869,16 @@ function Runs({ row }: { readonly row: ScheduleView }) {
 					))}
 				</ul>
 			)}
+			{list.moreAfter ? (
+				<Button
+					data-hooty-schedule-more=""
+					hierarchy="tertiary"
+					disabled={action.pending}
+					onClick={() => action.run((ctx) => hold.held.plain.more(ctx))}
+				>
+					{t("scheduleMore")}
+				</Button>
+			) : null}
 		</div>
 	);
 }
