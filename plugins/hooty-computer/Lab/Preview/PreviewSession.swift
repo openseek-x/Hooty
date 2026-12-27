@@ -7,7 +7,7 @@ import Foundation
 public enum PreviewSession {
     public static func prepare() {
         let args = Array(CommandLine.arguments.dropFirst())
-        guard getuid() == geteuid(), geteuid() != 0, Bundle.main.bundleIdentifier == "local.hooty.preview",
+        guard getuid() == geteuid(), geteuid() != 0, Bundle.main.bundleIdentifier == "local.hooty.preview2",
             (try? PreviewTrust.inspect()) != nil
         else { exit(77) }
         if args == ["--preview-check"] || args == ["--preview-inspect"] || args == ["--preview-cli"] {
@@ -65,6 +65,7 @@ public enum PreviewSession {
             computer: { ComputerLaunch.witness(for: copy, payload: payload, root: root) })
         // Only fixed diagnostics may leave this isolated session.
         let markers = [
+            "windowBlocked", "windowsUnavailable", "instanceUnavailable",
             "ready", "listed", "inspected", "declined", "missing_system_permission", "panel_not_visible",
             "host_unavailable", "locked", "foreground", "permission_unavailable", "expired", "uncertain",
             "unavailable", "blocked", "no_witness", "worker_failure", "catalog_changed", "not_found",

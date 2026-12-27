@@ -49,7 +49,7 @@ async function run() {
     if(choices.length!==1)return 'blocked';
     ${
 			inspect
-				? `const opened=await native({op:'open',candidate:choices[0].candidate,reason:'只核验文本编辑的窗口列表，不读取正文、不写入、不保存。'});
+				? `const opened=await native({op:'open',candidate:choices[0].candidate,reason:'仅核验已运行的文本编辑窗口。不启动应用，不读取标题或文稿，不写入、不保存。'});
      return opened.status==='opened'&&Array.isArray(opened.nativeWindows)?(opened.nativeWindows.length?'inspected':'empty'):opened.status;`
 				: `return 'listed';`
 		}`;

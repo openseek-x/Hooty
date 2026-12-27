@@ -19,7 +19,7 @@ LAB = Path(__file__).resolve().parent
 ROOT = LAB.parents[1]
 REPO = ROOT.parents[1]
 ART = ROOT / ".artifacts"
-PIN = ART / "current-preview.path"
+PIN = ART / "current-preview2.path"
 
 
 def check(cond, reason):
@@ -69,7 +69,7 @@ def main():
     mac = temp / "apps/roam-mac"
     plugin = temp / "plugins/hooty-computer"
     kit = mac / "PiKit"
-    app = stage / "Hooty Preview.app"
+    app = stage / "Hooty Preview 2.app"
     print("Preview staging:", stage, flush=True)
     os.umask(0o022)
     (temp / "apps").mkdir(parents=True)
@@ -104,8 +104,8 @@ def main():
     )
     check(not os.path.lexists(pi / "preview.mjs"), "preview already staged")
     config = mac / "Config/App.xcconfig"
-    replace(config, "PI_PRODUCT_NAME_dev = Hooty Dev", "PI_PRODUCT_NAME_dev = Hooty Preview")
-    replace(config, "PI_BUNDLE_ID_dev = com.hooty.app.dev", "PI_BUNDLE_ID_dev = local.hooty.preview")
+    replace(config, "PI_PRODUCT_NAME_dev = Hooty Dev", "PI_PRODUCT_NAME_dev = Hooty Preview 2")
+    replace(config, "PI_BUNDLE_ID_dev = com.hooty.app.dev", "PI_BUNDLE_ID_dev = local.hooty.preview2")
     with config.open("a") as f:
         f.write("\nSWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) HOOTY_LOCAL_PREVIEW\n")
     replace(
@@ -136,17 +136,17 @@ def main():
     replace(
         mac / "scripts/sign-app.sh",
         'sign=(scripts/bounded 300 codesign --force --sign "$identity")',
-        '[[ "$identity" == - && "$bundle_id" == local.hooty.preview ]] || exit 1\nsign=(scripts/bounded 300 codesign --force --sign - --options runtime --timestamp=none)',
+        '[[ "$identity" == - && "$bundle_id" == local.hooty.preview2 ]] || exit 1\nsign=(scripts/bounded 300 codesign --force --sign - --options runtime --timestamp=none)',
     )
     replace(
         mac / "scripts/build-computer.sh",
         "<key>CFBundleDisplayName</key><string>Hooty Computer</string>",
-        "<key>CFBundleDisplayName</key><string>Hooty Computer Preview</string>",
+        "<key>CFBundleDisplayName</key><string>Hooty Computer Preview 2</string>",
     )
     replace(
         mac / "scripts/build-computer.sh",
         "<key>CFBundleName</key><string>Hooty Computer</string>",
-        "<key>CFBundleName</key><string>Hooty Computer Preview</string>",
+        "<key>CFBundleName</key><string>Hooty Computer Preview 2</string>",
     )
     # Preview GUI gets a named Pi, dynamic port, a pinned HOME and no login shell.
     replace(
@@ -212,11 +212,11 @@ def main():
         replace(policy, "@PREVIEW_KEY@", key)
         shutil.copyfile(templates / "probe.mjs", pi / "preview.mjs")
         subprocess.run(["./scripts/build-app.sh"], cwd=mac, env=env, check=True)
-        (mac / "build/Hooty Preview.app/Contents/Frameworks").mkdir(exist_ok=True)
+        (mac / "build/Hooty Preview 2.app/Contents/Frameworks").mkdir(exist_ok=True)
         subprocess.run(
-            ["./scripts/sign-app.sh", "build/Hooty Preview.app"], cwd=mac, env=env, check=True
+            ["./scripts/sign-app.sh", "build/Hooty Preview 2.app"], cwd=mac, env=env, check=True
         )
-        (mac / "build/Hooty Preview.app").rename(app)
+        (mac / "build/Hooty Preview 2.app").rename(app)
         helper = app / "Contents/Helpers/Hooty Computer.app"
         hashes = [code(x) for x in (app, app / "Contents/Resources/runtime/node/bin/node", helper)]
         signature, _ = once.communicate(("HootyPreview-v1:" + ":".join(hashes) + "\n").encode())

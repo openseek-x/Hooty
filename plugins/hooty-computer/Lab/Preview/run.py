@@ -29,7 +29,7 @@ def validate(app):
     check(
         stage.parent == ART
         and re.fullmatch(r"preview\.[a-z0-9_]{8}", stage.name)
-        and app.name == "Hooty Preview.app"
+        and app.name == "Hooty Preview 2.app"
         and app.resolve() == app
         and stage.stat().st_uid == os.geteuid()
         and stage.stat().st_mode & 0o077 == 0,
@@ -41,7 +41,7 @@ def validate(app):
     hashes = [code(path) for path in (app, node, helper)]
     check(hashes == profile["hashes"], "preview changed")
     for path, suffix, digest in zip((app, node, helper), ("", ".node", ".computer"), hashes):
-        spec = f'identifier "local.hooty.preview{suffix}" and cdhash H"{digest}"'
+        spec = f'identifier "local.hooty.preview2{suffix}" and cdhash H"{digest}"'
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", f"-R={spec}", path], check=True)
     rights = subprocess.check_output(
         ["/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", helper], stderr=subprocess.DEVNULL
@@ -68,7 +68,7 @@ guard s?[kCGSessionOnConsoleKey as String] as? Bool == true,
 def verify(app):
     profile, helper, node = validate(app)
     bridge = helper / "Contents/MacOS/ComputerBridge"
-    main = app / "Contents/MacOS/Hooty Preview"
+    main = app / "Contents/MacOS/Hooty Preview 2"
     print("Strict nested signature check: preview, node and unentitled host OK.", flush=True)
     with tempfile.TemporaryDirectory(prefix="hp-lab.", dir="/private/tmp") as scratch:
         home = Path(scratch)
@@ -93,7 +93,7 @@ def verify(app):
         subprocess.run(["/bin/cp", "-cR", app, clone], check=True)
         subprocess.run(["/bin/cp", app.parent / "Hooty Preview.binding", home], check=True)
         check(code(clone) == profile["hashes"][0], "clone must actually have the same signature")
-        denied(clone / "Contents/MacOS/Hooty Preview", "--preview-check")
+        denied(clone / "Contents/MacOS/Hooty Preview 2", "--preview-check")
         print(
             "Refused: six direct helper entry points, wrong HOME, extra target and relocated signed bundle.",
             flush=True,
@@ -133,7 +133,7 @@ def main():
         return
     profile, _, _ = validate(app)
     unlocked()
-    binary = app / "Contents/MacOS/Hooty Preview"
+    binary = app / "Contents/MacOS/Hooty Preview 2"
     if args == ["inspect"]:
         with tempfile.TemporaryDirectory(prefix="hp-read.", dir="/private/tmp") as home:
             result = subprocess.run(

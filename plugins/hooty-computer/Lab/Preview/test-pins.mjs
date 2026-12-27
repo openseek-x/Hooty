@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [app, hash] = process.argv.slice(2);
-const id = "local.hooty.preview";
+const id = "local.hooty.preview2";
 const helper = join(app, "Contents/Helpers/Hooty Computer.app");
 const source = readFileSync(
 	join(
@@ -24,7 +24,11 @@ async function load(text, name) {
 	writeFileSync(path, text, { flag: "wx" });
 	return import(pathToFileURL(path));
 }
-const { registration, verifySignature } = await load(source, "pinned");
+const { inventoryOnly, registration, verifySignature } = await load(
+	source,
+	"pinned",
+);
+assert.equal(inventoryOnly, true);
 const row = {
 	application: app,
 	hash,
@@ -37,6 +41,7 @@ assert.ok(registration(row));
 for (const invalid of [
 	{ id: "com.hooty.app.dev" },
 	{ id: "local.hooty.ConsentPilot" },
+	{ id: "local.hooty.preview" },
 	{ approval: "approved" },
 	{ application: `${app}.copy` },
 	{ team: "OTHERTRIAL" },

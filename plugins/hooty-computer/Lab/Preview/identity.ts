@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 
 const app = "@PREVIEW_APP@";
 const publicKey = "@PREVIEW_KEY@";
-const id = "local.hooty.preview";
+const id = "local.hooty.preview2";
 const helper = join(app, "Contents/Helpers/Hooty Computer.app");
 // Only the real detached CLI server is a normal workbench. The signed
 // headless probe must be unable to start a missing target or read a tree.
