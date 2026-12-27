@@ -124,7 +124,7 @@ Windows 版只能在 Windows 上编译，还没有在本仓库里试过；Window
 
 ### macOS 发布通道
 
-`.github/workflows/mac.yml` 在推送到 `dev`、`main`，提交到 `main` 的 PR 和手动触发时运行只读检查。先执行 `npm run check`，再执行 `bash scripts/test-followup.sh`。本地复现时把 `CHROMIUM_BIN` 设为完整 Chrome for Testing 的可执行文件，把 `HOOTY_CHROMIUM_BIN` 设为应用同版的 `chrome-headless-shell`。更新内置引擎时同时核对工作流里完整版压缩包的 SHA-256。GitHub 的机器核少、界面是英文：少于 8 核时 `npm run check` 等其他检查跑完再开始浏览器测试，一次一个文件，单项时限从 60 秒放宽到 180 秒；测试只认 `data-*` 标记，不认界面文字。
+`.github/workflows/mac.yml` 在推送到 `dev`、`main`，提交到 `main` 的 PR 和手动触发时运行只读检查。先用发布时的 Xcode（`apps/roam-mac/scripts/select-xcode.sh` 选定）编译 `Hooty Computer.app`，再执行 `npm run check`，再执行 `bash scripts/test-followup.sh`。本地复现时把 `CHROMIUM_BIN` 设为完整 Chrome for Testing 的可执行文件，把 `HOOTY_CHROMIUM_BIN` 设为应用同版的 `chrome-headless-shell`。更新内置引擎时同时核对工作流里完整版压缩包的 SHA-256。GitHub 的机器核少、界面是英文：少于 8 核时 `npm run check` 等其他检查跑完再开始浏览器测试，一次一个文件，单项时限从 60 秒放宽到 180 秒；测试只认 `data-*` 标记，不认界面文字。
 
 只有 `main` 推送或手动选择 `main` 且检查通过时才会发布。构建前和推送版本标签前，脚本要求检查结果、事件提交、检出提交和远端 `main` 一致。发布版为 `Hooty.app`（`public` 版，`com.hooty.app`），开发版为 `Hooty Dev.app`（`dev` 版，`com.hooty.app.dev`）。发布版内置 Node 26.15.1、Pi Roam 和 Hooty 插件。应用每 4 小时检查 Sparkle 签名的 appcast，自动下载更新，退出或点“Restart to Update”时安装。
 

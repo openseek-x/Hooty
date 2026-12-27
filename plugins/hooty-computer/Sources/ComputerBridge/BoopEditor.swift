@@ -87,10 +87,11 @@ import ComputerCore
         func visit(_ el: AXUIElement, _ parent: Int, _ depth: Int) throws {
             var actual: pid_t = 0
             guard process.connected, ContinuousClock.now < deadline, depth <= 9, nodes.count < 80,
-                AXUIElementGetPid(el, &actual) == .success, actual == pid,
-                !elements.contains(where: { CFEqual($0, el) }),
-                let role = try read(el, kAXRoleAttribute) as? String
+                AXUIElementGetPid(el, &actual) == .success, actual == pid
             else { throw Refusal.stale }
+            // Not `contains(where:)`: Xcode 26.6, which builds the release, refuses a closure that captures `el`.
+            for seen in elements where CFEqual(seen, el) { throw Refusal.stale }
+            guard let role = try read(el, kAXRoleAttribute) as? String else { throw Refusal.stale }
             let index = nodes.count
             if role == kAXTextAreaRole { try verifySubrole(el) }
             nodes.append(.init(role, parent))
