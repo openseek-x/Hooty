@@ -90,6 +90,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.verify.outputs.sha }}
+          # 完整历史和 tag，用于确定版本号和打版本 tag。
           fetch-depth: 0
       - name: 核对发布提交
         run: bash apps/roam-mac/scripts/verify-release-source.sh
@@ -177,26 +178,13 @@ jobs:
         run: |
           set -euo pipefail
           short="$(tr -d '[:space:]' < apps/roam-mac/version.txt)"
-          tag="v$short"
-          # 重试同一提交时也从上一个版本开始生成说明。
-          if prev="$(git describe --tags --abbrev=0 --match 'v*' --exclude "$tag" HEAD 2>/dev/null)"; then
-            range="$prev..HEAD"
-          else
-            range=""
-          fi
           notes="$RUNNER_TEMP/notes.md"
-          {
-            echo "## 更新说明"
-            echo
-            if [ -n "$range" ]; then
-              git log --no-merges --pretty=format:'- %s' "$range" || true
-            else
-              git log --no-merges --pretty=format:'- %s' -n 20 HEAD || true
-            fi
-            echo
-          } >"$notes"
-          if ! grep -q '^- ' "$notes"; then
-            echo "- 没有新的提交说明" >>"$notes"
+          source_file=".github/release-notes/v$short.md"
+          # 发布页和应用共用同一份说明。缺少文案时只写版本名，避免公开内部提交标题。
+          if [ -s "$source_file" ]; then
+            cp "$source_file" "$notes"
+          else
+            printf '## Hooty %s\n' "$short" >"$notes"
           fi
           cat "$notes"
 
