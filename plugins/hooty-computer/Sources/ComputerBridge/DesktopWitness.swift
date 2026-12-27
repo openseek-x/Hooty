@@ -4,9 +4,17 @@ import Darwin
 import Foundation
 import Security
 
+#if HOOTY_LOCAL_PREVIEW
+    // Only the isolated preview build supplies the generated policy and its
+    // per-build verification key. This is never a runtime fallback.
+    typealias DesktopTrust = PreviewTrust
+#else
+    typealias DesktopTrust = DistributionTrust
+#endif
+
 /// Immutable identity of the release helper. Neither the plugin nor an
 /// environment variable chooses the parent, Team ID or executable policy.
-struct DesktopTrust {
+struct DistributionTrust {
     let application: URL
     let identifier, team, digest: String
     let helperHash: Data

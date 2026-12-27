@@ -27,11 +27,22 @@ enum ComputerLaunch {
 		let app = Bundle.main
 		let helper = app.bundleURL.appending(path: "Contents/Helpers/Hooty Computer.app", directoryHint: .isDirectory)
 		let binary = helper.appending(path: "Contents/MacOS/ComputerBridge", directoryHint: .notDirectory)
+		#if HOOTY_LOCAL_PREVIEW
+		// A separate, local-only build. No environment switch, no arbitrary ad-hoc identity.
+		guard let seal = try? PreviewTrust.inspect(), seal.application.path == app.bundleURL.path,
+			let requirement = try? LaunchCodeRequirement.allOf(requirement: {
+				SigningIdentifier(seal.identifier + ".computer")
+				CodeDirectoryHash(seal.helperHash)
+			}) else { return nil }
+		#else
 		guard let id = app.bundleIdentifier, id == "com.hooty.app" || id == "com.hooty.app.dev",
+			let team = try? verifiedTeam(of: app.bundleURL, id: id),
+			let requirement = try? verifiedHelper(helper, binary: binary, id: id + ".computer", team: team)
+		else { return nil }
+		#endif
+		guard
 			let payload, payload.path == app.bundleURL.appending(path: "Contents/Resources/runtime").path,
 			binary.path == binary.resolvingSymlinksInPath().path, access(binary.path, X_OK) == 0,
-			let team = try? verifiedTeam(of: app.bundleURL, id: id),
-			let requirement = try? verifiedHelper(helper, binary: binary, id: id + ".computer", team: team),
 			matches(copy, payload: payload, root: root), let (server, witness) = pair()
 		else { return nil }
 		defer { try? witness.close() }

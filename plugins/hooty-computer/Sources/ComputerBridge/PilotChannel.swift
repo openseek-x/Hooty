@@ -7,8 +7,12 @@ import Security
 /// relay can exchange messages with it. In desktop mode, also require a live
 /// launch witness; the older pilot handshake alone cannot open this channel.
 enum PilotChannel {
-    static let desktop = ["com.hooty.app.computer", "com.hooty.app.dev.computer"].contains(
-        Bundle.main.bundleIdentifier ?? "")
+    #if HOOTY_LOCAL_PREVIEW
+        static let desktop = true  // malformed and renamed bundles must not enter a pilot
+    #else
+        static let desktop = ["com.hooty.app.computer", "com.hooty.app.dev.computer"].contains(
+            Bundle.main.bundleIdentifier ?? "")
+    #endif
     static let apps = Bundle.main.bundleIdentifier == "local.hooty.AppPilot"
     static let access = Bundle.main.bundleIdentifier == "local.hooty.ConsentPilot"
     static let native = access || Bundle.main.bundleIdentifier == "local.hooty.NativePilot"
