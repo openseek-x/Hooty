@@ -16,10 +16,21 @@ import {
 	LibraryPage,
 	LOCAL_BROWSER,
 	ManageAction,
+	TabId,
 } from "./contract.ts";
 import { browserPlugin } from "./plugin.ts";
 
 export type BrowserScope = ParamsOf<typeof Browsers>;
+
+/** 正文抽屉只持有当前文档的快照，不向页面发送控件列表。 */
+export const DocumentText = browserPlugin.remote("document-text", {
+	version: 1,
+	params: { ...LOCAL_BROWSER, tab: TabId, documentRev: int() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { text: whileFollowed(str()) },
+	methods: {},
+});
 
 /** 地址参数没有可选值，空串代表个人环境。命名环境由服务端按所有者校验。 */
 const EnvironmentKey = str({ max: 36 });

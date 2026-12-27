@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, it } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import {
+	AllPeople,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
@@ -117,15 +119,15 @@ async function waitRow(id: string, done: (row: ScheduleView) => boolean, what: s
 }
 
 /** 把任务的下一次运行时间拨到 `at`（测试跳过等到点）。 */
-async function moveNextRun(id: string, at: number): Promise<void> {
+async function moveNextRun(id: string, at: number, who = owner): Promise<void> {
 	await asServer(async (ctx) => {
 		const store = await ctx.get(ScheduleStore, {});
-		const row = await store.get({ id, owner: owner.person }, ctx);
+		const row = await store.get({ id, owner: who.person }, ctx);
 		assert.ok(row !== null);
 		await store.update(
 			{
 				change: { id, fields: { enabled: row.enabled } },
-				owner: owner.person,
+				owner: who.person,
 				plan: { cron: row.cron, timezone: row.timezone, nextRunAt: epochOf(at) },
 			},
 			ctx,
@@ -413,6 +415,57 @@ it("收回所有者权限后，已打开的任务列表和运行记录同步失�
 		await assert.rejects(tasks.runs({ id }, ctx), refusedWith("forbidden", "scheduleOwnerOnly"));
 		await watch.stop();
 		await list.stop();
+	});
+});
+
+it("撤权后不借用机器主人的身份投递，重新授权后只投递下一次计划", async () => {
+	const other = await person(t, { name: "Other", in: [home] }, context);
+	const people = await thingsStore(t.host, context);
+	await people.setOwner({ person: other.person, owner: true }, context);
+	const id = await as(other, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		await tasks.create(input(), ctx);
+		return (await until(tasks.list, (list) => list.rows.length === 1, ctx)).rows[0]!.id;
+	});
+	await people.setOwner({ person: other.person, owner: false }, context);
+	const scheduled = epochNow() - 1000;
+	await moveNextRun(id, scheduled, other);
+	await tick();
+	const runs = () =>
+		asServer(async (ctx) => (await ctx.get(ScheduleStore, {})).runRows({ owner: other.person, schedule: id }, ctx));
+	const first = (await runs())[0]!;
+	assert.equal(first.status, "failed");
+	assert.equal(first.session, "");
+	assert.match(first.error, /only the owner/);
+	await people.setOwner({ person: other.person, owner: true }, context);
+	await moveNextRun(id, epochNow(), other);
+	await tick();
+	const history = await runs();
+	assert.deepEqual(
+		history.map((row) => row.status),
+		["fired", "failed"],
+	);
+	assert.equal((await lastAnswer(history[0]!.session)).text, "hooty-answer");
+});
+
+it("永久移除人员只清理其任务和历史，保留机器主人的任务", async () => {
+	const kept = await create({ enabled: false });
+	const other = await person(t, { name: "Other", in: [home] }, context);
+	const id = uuidv7();
+	await asServer(async (ctx) => {
+		const tasks = await ctx.get(ScheduleStore, {});
+		const at = epochNow();
+		await tasks.create({ id, owner: other.person, input: input(), nextRunAt: at }, ctx);
+		await tasks.claim({ id, owner: other.person, scheduledFor: at, startedAt: at, status: "missed" }, ctx);
+		const history = () => tasks.history.bySchedule.page({ schedule: id }, 1, ctx);
+		assert.equal((await history()).items.length, 1);
+		await as(owner, async (root) => (await root.get(AllPeople, {})).removePerson({ person: other.person }, root));
+		const waiting = within("history removed", ctx);
+		while ((await history()).items.length) await setImmediate(undefined, { signal: waiting.abortSignal });
+		assert.equal(await tasks.get({ id, owner: other.person }, ctx), null);
+		assert.ok(await tasks.get({ id: kept, owner: owner.person }, ctx));
+		await tasks.create({ id, owner: other.person, input: input(), nextRunAt: at }, ctx);
+		assert.equal(await tasks.get({ id, owner: other.person }, ctx), null);
 	});
 });
 

@@ -2,13 +2,25 @@
 // 侧边栏那一行的末尾写上“等你回话”，通知也用这一份。
 
 import { RequestInbox } from "@earendil-works/pi-roam/v1";
-import { useAction, useHeld, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	PageConnection,
+	plugin,
+	slotOf,
+	useAction,
+	useHeld,
+	useHost,
+	useMe,
+	useMessages,
+	usePageSlot,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { markOf, reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useSyncExternalStore } from "react";
 import styles from "./marks.module.css";
 import { Mark } from "./marks.tsx";
 import { messages } from "./messages.ts";
+import { hooty } from "./plugin.ts";
 
 export type Asking = {
 	readonly request: string;
@@ -23,50 +35,55 @@ export type Asking = {
 const MOST = 100;
 const REVISION = ["revision"] as const;
 
-/** 还没读到时是 `undefined`。整个页面就一份：读的在顶栏里，用的在侧边栏和通知里。 */
-let asking: readonly Asking[] | undefined;
-const listeners = new Set<() => void>();
+/** 只在当前页面和当前人员之间共享，断线、退出、撤权或读取失败时撤下旧提示。 */
+const Pending = plugin(hooty.name).pageSlot<
+	{ rows: readonly Asking[]; sessions: Readonly<Record<string, boolean>> } | undefined
+>("waiting", { initial: undefined });
 
-function set(next: readonly Asking[] | undefined): void {
-	asking = next;
-	for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-	listeners.add(listener);
-	return () => listeners.delete(listener);
+function usePerson() {
+	const me = useMe();
+	return me?.kind === "person" ? me.person : undefined;
 }
 
 export function useAsking(): readonly Asking[] | undefined {
-	return useSyncExternalStore(subscribe, () => asking);
+	return usePageSlot(Pending, usePerson())[0]?.rows;
 }
 
-/** 没有界面，只管读：收件箱一变就重新读，读到之前用上一次的。 */
+/** 收件箱只提供修订号和分页方法，与上游收件箱一样，修订变化时读取当前页。 */
 export function AskingReader() {
-	const me = useMe();
-	const inbox = useHeld(RequestInbox, me?.kind === "person" ? {} : undefined, REVISION);
+	const person = usePerson();
+	const [, set] = usePageSlot(Pending, person);
+	const connection = useRegistry(PageConnection);
+	const connected = connection === undefined || connection === "connected";
+	const inbox = useHeld(RequestInbox, person === undefined ? undefined : {}, REVISION);
 	const held = inbox.kind === "ready" ? inbox.held : undefined;
 	const revision = held?.data.revision;
 	const { overlap } = useAction(held);
 	useEffect(() => {
-		if (held === undefined || revision === undefined) return;
+		if (!connected || held === undefined || revision === undefined) {
+			set(undefined);
+			return;
+		}
 		let current = true;
 		void overlap((ctx) => held.plain.actionablePage({ limit: MOST }, ctx)).then((reply) => {
-			if (!current || reply.kind !== "done") return;
-			set(
-				reply.value.rows.flatMap(({ request, conversation, place, description: what }) => {
-					if (conversation === undefined) return [];
-					// 位置写成“上一级 › 会话”，只要最后一段。
-					const name = place.slice(place.lastIndexOf("› ") + 1).trim();
-					return [{ request, session: conversation.session, name, what }];
-				}),
-			);
+			if (!current) return;
+			if (reply.kind !== "done") {
+				set(undefined);
+				return;
+			}
+			const rows = reply.value.rows.flatMap(({ request, conversation, place, description: what }) => {
+				if (conversation === undefined) return [];
+				// 位置写成“上一级 › 会话”，只要最后一段。
+				const name = place.slice(place.lastIndexOf("› ") + 1).trim();
+				return [{ request, session: conversation.session, name, what }];
+			});
+			set({ rows, sessions: Object.fromEntries(rows.map(({ session }) => [session, true])) });
 		});
 		return () => {
 			current = false;
 		};
-	}, [held, revision, overlap]);
-	useEffect(() => () => set(undefined), []);
+	}, [held, revision, overlap, connected, set]);
+	useEffect(() => () => set(undefined), [set]);
 	return null;
 }
 
@@ -74,9 +91,10 @@ export function AskingReader() {
 export function RowMark({ row }: { readonly row: RailRow }) {
 	const { t } = useMessages(messages);
 	const session = row.kind === "workspace" ? row.workspace : undefined;
+	const pending = slotOf(useHost(), Pending, usePerson());
 	const waiting = useSyncExternalStore(
-		subscribe,
-		() => session !== undefined && asking?.some((one) => one.session === session) === true,
+		pending.subscribe,
+		() => session !== undefined && pending.read()?.sessions[session] === true,
 	);
 	if (row.kind !== "workspace" || row.presence.kind !== "present") return null;
 	const status = markOf(row.presence);

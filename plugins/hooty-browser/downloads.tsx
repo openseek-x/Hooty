@@ -14,12 +14,10 @@ export function Downloads({
 	browser,
 	tab,
 	items,
-	refresh,
 }: {
 	browser: BrowserAccess;
 	tab: TabId;
 	items: DownloadInfo[];
-	refresh: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const { run, error, pending } = useAction(browser);
@@ -81,7 +79,6 @@ export function Downloads({
 								await run((ctx) =>
 									browser.cancelDownload({ tab, id: item.id }, ctx),
 								);
-								refresh();
 							}}
 						>
 							{t("downloadCancel")}
@@ -99,11 +96,13 @@ export function Downloads({
 								className={styles.primary}
 								disabled={pending}
 								onClick={async () => {
-									await run((ctx) =>
+									const result = await run((ctx) =>
 										browser.removeDownload({ tab, id: item.id }, ctx),
 									);
-									confirm(undefined);
-									refresh();
+									if (result.kind === "done")
+										confirm((current) =>
+											current === item.id ? undefined : current,
+										);
 								}}
 							>
 								{t("downloadRemove")}

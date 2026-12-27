@@ -137,16 +137,23 @@ export class BrowserLibrary {
 		return key;
 	}
 	dropEnvironment(owner: string, id: string) {
+		this.#drop(owner, id);
+	}
+	dropPersonal(owner: string) {
+		this.#drop(owner);
+	}
+	#drop(owner: string, id?: string) {
 		const scope = this.scope(owner, id),
 			db = this.#database();
 		db.exec("BEGIN IMMEDIATE");
 		try {
 			db.prepare("DELETE FROM pages WHERE owner=?").run(scope);
 			db.prepare("DELETE FROM preferences WHERE owner=?").run(scope);
-			db.prepare("DELETE FROM environments WHERE id=? AND owner=?").run(
-				id,
-				owner,
-			);
+			if (id !== undefined)
+				db.prepare("DELETE FROM environments WHERE id=? AND owner=?").run(
+					id,
+					owner,
+				);
 			db.exec("COMMIT");
 		} catch (error) {
 			db.exec("ROLLBACK");

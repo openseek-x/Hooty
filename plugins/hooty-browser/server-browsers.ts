@@ -15,6 +15,7 @@ import {
 	type FacetHost,
 	type FollowObserver,
 	forbidden,
+	invalid,
 	type JsonValue,
 	ordered,
 	PersonId,
@@ -59,6 +60,7 @@ import {
 	BookmarkState,
 	type BrowserScope,
 	BrowserStats,
+	DocumentText,
 	SavedPages,
 } from "./own-pages.ts";
 import { browserPlugin } from "./plugin.ts";
@@ -101,6 +103,20 @@ function observe<T extends JsonValue>(
 function personOf(principal: PiRoamPrincipal) {
 	if (principal.kind !== "person") throw forbidden("browser: person only");
 	return principal.person;
+}
+
+function checkedTab(
+	current: RunningBrowsers,
+	session: SessionId,
+	tab: BrowserTab["tab"],
+	owner: PersonId,
+) {
+	const browser = liveHost(current);
+	if (!browser.hasTab(session, tab, owner))
+		throw forbidden("browser: no such tab", {
+			message: messages.message("noTab"),
+		});
+	return browser;
 }
 
 /** Serves `Browsers` and its source on `host`: for a person present in the session. */
@@ -232,6 +248,27 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 		return admitPresent(params, principal, self);
 	};
 	host.serve(
+		DocumentText,
+		({ session, tab, documentRev }, principal, _admitted, self) => {
+			const owner = personOf(principal);
+			const running = self.registry(RunningBrowsersRegistry);
+			return {
+				text: self.follow(running, async (current) => {
+					const page = await checkedTab(current, session, tab, owner).userText(
+						session,
+						tab,
+					);
+					if (page.documentRev !== documentRev)
+						throw invalid("args", "browser: page changed", {
+							message: messages.message("staleDocument"),
+						});
+					return { value: page.text, detach: () => {} };
+				}),
+			};
+		},
+		{ admit },
+	);
+	host.serve(
 		SavedPages,
 		({ environment, kind, query, offset }, principal, _admitted, self) => {
 			const owner = personOf(principal);
@@ -323,14 +360,8 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 			const owner = personOf(principal);
 			const source = self.get(BrowserSessionRows, { session, owner });
 			const signIns = self.get(SignIns, {});
-			const checked = (tab: BrowserTab["tab"]) => {
-				const browser = liveHost(running.value);
-				if (!browser.hasTab(session, tab, owner))
-					throw forbidden("browser: no such tab", {
-						message: messages.message("noTab"),
-					});
-				return browser;
-			};
+			const checked = (tab: BrowserTab["tab"]) =>
+				checkedTab(running.value, session, tab, owner);
 			return {
 				tabs: self.list("tabs", source.rows).value,
 				chromeLease: async (_, ctx) => {

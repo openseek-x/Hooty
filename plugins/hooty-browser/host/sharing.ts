@@ -13,6 +13,7 @@ type Pending = {
 	timer: ReturnType<typeof setTimeout>;
 };
 type Share = {
+	owner: string;
 	mode: "view" | "control";
 	until: number;
 	device: RemoteDevice;
@@ -83,6 +84,7 @@ export class Sharing {
 		clearTimeout(pending.timer);
 		const { device } = pending;
 		const grant: Share = {
+			owner,
 			session,
 			tab: row.tab,
 			epoch: row.epoch,
@@ -183,14 +185,20 @@ export class Sharing {
 			if (grant.until <= now) this.#host.takeControl(grant.session, grant.tab);
 	}
 	endSession(session: string) {
+		this.#end((entry) => entry.session === session);
+	}
+	endOwner(owner: string) {
+		this.#end((entry) => entry.owner === owner);
+	}
+	#end(matches: (entry: Pending | Share) => boolean) {
 		for (const [code, pending] of this.#pending) {
-			if (pending.session !== session) continue;
+			if (!matches(pending)) continue;
 			this.#pending.delete(code);
 			clearTimeout(pending.timer);
 			pending.device.close();
 		}
 		for (const grant of this.#active.values())
-			if (grant.session === session) this.stop(grant.tab);
+			if (matches(grant)) this.stop(grant.tab);
 	}
 	dispose() {
 		for (const tab of this.#active.keys()) this.stop(tab);

@@ -35,7 +35,7 @@ import { Bookmark, Library } from "./library.tsx";
 import { LiveView } from "./live-view.tsx";
 import { Manage, StopSharing } from "./manage.tsx";
 import { messages } from "./messages.ts";
-import type { BrowserScope } from "./own-pages.ts";
+import { type BrowserScope, DocumentText } from "./own-pages.ts";
 import styles from "./pane.module.css";
 import { ReferencePanel } from "./reference.tsx";
 import { RemoteView } from "./remote-view.tsx";
@@ -46,6 +46,7 @@ import { SearchHint, useView, ViewControls } from "./view-controls.tsx";
 
 type Props = SidePartProps<TabId | undefined>;
 const READ = ["tabs", "environments"] as const;
+const TEXT = ["text"] as const;
 export function Pane(props: Props) {
 	return <LocalPane key={props.session} {...props} />;
 }
@@ -455,7 +456,15 @@ function Tab({
 			showOptions(false);
 		}
 	}, [row.documentRev, row.private, row.remote?.mode, row.holder]);
-	const [text, setText] = useState<string>();
+	const documentText = useHeld(
+		DocumentText,
+		panel === "text"
+			? { ...scope, tab, documentRev: row.documentRev }
+			: undefined,
+		TEXT,
+	);
+	const text =
+		documentText.kind === "ready" ? documentText.held.data.text : undefined;
 	const [downloads, setDownloads] = useState<DownloadInfo[]>([]);
 	const [confirm, setConfirm] = useState<BrowserTab>();
 	const [feedback, setFeedback] = useState("");
@@ -525,21 +534,6 @@ function Tab({
 	useEffect(() => {
 		if (url === BLANK_URL) address.current?.focus();
 	}, [url]);
-	useEffect(() => {
-		if (panel !== "text") return;
-		let canceled = false;
-		setText(undefined);
-		void overlap((ctx) => browser.text({ tab }, ctx)).then((result) => {
-			if (!canceled && result.kind === "done") setText(result.value.text);
-		});
-		return () => {
-			canceled = true;
-		};
-	}, [panel, browser, tab, overlap, row.documentRev]);
-	async function refreshDownloads() {
-		const result = await overlap((ctx) => browser.downloads({ tab }, ctx));
-		if (result.kind === "done") setDownloads(result.value.downloads);
-	}
 	function upload(file: File, request: string) {
 		if (file.size > 4 * 1024 * 1024) {
 			setFeedback(t("tooLarge"));
@@ -694,11 +688,9 @@ function Tab({
 					aria-label={t("downloads")}
 					title={t("downloads")}
 					aria-pressed={panel === "downloads"}
-					onClick={async () => {
-						if (panel === "downloads") return setPanel(undefined);
-						setPanel("downloads");
-						await refreshDownloads();
-					}}
+					onClick={() =>
+						setPanel(panel === "downloads" ? undefined : "downloads")
+					}
 				>
 					<DownloadIcon />
 				</button>
@@ -920,14 +912,15 @@ function Tab({
 							</button>
 						</div>
 						{panel === "text" ? (
-							<pre>{text ?? t("loading")}</pre>
+							<pre>
+								{documentText.kind === "failed"
+									? documentText.error
+									: documentText.kind === "unavailable"
+										? (documentText.why ?? t("noTab"))
+										: (text ?? t("loading"))}
+							</pre>
 						) : (
-							<Downloads
-								tab={tab}
-								browser={browser}
-								items={downloads}
-								refresh={refreshDownloads}
-							/>
+							<Downloads tab={tab} browser={browser} items={downloads} />
 						)}
 					</div>
 				)}

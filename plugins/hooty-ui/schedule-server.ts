@@ -14,6 +14,7 @@ import {
 	type ColumnsOf,
 	type Context,
 	type Ctx,
+	callerKeyOf,
 	constant,
 	contribute,
 	deny,
@@ -56,6 +57,8 @@ import {
 	callerKey,
 	makeWorkspace,
 	OwnerAccess,
+	People,
+	PersonsRemoved,
 	ServerRuntime,
 	Things,
 	thingServer,
@@ -132,7 +135,7 @@ const RunTable = hooty.table("schedule-runs", {
 
 /** 本插件服务端自己用的存储对象。 */
 export const ScheduleStore = hooty.local("schedule-store", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		/** 主人的全部任务，新的在前（页面实时列表）。 */
@@ -149,6 +152,7 @@ export const ScheduleStore = hooty.local("schedule-store", {
 			ScheduleView,
 		),
 		remove: method(obj({ id: str(), owner: PersonId }), nul()),
+		forget: method(obj({ owner: PersonId }), nul()),
 		get: method(obj({ id: str(), owner: PersonId }), union([ScheduleView, nul()])),
 		due: method(obj({ now: EpochMs }), arr(ScheduleView)),
 		/**
@@ -166,7 +170,7 @@ export const ScheduleStore = hooty.local("schedule-store", {
 					obj({ updatedAt: EpochMs, lastScheduledFor: EpochMs, lastSession: SessionId, nextRunAt: EpochMs }),
 				),
 			}),
-			union([ScheduleView, nul()]),
+			union([obj({ task: ScheduleView, owner: PersonId }), nul()]),
 		),
 		/** 结算只更新自己的记录，不能把旧位置的会话绑到新位置。 */
 		settle: method(
@@ -240,7 +244,28 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ScheduleStore, (_params, self) => {
 		const table = self.table(ScheduleTable);
 		const runs = self.table(RunTable);
+		const people = self.get(People, {});
+		const mine = (owner: PersonId) =>
+			query(ScheduleTable)
+				.where((row) => eq(row.owner, owner))
+				.orderBy((row) => row.createdAt, "desc");
+		const forget = ({ owner }: { owner: PersonId }, ctx: Context) =>
+			self.tx(async (tx) => {
+				// 和创建时的硬上限一致，每人最多 MAX_SCHEDULES 条，运行记录按联合主键前缀清理。
+				const { items } = await tx.page(table, mine(owner), MAX_SCHEDULES);
+				if (items.length) {
+					tx.deleteWhere(runs, (row) =>
+						inArray(
+							row.schedule,
+							items.map(({ id }) => id),
+						),
+					);
+					tx.deleteWhere(table, (row) => eq(row.owner, owner));
+				}
+				return null;
+			}, ctx);
 		return {
+			forget,
 			rows: self.queries(
 				table,
 				{ map: viewOf },
@@ -269,16 +294,10 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					bySchedule: ({ schedule }: { schedule: string }) => runsOf(schedule),
 				},
 			),
-			create: ({ id, input, owner, nextRunAt }, ctx) =>
-				self.tx(async (tx) => {
-					const mine = await tx.page(
-						table,
-						query(ScheduleTable)
-							.where((row) => eq(row.owner, owner))
-							.orderBy((row) => row.createdAt, "desc"),
-						MAX_SCHEDULES,
-					);
-					if (mine.items.length >= MAX_SCHEDULES)
+			create: async ({ id, input, owner, nextRunAt }, ctx) => {
+				await self.tx(async (tx) => {
+					const { items } = await tx.page(table, mine(owner), MAX_SCHEDULES);
+					if (items.length >= MAX_SCHEDULES)
 						throw invalid("args", "hooty: too many scheduled tasks", {
 							message: messages.message("scheduleLimit"),
 						});
@@ -303,8 +322,12 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						lastSession: "",
 						lastError: "",
 					});
-					return null;
-				}, ctx),
+				}, ctx);
+				// 删除回调可能早于已获准的创建请求。只清除已移除的人员，单纯撤权保留任务。
+				if ((await people.named({ person: owner }, BACKGROUND_CONTEXT)) === null)
+					await forget({ owner }, BACKGROUND_CONTEXT);
+				return null;
+			},
 			update: ({ change: { id, fields }, owner, plan }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
@@ -393,7 +416,7 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							lastError: "",
 						},
 					);
-					return viewOf(row);
+					return { task: viewOf(row), owner: row.owner };
 				}, ctx),
 			settle: ({ id, scheduledFor, status, session, error, place, mode }, ctx) =>
 				self.tx(async (tx) => {
@@ -526,6 +549,9 @@ function serveScheduler(host: FacetHost<PiRoamPrincipal>): void {
 			things: self.get(Things, {}),
 			host: () => runtime.value.host,
 		};
+		self.contribute(PersonsRemoved, async (persons, ctx) => {
+			for (const owner of persons) await deps.store.forget({ owner }, ctx);
+		});
 		self.onLive(async (ctx) => {
 			while (!aborted(ctx)) {
 				try {
@@ -617,34 +643,43 @@ async function runNow(deps: Deps, id: string, owner: PersonId, ctx: Context): Pr
 }
 
 /**
- * 以主人身份建会话（或沿用同一个会话），把提示词交给 AI，然后把结果记下来。
+ * 以任务创建者身份建会话（或沿用同一个会话），把提示词交给 AI，然后把结果记下来。
  * 建会话或发送失败时记 failed 和原因，不自动重试。
  */
-async function fire(deps: Deps, row: ScheduleView, scheduledFor: EpochMs, ctx: Context): Promise<void> {
+async function fire(
+	deps: Deps,
+	{ task: row, owner }: { task: ScheduleView; owner: PersonId },
+	scheduledFor: EpochMs,
+	ctx: Context,
+): Promise<void> {
 	let session: SessionId | "" = row.mode === "same" ? row.session : "";
 	let status: RunStatus = "fired";
 	let error = "";
 	try {
-		const owner = await deps.things.owner({}, ctx);
 		const workspace = row.place === PI_WORKSPACE ? await deps.things.pi({}, ctx) : row.place;
 		if (session !== "" && !(await belongsTo(deps, session, workspace, ctx))) session = "";
-		if (session === "") {
-			const made = await makeWorkspace(
-				deps.things,
-				SessionWorkspace,
-				{
-					workspace,
-					name: sessionName(row, scheduledFor),
-					input: {},
-					by: { kind: "person", person: owner },
-				},
-				ctx,
-			);
-			session = sessionOf(made.workspace);
-		}
-		const target: SessionId = session;
 		await deps.host().root(async (root) => {
-			await (await root.get(SessionControl, { session: target })).send(
+			const by = { kind: "person", person: owner } as const;
+			const access = await root.get(OwnerAccess, { callerKey: callerKeyOf(by) });
+			if (!access.owner.value) throw notOwner();
+			if (session === "") {
+				const made = await makeWorkspace(
+					deps.things,
+					SessionWorkspace,
+					{
+						workspace,
+						name: sessionName(row, scheduledFor),
+						input: {},
+						by,
+					},
+					root,
+				);
+				session = sessionOf(made.workspace);
+			}
+			const control = await root.get(SessionControl, { session });
+			// 建会话和取得控制对象期间可能撤权，发送前读取同一个实时权限。
+			if (!access.owner.value) throw notOwner();
+			await control.send(
 				{
 					text: row.prompt,
 					author: { kind: "plugin", plugin: hooty.name, name: row.name },

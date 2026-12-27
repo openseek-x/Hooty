@@ -3,7 +3,7 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { useLinks, useMessages, useSelection, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { useLinks, useMe, useMessages, useSelection, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { messages } from "./messages.ts";
@@ -19,10 +19,11 @@ const INFO = ["info"] as const;
 const BODY_MAX = 120;
 
 export function Notifier() {
+	const me = useMe();
 	const on = useNotifyState() === "on";
 	const pi = useWorkspace(on ? ("" as WorkspaceId) : undefined, INFO);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
-	return on && info?.present === true ? <Watch pi={info.workspace} /> : null;
+	return on && me?.kind === "person" && info?.present === true ? <Watch key={me.person} pi={info.workspace} /> : null;
 }
 
 function Watch({ pi }: { readonly pi: WorkspaceId }) {
@@ -54,7 +55,10 @@ function Watch({ pi }: { readonly pi: WorkspaceId }) {
 	const asking = useAsking();
 	const asked = useRef<ReadonlySet<string>>(undefined);
 	useEffect(() => {
-		if (asking === undefined) return;
+		if (asking === undefined) {
+			asked.current = undefined;
+			return;
+		}
 		const before = asked.current;
 		asked.current = new Set(asking.map(({ request }) => request));
 		if (before === undefined) return;

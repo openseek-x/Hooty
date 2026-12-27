@@ -19,6 +19,7 @@ import {
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
 import {
+	PersonsRemoved,
 	ServerRuntime,
 	WorkspaceChanges,
 } from "@earendil-works/pi-roam/v1/server";
@@ -63,7 +64,11 @@ import {
 import { ControlArbiter, type ControlState } from "./control.ts";
 import { DownloadShelf } from "./downloads.ts";
 import { embeddedVersion } from "./embedded.ts";
-import { eraseEnvironment, namedFolder } from "./environments.ts";
+import {
+	eraseEnvironment,
+	erasePersonal,
+	namedFolder,
+} from "./environments.ts";
 import { findExpression } from "./find.ts";
 import { BrowserLibrary } from "./library.ts";
 import { menuExpression, type PageStamp, readPdf } from "./page-actions.ts";
@@ -135,6 +140,9 @@ export function serveHost(host: FacetHost<PiRoamPrincipal>): void {
 		const published = self.writable<RunningBrowsers>(RESTARTING);
 		const browserHost = new BrowserHost(runtime.value.dataDir, published);
 		self.contribute(RunningBrowsersRegistry, published);
+		self.contribute(PersonsRemoved, async (persons) => {
+			for (const owner of persons) await browserHost.forgetOwner(owner);
+		});
 		self.contribute(WorkspaceChanges, {
 			owner: browserPlugin.name,
 			leaving: ({ workspace, kind }) => {
@@ -361,7 +369,11 @@ export class BrowserHost {
 	readonly #locked = new Set<string>();
 	readonly #closing = new Map<string, Promise<void>>();
 	readonly #opening = new Map<string, number>();
-	readonly #openingTabs = new Set<{ session: string; cancelled: boolean }>();
+	readonly #openingTabs = new Set<{
+		session: string;
+		owner: string;
+		cancelled: boolean;
+	}>();
 	#otherSession(profile: ProfileRuntime, session: string) {
 		return (
 			profile.downloads.hasOtherSession(session) ||
@@ -427,6 +439,37 @@ export class BrowserHost {
 				);
 		} finally {
 			this.#locked.delete(key);
+		}
+	}
+	// 仅永久移除人员时调用。先撤销跨会话控制和正在打开的标签，再持锁清理该人的各个环境。
+	async forgetOwner(owner: string) {
+		for (const opening of this.#openingTabs)
+			if (opening.owner === owner) opening.cancelled = true;
+		this.sharing.endOwner(owner);
+		for (const tab of this.#tabs.values())
+			if (tab.ownerId === owner) this.#takeControl(tab);
+		const named = this.library.environments(owner);
+		const personal = `personal:${personalProfileId(owner)}`;
+		const keys = [personal, ...named.map(({ id }) => `named:${id}`)];
+		if (keys.some((key) => this.#locked.has(key)))
+			throw new Error("browser: profile busy");
+		for (const key of keys) this.#locked.add(key);
+		try {
+			for (const key of keys) {
+				await this.#starting.get(key);
+				const profile = this.#profiles.get(key);
+				if (profile) await this.#disposeProfile(profile, false);
+				await this.#closing.get(key);
+			}
+			for (const { id } of named)
+				await eraseEnvironment(this.#dataDir, id, () =>
+					this.library.dropEnvironment(owner, id),
+				);
+			await erasePersonal(this.#dataDir, owner, () =>
+				this.library.dropPersonal(owner),
+			);
+		} finally {
+			for (const key of keys) this.#locked.delete(key);
 		}
 	}
 	#scope(tab: TabRuntime) {
@@ -1796,7 +1839,11 @@ export class BrowserHost {
 	}
 
 	async #openTab(options: OpenedTab): Promise<TabRuntime> {
-		const opening = { session: options.session, cancelled: false };
+		const opening = {
+			session: options.session,
+			owner: options.ownerId,
+			cancelled: false,
+		};
 		this.#openingTabs.add(opening);
 		try {
 			return await this.#startTab(options, opening);

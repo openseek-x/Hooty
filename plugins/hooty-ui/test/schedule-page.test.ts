@@ -97,11 +97,12 @@ it("电脑：从侧边栏进入主区域，新建、启停、看记录和删除"
 		await page.server.host.root(async (ctx) => {
 			const store = await ctx.get(ScheduleStore, {});
 			const at = epochNow();
-			const task = await store.claim(
+			const claimed = await store.claim(
 				{ id, owner: page.as.person, scheduledFor: at, startedAt: at, status: "fired" },
 				ctx,
 			);
-			assert.ok(task);
+			assert.ok(claimed);
+			const { task } = claimed;
 			await b.wait(has("[data-hooty-schedule-run=fired]"));
 			await store.settle(
 				{

@@ -1,7 +1,15 @@
 // 加进“偏好设置”的一组：运行命令或发布前要不要问，做完了要不要提醒。以后零散的开关也放这里，不另开一栏。
 
 import { type FacetSelf, oneOf } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, PickRow, SwitchRow, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ErrorLine,
+	NotAvailable,
+	PickRow,
+	SwitchRow,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { type PreferenceControlProps, preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { CommandMode, DEFAULT_MODE, MODES } from "./guard.ts";
 import { messages } from "./messages.ts";
@@ -34,6 +42,7 @@ function AskBefore({ label, description }: PreferenceControlProps) {
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "unavailable") return <NotAvailable />;
 	if (held === undefined) return null;
 	const { mode, editable } = held.data;
 	return (
@@ -42,7 +51,11 @@ function AskBefore({ label, description }: PreferenceControlProps) {
 				data={{ "data-hooty-ask-before": mode }}
 				description={editable ? description : t("askOwnerOnly")}
 				label={label}
-				onPick={editable ? (mode) => void action.overlap((ctx) => held.plain.setMode({ mode }, ctx)) : undefined}
+				onPick={
+					editable && !action.pending
+						? (mode) => void action.run((ctx) => held.plain.setMode({ mode }, ctx))
+						: undefined
+				}
 				options={MODES.map((value) => ({ value, label: t(MODE_WORDS[value]) }))}
 				value={mode}
 			/>

@@ -10,6 +10,7 @@ import { it, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import {
+	AllPeople,
 	awaitWithContext,
 	BACKGROUND_CONTEXT as context,
 	until,
@@ -22,6 +23,7 @@ import {
 	DESKTOP,
 	openPage,
 	owner,
+	person,
 	TEST_MODEL_PROVIDER,
 	testHarness,
 	testServer,
@@ -36,7 +38,12 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { addressTarget } from "../address.ts";
-import { BrowserDoor, Browsers, LIBRARY_PAGE_SIZE } from "../contract.ts";
+import {
+	BrowserDoor,
+	Browsers,
+	LIBRARY_PAGE_SIZE,
+	type TabId,
+} from "../contract.ts";
 import {
 	BrowserHost,
 	liveHost,
@@ -47,10 +54,17 @@ import { ControlArbiter } from "../host/control.ts";
 import {
 	isBlockedForTask,
 	normalizeAddress,
+	personalProfileId,
+	profileDirName,
 	safeFileName,
 } from "../host/policy.ts";
 import { publicAddress, taskNetwork } from "../host/task-network.ts";
-import { BookmarkState, BrowserStats, SavedPages } from "../own-pages.ts";
+import {
+	BookmarkState,
+	BrowserStats,
+	DocumentText,
+	SavedPages,
+} from "../own-pages.ts";
 import { browserPlugin } from "../plugin.ts";
 
 it("binds grants to one conversation; taking over invalidates agent visibility and old user input", () => {
@@ -370,6 +384,90 @@ it(
 			for (let i = 0; i < 300 && existsSync(partial); i++) await delay(20);
 			assert.equal(existsSync(partial), false);
 		}, context);
+	},
+);
+
+it(
+	"永久删除人员时清理个人环境、命名环境和配对，保留另一人的浏览器数据",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const server = await testServer(
+			{ plugins: [join(import.meta.dirname, "..")] },
+			context,
+		);
+		t.after(() => server.close(context));
+		const kept = await owner(server, context);
+		const store = await thingsStore(server.host, context);
+		const other = await person(
+			server,
+			{ name: "Other", in: [store.pi] },
+			context,
+		);
+		const host = liveHost(
+			await until(
+				await server.host.registry(RunningBrowsersRegistry, context),
+				(v) => v.kind === "live",
+				within("browser host", context),
+			),
+		);
+		const removed = other.person;
+		const env = host.saveEnvironment(removed, "Work");
+		const scope = host.library.scope(removed, env);
+		const url = "https://example.org/help";
+		for (const id of [removed, scope, kept.person]) {
+			host.library.save(id, "bookmarks", url, "Book");
+			host.library.save(id, "history", url, "Visit");
+			host.library.setRemember(id, false);
+		}
+		await host.userOpen("one", removed);
+		await host.userOpen("two", removed, undefined, env);
+		const closed = Promise.withResolvers<void>();
+		host.sharing.wait("one", removed, {
+			sendJson() {},
+			sendFrame() {},
+			close: closed.resolve,
+		});
+		const personalDir = join(
+			server.dataDir,
+			"browser",
+			"personal",
+			profileDirName(personalProfileId(removed)),
+		);
+		const namedDir = join(
+			server.dataDir,
+			"browser",
+			"named",
+			profileDirName(env),
+		);
+		assert.ok(existsSync(personalDir) && existsSync(namedDir));
+		const cleared = Promise.withResolvers<void>();
+		const stop = host.library.watch(removed, () => {
+			if (!host.library.hasBookmark(removed, url)) cleared.resolve();
+		});
+		t.after(stop);
+		await server.host.root(
+			async (ctx) =>
+				(await ctx.get(AllPeople, {})).removePerson({ person: removed }, ctx),
+			context,
+			{ principal: kept },
+		);
+		await Promise.all([closed.promise, cleared.promise]);
+		const waiting = within("the profile folders to be removed", context);
+		while (existsSync(personalDir))
+			await delay(10, undefined, { signal: waiting.abortSignal });
+		assert.equal(existsSync(namedDir), false);
+		assert.deepEqual(host.tabsOf("one", removed), []);
+		assert.deepEqual(host.tabsOf("two", removed), []);
+		assert.deepEqual(host.library.environments(removed), []);
+		for (const id of [removed, scope]) {
+			assert.equal(host.library.hasBookmark(id, url), false);
+			assert.equal(host.library.count(id, "history"), 0);
+			assert.equal(host.library.remember(id), true);
+		}
+		await host.forgetOwner(removed);
+		assert.equal(host.library.hasBookmark(kept.person, url), true);
+		assert.equal(host.library.count(kept.person, "history"), 1);
+		assert.equal(host.library.remember(kept.person), false);
 	},
 );
 
@@ -1825,7 +1923,9 @@ it(
 			await capture(true);
 			await b.click("[data-browser-text]");
 			await capture(false);
-			assert.match((await host.userText(session, row.tab)).text, /Ready/);
+			await b.wait(
+				`document.querySelector('[data-browser-pane] pre')?.textContent.includes('Ready')`,
+			);
 			await b.click("[data-browser-text]");
 			await capture(true);
 			await b.evaluate(
@@ -2276,6 +2376,16 @@ it(
 			const scope = { session: session as SessionId, local: "0".repeat(64) };
 			await (await page.server.client(page.as, context)).root(async (ctx) => {
 				await assert.rejects(ctx.get(Browsers, scope), { code: "forbidden" });
+				await assert.rejects(
+					ctx.get(DocumentText, {
+						...scope,
+						tab: "one" as TabId,
+						documentRev: 1,
+					}),
+					{
+						code: "forbidden",
+					},
+				);
 				await assert.rejects(ctx.get(BrowserStats, scope), {
 					code: "forbidden",
 				});
