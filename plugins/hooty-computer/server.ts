@@ -26,7 +26,12 @@ import { bindDesktop, takeDesktop } from "./host/desktop.ts";
 import { runtime } from "./host/runtime.ts";
 import { computer } from "./plugin.ts";
 
-const enabled = new Set<string>(verbs);
+const offered = new Set<string>(verbs);
+// native 只走 mac 方法；旧的逐项请求只有隔离测试启用 pilot 时才经 Worker 开放。
+const enabled = new Set<string>(
+	verbs.map(String).filter((verb) => verb !== "native"),
+);
+if (offered.has("pilot")) enabled.add("native");
 const switches = computer.thingValue(
 	ComputerTools,
 	"switches",
@@ -133,9 +138,21 @@ export default defineFacet((host) => {
 					if (ctx.abortSignal?.aborted) return { status: "stopped" };
 					ctx.abortSignal?.addEventListener("abort", cancel, { once: true });
 					try {
-						if (call.op === "status" && enabled.has("native"))
+						if (call.op === "status" && (offered.has("native") || offered.has("pilot")))
 							return await desk.nativeStatus(scope, key(run));
 						return await desk.invoke(scope, key(run), call);
+					} finally {
+						ctx.abortSignal?.removeEventListener("abort", cancel);
+					}
+				},
+				mac: async ({ conversation, run, request }, ctx) => {
+					const scope = scopeOf(session, conversation);
+					if (active.get(scope) !== key(run) || ctx.abortSignal?.aborted)
+						return { status: "stopped" };
+					const cancel = () => desk.end(scope, key(run));
+					ctx.abortSignal?.addEventListener("abort", cancel, { once: true });
+					try {
+						return await desk.mac(scope, key(run), request);
 					} finally {
 						ctx.abortSignal?.removeEventListener("abort", cancel);
 					}

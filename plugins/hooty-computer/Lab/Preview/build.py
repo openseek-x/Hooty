@@ -206,6 +206,12 @@ def main():
         bridge = plugin / "Sources/ComputerBridge"
         shutil.copyfile(templates / guard, bridge / guard)
         (bridge / "FillPin.swift").write_text(fixture)
+    # 旧试用只会发逐项请求；正式插件不再提供这个接口。
+    replace(
+        pi / "plugins/hooty-computer/verbs.ts",
+        '["native", "status", "request_user"]',
+        '["pilot", "status", "request_user"]',
+    )
     # No updater or third-party framework is linked by this ad-hoc build.
     # Do not grant an exception to hardened library validation.
     replace(

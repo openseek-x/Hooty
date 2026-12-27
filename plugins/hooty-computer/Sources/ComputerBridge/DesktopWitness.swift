@@ -18,8 +18,25 @@ struct DistributionTrust {
     let application: URL
     let identifier, team, digest: String
     let helperHash: Data
-    private static let policy =
-        "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+    #if HOOTY_LOCAL_DEV
+        private static let parents = ["com.hooty.app.local"]
+        // 本机开发版：编译时固定证书指纹。证书没有 Team ID，用固定标记占位，运行时不能切换策略。
+        private static let policy = "certificate leaf = H\"\(LocalPin.certificate)\""
+        private static func team(_ fields: [String: Any]) -> String? {
+            fields[kSecCodeInfoTeamIdentifier as String] == nil ? "LOCALBUILD" : nil
+        }
+        private static func teamRule(_ team: String) -> String { "" }
+    #else
+        private static let parents = ["com.hooty.app.dev", "com.hooty.app"]
+        private static let policy =
+            "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+        private static func team(_ fields: [String: Any]) -> String? {
+            fields[kSecCodeInfoTeamIdentifier as String] as? String
+        }
+        private static func teamRule(_ team: String) -> String {
+            " and certificate leaf[subject.OU] = \"\(team)\""
+        }
+    #endif
     static func inspect() throws -> Self {
         let bundle = Bundle.main
         let url = bundle.bundleURL.standardizedFileURL
@@ -28,7 +45,7 @@ struct DistributionTrust {
             url.path == outer.appendingPathComponent("Contents/Helpers/Hooty Computer.app").path,
             url.path.utf8.elementsEqual(url.resolvingSymlinksInPath().path.utf8), outer.pathExtension == "app",
             let id = bundle.bundleIdentifier, let parent = Bundle(url: outer)?.bundleIdentifier,
-            ["com.hooty.app.dev", "com.hooty.app"].contains(parent), id == parent + ".computer",
+            Self.parents.contains(parent), id == parent + ".computer",
             bundle.executableURL?.path == url.appendingPathComponent("Contents/MacOS/ComputerBridge").path
         else { throw Refusal.outOfScope }
         var me: SecCode?
@@ -42,7 +59,7 @@ struct DistributionTrust {
             SecCodeCopySigningInformation(mine, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
                 == errSecSuccess,
             let fields = info as? [String: Any], fields[kSecCodeInfoIdentifier as String] as? String == id,
-            let team = fields[kSecCodeInfoTeamIdentifier as String] as? String,
+            let team = Self.team(fields),
             team.utf8.count == 10, team.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }),
             let hash = fields[kSecCodeInfoUnique as String] as? Data,
             let flags = fields[kSecCodeInfoFlags as String] as? UInt32,
@@ -56,7 +73,7 @@ struct DistributionTrust {
         let executable =
             node ? application.appendingPathComponent("Contents/Resources/runtime/node/bin/node") : application
         let id = node ? identifier + ".node" : identifier
-        let spec = Self.policy + " and identifier \"\(id)\" and certificate leaf[subject.OU] = \"\(team)\""
+        let spec = Self.policy + " and identifier \"\(id)\"" + Self.teamRule(team)
         var code: SecStaticCode?
         var disk: CFDictionary?
         var req: SecRequirement?
@@ -147,18 +164,27 @@ enum DesktopWitness {
         var frame = try JSONEncoder().encode(registration)
         frame.append(10)
         try FileHandle.standardOutput.write(contentsOf: frame)
-        var active: Int32 = -1
-        defer { if active >= 0 { close(active) } }
+        // 每个已授权的应用各占一条连接；对端退出后立即移除，数量有上限。
+        var active: [Int32] = []
+        defer { for fd in active { close(fd) } }
         while getppid() == desktop && same(parent) && same(stamp) {
-            var polls = [STDIN_FILENO, listener].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
-            let count = poll(&polls, 2, 1000)
+            var polls = ([STDIN_FILENO, listener] + active).map {
+                pollfd(fd: $0, events: Int16(POLLIN), revents: 0)
+            }
+            let count = poll(&polls, nfds_t(polls.count), 1000)
             if count < 0 && errno == EINTR { continue }
             guard count >= 0, polls[0].revents == 0 else { return }
             if count == 0 { continue }
+            for gone in polls.dropFirst(2) where gone.revents != 0 {
+                close(gone.fd)
+                active.removeAll { $0 == gone.fd }
+            }
+            if polls[1].revents == 0 { continue }
             guard polls[1].revents == Int16(POLLIN) else { return }
             let peer = accept(listener, nil, nil)
             guard peer >= 0 else { return }
             do {
+                guard active.count < 10 else { throw Refusal.busy }
                 var pid: pid_t = 0
                 var size = socklen_t(MemoryLayout<pid_t>.size)
                 guard getsockopt(peer, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 else {
@@ -171,8 +197,7 @@ enum DesktopWitness {
                 try trust.validate(server, node: true)
                 var ack: UInt8 = 0x95
                 guard write(peer, &ack, 1) == 1 else { throw Refusal.unavailable }
-                if active >= 0 { close(active) }
-                active = peer
+                active.append(peer)
             } catch { close(peer) }
         }
     }

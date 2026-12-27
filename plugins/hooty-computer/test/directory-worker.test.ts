@@ -17,10 +17,11 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { directory, type Transport } from "../host/catalog.ts";
 import { runtime } from "../host/runtime.ts";
-import { tool } from "./agent-choice.ts";
-import { plugin } from "./setup.ts";
+import { pilot as tool } from "./agent-choice.ts";
+import { pilotFixture } from "./setup.ts";
 
-it("real Worker: per-intent desktop lookup, no metadata spill and no fallback after refusal", async () => {
+it("real Worker: per-intent desktop lookup, no metadata spill and no fallback after refusal", async (t) => {
+		const plugin = pilotFixture(t);
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
 		context,
@@ -92,7 +93,8 @@ it("real Worker: per-intent desktop lookup, no metadata spill and no fallback af
 	}
 });
 
-it("real Worker through the desktop directory: the local acknowledgement is terminal, never a delivery guarantee", async () => {
+it("real Worker through the desktop directory: the local acknowledgement is terminal, never a delivery guarantee", async (t) => {
+		const plugin = pilotFixture(t);
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
 		context,
@@ -241,7 +243,8 @@ it("real Worker through the desktop directory: the local acknowledgement is term
 	}
 });
 
-it("real Worker: two indistinguishable existing windows, create then bind and write exclusively in the third", async () => {
+it("real Worker: two indistinguishable existing windows, create then bind and write exclusively in the third", async (t) => {
+		const plugin = pilotFixture(t);
 	const server = await testServer(
 		{ plugins: [TEST_MODEL_PROVIDER, plugin] },
 		context,

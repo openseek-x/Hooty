@@ -25,7 +25,24 @@ export function temporary(t: TestContext) {
 
 // Legacy pilot names exist only inside a throwaway regression plugin. No
 // setting, command line or environment variable enables them in the plugin.
-export function legacyFixture(t: TestContext) {
+const legacyVerbs = [
+	"discover",
+	"launch",
+	"editor",
+	"fill",
+	"status",
+	"windows",
+	"observe",
+	"capture",
+	"act",
+	"request_user",
+];
+export const pilotFixture = (t: Pick<TestContext, "after">) =>
+	legacyFixture(t, ["pilot", "status", "request_user"]);
+export function legacyFixture(
+	t: Pick<TestContext, "after">,
+	verbs = legacyVerbs,
+) {
 	const root = join(plugin, ".artifacts");
 	mkdirSync(root, { recursive: true });
 	const stage = mkdtempSync(join(root, "legacy."));
@@ -45,7 +62,7 @@ export function legacyFixture(t: TestContext) {
 		cpSync(join(plugin, name), join(stage, name), { recursive: true });
 	writeFileSync(
 		join(stage, "verbs.ts"),
-		'export const verbs=["discover","launch","editor","fill","status","windows","observe","capture","act","request_user"] as const;',
+		`export const verbs=${JSON.stringify(verbs)} as const;`,
 	);
 	return stage;
 }

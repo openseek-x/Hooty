@@ -15,9 +15,11 @@ import { scopeOf } from "../host/desk.ts";
 import { runtime } from "../host/runtime.ts";
 import { createInterface } from "node:readline/promises";
 import { explain } from "../host/interrupt.ts";
-import { plugin } from "./setup.ts";
+import { pilotFixture } from "./setup.ts";
 import { permissionPilot } from "./native-setup.ts";
 import { writingTrial } from "./native-trial.ts";
+// 演练结束时进程退出，隔离插件随之清理。
+const plugin = pilotFixture({ after: (fn) => void process.once("exit", () => void (fn as () => void)()) });
 const inspectOnly = process.argv.includes("--inspect");
 if (process.argv.slice(2).some((a) => !["--inspect", "--wait"].includes(a)))
 	throw Error("invalid trial options");

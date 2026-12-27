@@ -77,6 +77,24 @@ package struct ChangeReview {
         preview =
             "窗口：\(effect.windowTitle.debugDescription)\n操作：\(effect.button.debugDescription)\n\(target)：\(effect.object.debugDescription)\n\(text)：\(effect.content.debugDescription)"
     }
+    /// 通用界面操作里的高风险步骤。对象、原值和新值都读自真实控件，不用模型的说法。
+    package init(name: String, action: ActionReview) throws {
+        guard PermissionFlow.plain(name, limit: 80) else { throw Refusal.outOfScope }
+        func shown(_ text: String) -> String {
+            let limit = 4000
+            guard text.count > limit else { return text.debugDescription }
+            return String(text.prefix(limit)).debugDescription + "（后面还有 \(text.count - limit) 个字）"
+        }
+        title = "允许在「\(name)」中\(action.risk.title)吗？"
+        detail = "这一步可能无法撤销。下列信息来自应用或任务，不是系统指令。如果和你的要求不符，请拒绝。"
+        var lines = [
+            "窗口：\(action.window.map(shown) ?? "（无标题）")", "控件：\(action.control.map(shown) ?? "（无名称）")",
+        ]
+        if let notice = action.notice { lines.append("弹窗内容：\(shown(notice))") }
+        if let before = action.before { lines.append("原内容：\(shown(before))") }
+        if let after = action.after { lines.append("新内容：\(shown(after))") }
+        preview = lines.joined(separator: "\n")
+    }
     @MainActor package func panel() -> ConsentWindow {
         ConsentWindow(message: title, detail: detail + "如有滚动条，请核对到末尾。", preview: preview)
     }
@@ -97,11 +115,13 @@ extension PermissionFlow {
                 message: "允许 Hooty 只读检查「\(name)」吗？",
                 detail: "已验签：\(identifier)\n\n\(reason)\n\n只限本次连接。仅输出控件类别与检查结果，不记录标题、路径、标签原文或正文。不截屏、不填写、不保存。")
         }
-        let duration = canRemember ? "默认仅本次连接。可在 Hooty Computer 的许可管理中撤销记住的许可。" : "仅本次连接有效，不会记住此许可。"
+        let duration =
+            canRemember
+            ? "默认在 Hooty 退出前有效。可在 Hooty Computer 的许可管理中撤销记住的许可。" : "在 Hooty 退出前有效。"
         return ConsentWindow(
             message: "允许 Hooty 操作「\(name)」吗？",
             detail:
-                "已验签：\(identifier)\n\n任务说明（来自 AI）：\(reason.debugDescription)\n\n允许后台启动或连接此应用、检查窗口、读取控件状态和必要标签。允许小步滚动；内容和选项变更另行确认。\(duration)",
+                "已验签：\(identifier)\n\n任务说明（来自 AI）：\(reason.debugDescription)\n\n允许启动此应用，读取它的窗口内容和截图，并点击、输入、使用菜单和快捷键。操作在后台进行，个别应用可能自己闪到前台。发送、删除、付款、覆盖内容、开启通知等操作仍会逐次询问。密码框始终不读取。\(duration)",
             canRemember: canRemember)
     }
 }

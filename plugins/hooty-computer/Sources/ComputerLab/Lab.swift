@@ -157,6 +157,15 @@ import ComputerCore
                 }
                 withExtendedLifetime(form) { NSApp.run() }
             case ["local-smoke"]: try await localSmoke()
+            case ["web-fixture"]: LiveWeb.fixture()
+            case ["live-web"]: try await LiveWeb.run()
+            case ["notice-fixture"]: LiveWeb.noticeFixture()
+            case ["live-notice"]: try await LiveWeb.notice()
+            case let args where args.first == "live-count" && args.count == 2: try LiveWeb.count(args[1])
+            case let args where args.first == "live-accept":
+                try await LiveAccept.run(Array(args.dropFirst()))
+            case let args where args.first == "live-probe":
+                try await LiveProbe.run(Array(args.dropFirst()))
             default: throw Refusal.unsupported
             }
         } catch {

@@ -102,14 +102,14 @@ import ComputerCore
         if change.operation == .scroll && change.role == "scrollBar" { return }
         try await confirm(ChangeReview(name: pin.name, change: change))
     }
-    func confirm(_ change: ChangeReview) async throws {
+    func confirm(_ change: ChangeReview, for limit: Duration = .seconds(27)) async throws {
         try require()
         try pin.revalidate()
         guard NSApp.setActivationPolicy(.accessory) else { throw Refusal.actionNotVisible }
         defer { NSApp.setActivationPolicy(.prohibited) }
         let panel = change.panel()
         // The original AX receipt, not the dialog, owns the final deadline.
-        let result = await panel.present(for: .seconds(27)) { (try? self.require()) != nil }
+        let result = await panel.present(for: limit) { (try? self.require()) != nil }
         guard result != .alertFirstButtonReturn else { throw Refusal.actionDeclined }
         try require()
         guard panel.visibleOnCurrentSpace else { throw Refusal.actionNotVisible }

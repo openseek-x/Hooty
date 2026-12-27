@@ -152,3 +152,43 @@ export const mayResume = (status: string) =>
 export function explain(status: string) {
 	return Object.hasOwn(issues, status) ? issues[status] : undefined;
 }
+
+// 给模型的下一步说明。界面类问题可以重新读取后继续；拒绝和身份问题到此为止。
+const guides: Record<string, string> = {
+	declined: "本人拒绝了这次访问，没有打开应用。告诉本人结果并停止，不要换应用或换方法。",
+	actionDeclined:
+		"本人拒绝了这一步，没有执行。告诉本人目前做到哪里并停止，不要换别的方式完成同一件事。",
+	actionExpired: "确认窗口等待超时，这一步没有执行。告诉本人并停止。",
+	actionNotVisible: "确认窗口没能显示在本人面前，这一步没有执行。告诉本人并停止。",
+	halted: "本轮已因拒绝或确认超时停止操作，仍可读取界面以便说明情况。",
+	stale: "界面已经变化，这一步没有执行。重新 read 后用新的 snapshot 和 ref。",
+	unsupported:
+		"这个控件不支持该操作，没有执行。重新 read，改用它在 {} 里列出的操作，或用 menu、key。菜单项也可能是灰色的，例如备忘录停在一条空白备忘录时不能再新建，直接写在那条里即可。剪贴板快捷键不可用。",
+	unavailable:
+		"没有读到界面，或应用暂时没有响应。用 windows 重新查看；仍不行就告诉本人。",
+	sensitiveField: "这是密码类输入框，不能读取或输入。用 request_user 请本人处理。",
+	textNotFound:
+		"输入框里没有这段文字，或没有这么多处，没有选中。重新 read，按原文逐字填写。",
+	textRepeated:
+		"这段文字出现了不止一次，没有选中。带上前后文写长一些，或用 occurrence 指明第几处（从 1 开始）。",
+	invalidText: "文字含控制字符或过长，没有输入。",
+	foreground:
+		"本人正在这个应用里打字或点击，没有打断。稍等后再试一次；仍被占用就告诉本人。",
+	missingScreenPermission:
+		"系统尚未允许 Hooty Computer 录制屏幕，截图不可用。先用 read 继续；确实需要截图时，请本人在「系统设置 → 隐私与安全性 → 屏幕录制」中允许 Hooty Computer。",
+	missingSystemPermission:
+		"Hooty Computer 还没有辅助功能权限。请本人在「系统设置 → 隐私与安全性 → 辅助功能」中允许后再继续。",
+	needs_open: "这个应用还没有打开，或授权已经失效。先用 open。",
+	not_found:
+		"没有找到这个名称的应用。使用应用包的英文名，例如 TextEdit、Notes。",
+	outOfScope:
+		"这个应用不在可操作范围内（浏览器、终端、密码工具和系统设置等），或无法核实它的签名。",
+	unknown:
+		"连接中断，这一步可能已经生效，也可能没有。重新 open 后先核对界面，不要直接重做。",
+	instanceUnavailable: "无法确定唯一的运行实例。请本人检查应用是否正常打开。",
+	too_many_apps: "同时授权的应用已达上限。请本人重新打开 Hooty 后再试。",
+	busy: "上一个请求还没有结束，等它返回后再继续。",
+	read_failed: "操作已经发出，但没能读到新的界面。先用 windows 和 read 核对。",
+};
+export const guide = (status: string) =>
+	Object.hasOwn(guides, status) ? guides[status] : explain(status);

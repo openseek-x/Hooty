@@ -4,6 +4,7 @@ import { Socket } from "node:net";
 import { join } from "node:path";
 import { directory, type Transport } from "./catalog.ts";
 import type { Desk } from "./desk.ts";
+import { maxApps } from "./live.ts";
 import {
 	inventoryOnly,
 	type Registration,
@@ -105,7 +106,8 @@ export function witness(socket: Socket, disconnect: () => void): Transport {
 			if (!ready) throw Error("missing signed host");
 			verify();
 			for (const old of connections) if (old.closed) connections.delete(old);
-			if (connections.size) throw Error("busy");
+			// 每个已授权的应用占一条，另留一条给查找。
+			if (connections.size > maxApps) throw Error("busy");
 			const pipe = endpoint(ready.binary, [
 				"--desktop-relay",
 				ready.slot,

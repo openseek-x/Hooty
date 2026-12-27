@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type { Answer, NativeRequest } from "../contract.ts";
+import type { Answer, MacAction, NativeRequest } from "../contract.ts";
 import { AccessRequests, type Authorize } from "./access.ts";
 import { documentIssue, inspectionIssue } from "./interrupt.ts";
 
@@ -31,6 +31,9 @@ function menuEntry(item: unknown): item is DocumentCommand {
 }
 type Effect = NonNullable<Answer["effect"]>;
 type Command =
+	| { op: "release" }
+	| { op: "capture"; window: string }
+	| { op: "act"; window?: string; snapshot?: string; action: MacAction }
 	| { op: "effect"; window: string; operation: Effect["operation"] }
 	| {
 			op: "commitEffect";

@@ -6,7 +6,7 @@ it("private surface pipe rejects partial, malformed UTF-8, multiple or oversized
 		`process.stdout.end('{"status":')`,
 		`process.stdout.end(Buffer.from([34,255,34,10]))`,
 		`process.stdout.end('{}\\n{}\\n')`,
-		`process.stdout.end(' '.repeat(98304)+'{}\\n')`,
+		`process.stdout.end(' '.repeat(1048576)+'{}\\n')`,
 	]) {
 		const pipe = endpoint(process.execPath, [
 			"-e",

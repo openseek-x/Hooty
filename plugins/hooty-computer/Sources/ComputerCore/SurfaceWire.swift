@@ -112,13 +112,13 @@ import AppKit
     // The authenticated peer has at most one command outstanding. Bound
     // memory before decoding, reject malformed UTF-8, incomplete frames and
     // trailing commands instead of implicitly queuing another action.
-    nonisolated static func readFrame(_ fd: Int32) -> Data? {
+    nonisolated static func readFrame(_ fd: Int32, limit: Int = 8192) -> Data? {
         var bytes = [UInt8](repeating: 0, count: 8194)
         var frame = Data()
-        while frame.count <= 8192 {
+        while frame.count <= limit {
             let n = Darwin.read(fd, &bytes, bytes.count)
             if n < 0 && errno == EINTR { continue }
-            guard n > 0, frame.count + n <= 8193 else { return nil }
+            guard n > 0, frame.count + n <= limit + 1 else { return nil }
             frame.append(contentsOf: bytes.prefix(n))
             if let end = frame.firstIndex(of: 10) {
                 guard end > 0, end == frame.count - 1 else { return nil }

@@ -9,6 +9,8 @@ import Security
 enum PilotChannel {
     #if HOOTY_LOCAL_PREVIEW
         static let desktop = true  // malformed and renamed bundles must not enter a pilot
+    #elseif HOOTY_LOCAL_DEV
+        static let desktop = true  // 本机开发版没有试点入口，身份由 DistributionTrust 核对
     #else
         static let desktop = ["com.hooty.app.computer", "com.hooty.app.dev.computer"].contains(
             Bundle.main.bundleIdentifier ?? "")

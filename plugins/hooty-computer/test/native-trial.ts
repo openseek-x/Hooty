@@ -5,7 +5,7 @@ import {
 	fauxToolCall,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { Answer, NativeRequest } from "../contract.ts";
-import { tool } from "./agent-choice.ts";
+import { pilot as tool } from "./agent-choice.ts";
 
 // Only the isolated demonstration uses a scripted model. Each decision sees
 // the preceding tool result as passed to the next model request. A resume

@@ -35,6 +35,10 @@ public enum Refusal: Error, Equatable, Sendable {
     case documentIdentity, documentHierarchy, documentChildren, documentRole, documentLayout, documentEditors,
         documentReadOnly, documentLabel, documentNotEmpty, documentValue
     case foreground, actionDeclined, actionExpired, actionNotVisible, permissionRevoked
+    // 截图需要的屏幕录制权限，与辅助功能权限分开。
+    case missingScreenPermission
+    // 要选中的文字在输入框里没有，或出现不止一次。
+    case textNotFound, textRepeated
 }
 
 public enum DesktopAction: Equatable, Sendable {

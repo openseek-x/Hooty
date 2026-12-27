@@ -34,6 +34,14 @@ enum ComputerLaunch {
 				SigningIdentifier(seal.identifier + ".computer")
 				CodeDirectoryHash(seal.helperHash)
 			}) else { return nil }
+		#elseif HOOTY_LOCAL_DEV
+		guard let id = app.bundleIdentifier, id == "com.hooty.app.local",
+			let hash = localHelper(app: app.bundleURL, helper: helper, binary: binary, id: id),
+			let requirement = try? LaunchCodeRequirement.allOf(requirement: {
+				SigningIdentifier(id + ".computer")
+				CodeDirectoryHash(hash)
+			})
+		else { return nil }
 		#else
 		guard let id = app.bundleIdentifier, id == "com.hooty.app" || id == "com.hooty.app.dev",
 			let team = try? verifiedTeam(of: app.bundleURL, id: id),
@@ -63,6 +71,33 @@ enum ComputerLaunch {
 			return nil
 		}
 	}
+
+	#if HOOTY_LOCAL_DEV
+	/// 本机开发版：主程序和宿主必须由编译时固定的同一张证书签名，再按 CDHash 启动宿主。
+	private static func localHelper(app: URL, helper: URL, binary: URL, id: String) -> Data? {
+		func sealed(_ url: URL, _ id: String) -> [String: Any]? {
+			var code: SecStaticCode?
+			var rule: SecRequirement?
+			let text = "certificate leaf = H\"\(LocalPin.certificate)\" and identifier \"\(id)\""
+			guard SecRequirementCreateWithString(text as CFString, [], &rule) == errSecSuccess, let rule,
+				SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+				SecStaticCodeCheckValidity(code, strict, rule) == errSecSuccess
+			else { return nil }
+			return signingInfo(code, id: id)
+		}
+		var me: SecCode?
+		var rule: SecRequirement?
+		let text = "certificate leaf = H\"\(LocalPin.certificate)\" and identifier \"\(id)\""
+		guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
+			SecRequirementCreateWithString(text as CFString, [], &rule) == errSecSuccess, let rule,
+			SecCodeCheckValidity(me, [], rule) == errSecSuccess, sealed(app, id) != nil,
+			let info = sealed(helper, id + ".computer"),
+			let path = info[kSecCodeInfoMainExecutable as String] as? URL, path.path == binary.path,
+			let hash = info[kSecCodeInfoUnique as String] as? Data, !hash.isEmpty
+		else { return nil }
+		return hash
+	}
+	#endif
 
 	/// Dynamic identity of this process AND the static seal on this bundle (including its payload and manifest).
 	private static func verifiedTeam(of bundle: URL, id: String) throws -> String? {
