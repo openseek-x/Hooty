@@ -10,6 +10,29 @@ export const META_EXPRESSION = `JSON.stringify({
   origin: location.origin === "null" ? "" : location.origin
 })`;
 
+// 只处理个人、命名环境里普通左键的默认导航。交给 Chromium 完成跳转，保留来源策略、下载和历史。
+// 页面可能多次读取元数据，每个文档在独立世界中只注册一次。点击默认动作结束后恢复原属性。
+export const PERSONAL_PAGE = `(() => {
+ if (!globalThis.__hootyLinks) {
+  globalThis.__hootyLinks = true;
+  window.addEventListener('click', event => {
+   if(!event.isTrusted || event.defaultPrevented || event.button !== 0 ||
+      event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+   const link = event.composedPath().find(node => node instanceof HTMLAnchorElement);
+   if(!link || link.hasAttribute('download') || !['http:', 'https:'].includes(link.protocol)) return;
+   const target = link.getAttribute('target');
+   if((target ?? document.querySelector('base[target]')?.target)?.toLowerCase() !== '_blank') return;
+   link.target = '_self';
+   setTimeout(() => {
+    if(link.target !== '_self') return;
+    if(target === null) link.removeAttribute('target');
+    else link.target = target;
+   }, 0);
+  });
+ }
+ return ${META_EXPRESSION};
+})()`;
+
 /** Returns the page's visible text as JSON, without the element list. */
 export const TEXT_EXPRESSION = `JSON.stringify({
   title: document.title || "",

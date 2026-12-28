@@ -84,6 +84,7 @@ import {
 	ELEMENTS_EXPRESSION,
 	fillExpression,
 	META_EXPRESSION,
+	PERSONAL_PAGE,
 	SENSITIVE,
 	SENSITIVE_DOCUMENT,
 	scrollExpression,
@@ -2046,7 +2047,7 @@ export class BrowserHost {
 			title?: string;
 			url?: string;
 			origin?: string;
-		}>(tab, META_EXPRESSION);
+		}>(tab, tab.profile.kind === "task" ? META_EXPRESSION : PERSONAL_PAGE);
 		if (revision !== tab.documentRev || tab.closed || visitUrl !== tab.url)
 			return;
 		if (meta !== undefined && isAddressUrl(meta.url ?? "")) {
@@ -2468,6 +2469,12 @@ export class BrowserHost {
 		profile.tabs.add(id);
 		this.#profilesChanged();
 		profile.sessions.set(attached.sessionId, id);
+		// 先把窗口交给来源页所在的工作区，登录跳转或慢页面不必等加载完成才显示。
+		this.#publishTab(tab);
+		for (const viewer of opener.viewers) {
+			if (viewer.visible?.() !== false)
+				viewer.sendJson({ type: "popup", tab: id });
+		}
 		await this.#initializeTab(tab);
 		this.#publishTab(tab);
 	}

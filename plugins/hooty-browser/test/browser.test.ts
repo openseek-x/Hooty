@@ -155,6 +155,14 @@ it("classifies human address input without searching unsafe links or sending sug
 async function fixture(t: TestContext) {
 	const server = createServer((req, res) => {
 		res.setHeader("Content-Type", "text/html; charset=utf-8");
+		if (req.url === "/links") {
+			res.end(`<!doctype html><title>Results</title>
+				<style>body {margin:0} a,button {display:block;height:60px;width:100%}</style>
+				<a target="_blank" href="/result"><span>Article</span></a>
+				<button onclick="window.open('/result')">Open window</button>
+				<a href="/result">Same page</a>`);
+			return;
+		}
 		if (req.url?.startsWith("/payload-")) {
 			res.setHeader("Content-Disposition", 'attachment; filename="report.txt"');
 			res.setHeader("Content-Type", "application/octet-stream");
@@ -1250,8 +1258,163 @@ async function interactionPage(t: TestContext, suffix = "/keyboard") {
 			});
 	};
 	const read = async () => await host.userText(session, row.tab);
-	return { b, read, canvas, mouse, click, shortcut, host, session, row };
+	return {
+		b,
+		read,
+		canvas,
+		mouse,
+		click,
+		shortcut,
+		host,
+		session,
+		row,
+		person: page.as.person,
+	};
 }
+const workTabs = '[data-pane-tab^="side:hooty.browser.pane"]';
+const workClose = (tab: string) =>
+	`[data-pane-close="side:hooty.browser.pane/${tab}"]`;
+
+it(
+	"旧会话只恢复一个起始页，点击打开和历史记录都留在当前标签",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const url = await fixture(t);
+		const { page, address } = await paneServer();
+		t.after(() => page.close(context));
+		const b = page.browser;
+		const field = "[data-browser-pane] input[name=url]";
+		const count = () =>
+			b.evaluate(`document.querySelectorAll('${workTabs}').length`);
+		await page.open(address);
+		await b.wait(`!!document.querySelector('${field}')`);
+		// 旧版把最后一个网页编号保存在共用标签里，窗口恢复时地址栏也带该编号。
+		await b.evaluate(`(() => {
+			const key = Object.keys(localStorage).find(k => k.includes(":pi.coding.area:"));
+			const layout = JSON.parse(localStorage.getItem(key));
+			layout.value.views["side:hooty.browser.pane"] = {
+				kind: "part", part: "hooty.browser.pane", tabs: "one", piece: ["expired"]
+			};
+			localStorage.setItem(key, JSON.stringify(layout));
+		})()`);
+		await page.open(address.replace("pane?", "pane/expired?"));
+		await b.wait(
+			`location.pathname.endsWith('/hooty.browser.pane') && !!document.querySelector('${field}')`,
+		);
+		assert.equal(await count(), 1);
+		await b.type(field, `${url}/links`);
+		await b.click("[data-browser-pane] button[type=submit]");
+		await b.wait(
+			`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Results'`,
+		);
+		assert.equal(await count(), 1);
+		const shown = await b.evaluate("location.pathname");
+		await b.click(field);
+		await b.evaluate(`document.querySelector('${field}').select()`);
+		await b.call("Input.insertText", { text: `${url}/result` });
+		await b.enter();
+		await b.wait(
+			`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Upload result'`,
+		);
+		await b.click("[data-library-toggle]");
+		await b.click('[data-library-open][title$="/links"]');
+		await b.wait(
+			`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Results'`,
+		);
+		assert.equal(await b.evaluate("location.pathname"), shown);
+		assert.equal(await count(), 1);
+		assert.deepEqual(b.errors, []);
+	},
+);
+
+it(
+	"普通左键连续打开搜索结果不增加标签，独立窗口在工作区打开并切换，关闭后回到来源页",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const { b, host, session, canvas, row, click, person } =
+			await interactionPage(t, "/links");
+		const rows = () => host.tabsOf(session, person);
+		const showing = (title: string) =>
+			b.wait(
+				`document.querySelector('${canvas}')?.getAttribute('aria-label')==='${title}'`,
+			);
+		const count = () =>
+			b.evaluate(`document.querySelectorAll('${workTabs}').length`);
+		await showing("Results");
+		for (const y of [30, 150, 30]) {
+			await click(24, y);
+			await showing("Upload result");
+			assert.equal(rows()[0].tab, row.tab);
+			assert.equal(await count(), 1);
+			assert.equal(rows().length, 1);
+			await b.click('[data-browser-pane] button[aria-label="Back"]');
+			await showing("Results");
+		}
+		await click(24, 90);
+		await showing("Upload result");
+		await b.wait(`document.querySelectorAll('${workTabs}').length===2`);
+		assert.equal(rows().length, 2);
+		assert.equal(
+			await b.evaluate(
+				`!!document.querySelector('[data-browser-pane] [data-active], [data-new-tab]')`,
+			),
+			false,
+		);
+		await b.click(workClose(rows()[1].tab));
+		await showing("Results");
+		assert.equal(rows().length, 1);
+		assert.equal(rows()[0].tab, row.tab);
+		assert.equal(await count(), 1);
+		assert.deepEqual(b.errors, []);
+	},
+);
+it(
+	"右键新开网页可从顶栏切回，关闭后台和最后一个标签会释放对应网页",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const { b, host, session, canvas, row, click, person } =
+			await interactionPage(t, "/links");
+		const rows = () => host.tabsOf(session, person);
+		const close = async (id: string) => {
+			// 未选中标签的关闭按钮在悬停后显示。
+			const tab = await b.box(
+				`[data-pane-tab="side:hooty.browser.pane/${id}"]`,
+			);
+			await b.call("Input.dispatchMouseEvent", {
+				type: "mouseMoved",
+				x: tab.x + tab.width / 2,
+				y: tab.y + tab.height / 2,
+			});
+			const closed = new Promise<void>((resolve) => {
+				const off = host.watchTabs(session, () => {
+					if (rows().some((tab) => tab.tab === id)) return;
+					off();
+					resolve();
+				});
+				t.after(off);
+			});
+			await b.click(workClose(id));
+			await closed;
+		};
+		await click(24, 30, "right");
+		await b.click("[data-context-link]");
+		await b.wait(
+			`document.querySelector('${canvas}')?.getAttribute('aria-label')==='Upload result'`,
+		);
+		assert.equal(rows().length, 2);
+		await b.click(
+			`[data-pane-tab="side:hooty.browser.pane/${row.tab}"] [role=tab]`,
+		);
+		await b.wait(
+			`document.querySelector('${canvas}')?.getAttribute('aria-label')==='Results'`,
+		);
+		await close(rows()[1].tab);
+		assert.equal(rows()[0].tab, row.tab);
+		await close(row.tab);
+		assert.equal(rows().length, 0);
+		assert.deepEqual(b.errors, []);
+	},
+);
 it(
 	"拖动浏览器分隔条时实时重排，收窄不缩字，松手后按最终宽度点击",
 	{ skip: BROWSER_SKIP },
@@ -1673,11 +1836,11 @@ it(
 			if (process.env.HOOTY_BROWSER_SHOT)
 				await b.screenshot(`${process.env.HOOTY_BROWSER_SHOT}-library.png`);
 			await b.click(`${pane} [data-library-open]`);
-			await b.wait(
-				`document.querySelectorAll('${pane} button[title="Shared test"]').length===2`,
+			await b.wait(`!document.querySelector('${pane} [data-browser-library]')`);
+			assert.equal(
+				await b.evaluate(`document.querySelectorAll('${workTabs}').length`),
+				1,
 			);
-			await b.click(`${pane} [data-active=true] button:last-of-type`);
-			await b.wait(`!document.querySelector('${pane} [data-active]')`);
 			await b.click(`${pane} [data-library-toggle]`);
 			await b.wait(
 				`document.querySelector('${pane} [data-clear-history]')?.disabled===false`,
@@ -2674,9 +2837,16 @@ it(
 			await b.wait(
 				`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Saved'`,
 			);
-			await b.click("[data-new-tab]");
+			await b.click(
+				'[data-pane-tabs]:has([data-pane-tab^="side:hooty.browser.pane/"]) [data-coding-add]',
+			);
+			await b.click('[data-coding-add-item="hooty.browser.pane"]');
 			await b.wait(
-				`document.querySelectorAll('[data-active]').length>=2&&!!document.querySelector('[data-library-open]')`,
+				`document.querySelectorAll('${workTabs}').length===2&&!!document.querySelector('[data-library-open]')`,
+			);
+			await b.click("[data-library-open]");
+			await b.wait(
+				`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Saved'`,
 			);
 			const host = liveHost(
 				await until(
@@ -2725,6 +2895,11 @@ it(
 			);
 			await b.call("Input.insertText", { text: "目" });
 			await b.click("[data-env-confirm]");
+			await b.wait(
+				`document.querySelectorAll('${workTabs}').length===1&&!!document.querySelector('[data-env-current=personal]')`,
+			);
+			await openBrowserMenu(b);
+			await b.click("[data-open-manage]");
 			await b.wait(
 				`!!document.querySelector('[data-env-new]')&&!document.querySelector('[data-env-row]')`,
 			);

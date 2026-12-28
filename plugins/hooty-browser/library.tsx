@@ -193,7 +193,7 @@ export function Library({
 							type="button"
 							data-library-open=""
 							dir="ltr"
-							title={`${t("openNew")} · ${item.url}`}
+							title={`${t("open")} · ${item.url}`}
 							onClick={() => open(item.url)}
 						>
 							<PublicIcon />

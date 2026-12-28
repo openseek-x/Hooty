@@ -128,7 +128,7 @@ export const messages = browserPlugin.messages({
 		remoteViewer: "Remote viewing active",
 		stopSharing: "End sharing",
 		sharingNow:
-			"One device connected. Closing this pane does not stop sharing.",
+			"One device connected. Switching tabs keeps sharing active. Closing this tab ends sharing.",
 		enterCode:
 			"Off by default. Enter the code from the same session on your other signed-in device.",
 		shareBlocked:
@@ -208,7 +208,6 @@ export const messages = browserPlugin.messages({
 		clearHistory: "Clear history",
 		clearNote:
 			"Clear Hooty’s browsing list for your account on this device across all sessions? This does not remove bookmarks, Chromium’s own history, site data or messages.",
-		openNew: "Open in new tab",
 		older: "Older",
 		newer: "Newer",
 		find: "Find on page",
@@ -259,7 +258,6 @@ export const messages = browserPlugin.messages({
 		back: "Back",
 		forward: "Forward",
 		reload: "Reload",
-		closeTab: "Close tab",
 		close: "Close",
 		pageText: "Page text",
 		copyText: "Copy text",
@@ -470,7 +468,7 @@ export const messages = browserPlugin.messages({
 		remoteDriver: "远程设备正在控制",
 		remoteViewer: "远程设备正在观看",
 		stopSharing: "停止共享",
-		sharingNow: "一台设备已连接。关闭面板不会停止共享。",
+		sharingNow: "一台设备已连接。切换标签不会停止共享，关闭此标签将结束共享。",
 		enterCode:
 			"默认关闭。在另一台已登录的设备打开同一会话的浏览器，输入该设备显示的配对码。",
 		shareBlocked: "请先打开网页、退出私密模式并处理待确认的请求。",
@@ -541,7 +539,6 @@ export const messages = browserPlugin.messages({
 		clearHistory: "清空历史",
 		clearNote:
 			"清空你的账号在本机所有会话中的 Hooty 浏览记录？不会删除书签、Chromium 自身的历史、站点数据或对话消息。",
-		openNew: "在新标签页打开",
 		older: "较早",
 		newer: "较新",
 		find: "页内查找",
@@ -591,7 +588,6 @@ export const messages = browserPlugin.messages({
 		back: "后退",
 		forward: "前进",
 		reload: "刷新",
-		closeTab: "关闭标签页",
 		close: "关闭",
 		pageText: "页面文字",
 		copyText: "复制文字",

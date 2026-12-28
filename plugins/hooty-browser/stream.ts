@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { Action, PlainAccess } from "@earendil-works/pi-roam/v1/web";
 import type { Browsers, DownloadInfo, TabId } from "./contract.ts";
+import { isTabId } from "./contract.ts";
 import type { ActivityUpdate } from "./host/activity.ts";
 import type { PageReply } from "./host/page-actions.ts";
 import type { Signal } from "./video.ts";
@@ -23,6 +24,7 @@ export function connect(
 		activity: (activity: ActivityUpdate) => void;
 		signal: (message: Signal) => void;
 		page: (message: PageReply) => void;
+		popup: (tab: TabId) => void;
 		downloads: (items: DownloadInfo[]) => void;
 		error: (text: string) => void;
 	},
@@ -113,6 +115,12 @@ export function connect(
 							view.signal(message);
 						if (message.type === "menu" || message.type === "pdf")
 							view.page(message);
+						if (
+							message.type === "popup" &&
+							typeof message.tab === "string" &&
+							isTabId(message.tab)
+						)
+							view.popup(message.tab);
 						if (message.type === "activity") view.activity(message);
 						if (message.type === "downloads") view.downloads(message.downloads);
 						if (message.type === "error") view.error(message.message);

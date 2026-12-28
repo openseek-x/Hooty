@@ -1,9 +1,15 @@
-import { OpenInFullIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	OpenInFullIcon,
+	plugin,
+	useMessages,
+	usePageSlot,
+} from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import { addressTarget, ENGINES, type Engine } from "./address.ts";
 import type { TabId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane.module.css";
+import { browserPlugin } from "./plugin.ts";
 
 export function SearchHint({
 	text,
@@ -41,29 +47,23 @@ export function SearchHint({
 	);
 }
 const steps = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+const zoomLevel = plugin(browserPlugin.name).pageSlot<number>("page-zoom", {
+	initial: 100,
+});
 export function useView(tab?: TabId) {
 	const active = !!tab;
 	const area = useRef<HTMLElement>(null);
-	const [zooms, set] = useState<Record<string, number>>({});
+	const [zoom, set] = usePageSlot(zoomLevel, tab);
 	const [full, fullscreen] = useState(false);
-	const zoom = tab ? (zooms[tab] ?? 100) : 100;
 	const change = (by: number) => {
 		if (!tab) return;
-		set((before) => ({
-			...before,
-			[tab]:
-				by === 0
-					? 100
-					: steps[
-							Math.max(
-								0,
-								Math.min(
-									steps.length - 1,
-									steps.indexOf(before[tab] ?? 100) + by,
-								),
-							)
-						],
-		}));
+		set((before) =>
+			by === 0
+				? 100
+				: steps[
+						Math.max(0, Math.min(steps.length - 1, steps.indexOf(before) + by))
+					],
+		);
 	};
 	useEffect(() => {
 		const pane = area.current;

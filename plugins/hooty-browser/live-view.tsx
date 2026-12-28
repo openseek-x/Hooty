@@ -1,5 +1,6 @@
 import type { ConnectionState } from "@earendil-works/pi-roam/v1";
 import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	type RefObject,
 	useEffect,
@@ -10,6 +11,7 @@ import {
 } from "react";
 import { AgentTarget } from "./activity.tsx";
 import type { BrowserTab, DownloadInfo } from "./contract.ts";
+import { BrowserPane } from "./contract.web.ts";
 import type { ActivityUpdate } from "./host/activity.ts";
 import { messages } from "./messages.ts";
 import { PageMenu, type PageTools } from "./page-menu.tsx";
@@ -52,6 +54,7 @@ export function LiveView({
 }) {
 	const { t } = useMessages(messages);
 	const { overlap } = useAction(browser);
+	const side = useSessionSide();
 	const { tab, epoch, holder, viewportWidth, viewportHeight, viewportScale } =
 		row;
 	const [state, setState] = useState<ConnectionState | "failed">("connecting");
@@ -97,6 +100,7 @@ export function LiveView({
 			},
 			activity: update,
 			page: (msg) => tools.current?.receive(msg),
+			popup: (id) => side?.open(BrowserPane, id),
 			signal: (msg) => receiver.signal(msg),
 			frame: paint.push,
 			downloads,
@@ -110,7 +114,7 @@ export function LiveView({
 			link.stop();
 			paint.stop();
 		};
-	}, [browser, tab, overlap, downloads, report, sound, update]);
+	}, [browser, tab, overlap, downloads, report, sound, update, side]);
 	useEffect(() => {
 		if (state === "connected")
 			connection.current?.send({ type: "visibility", visible });

@@ -159,98 +159,17 @@
 	align-items: center;
 	gap: 8px;
 }
-.tabs,
 .toolbar,
-.bar,
-.tab,
-.strip {
+.bar {
 	display: flex;
 	align-items: center;
 	gap: 2px;
 	min-width: 0;
 }
-.tabs {
-	flex: none;
-	gap: 4px;
-	padding: 6px 6px 0;
-	background: var(--surface);
-	border-bottom: 1px solid var(--line);
-}
-.strip {
-	gap: 2px;
-	flex: 1 1 auto;
-	overflow-x: auto;
-	scrollbar-width: thin;
-}
-.tab {
-	gap: 1px;
-	border-radius: 8px;
-	color: var(--muted);
-	min-width: 92px;
-	max-width: 176px;
-	flex: 1 0 auto;
-	padding: 0;
-	height: 30px;
-	transition:
-		background-color 0.15s ease,
-		box-shadow 0.15s ease,
-		color 0.15s ease;
-}
-.tab:hover {
-	background: var(--hover);
-}
-.tab[data-active="true"] {
-	background: var(--base);
-	color: var(--semantic-color-text-primary);
-	font-weight: 500;
-	box-shadow:
-		0 0 0 1px var(--line),
-		0 1px 2px #00000014;
-}
-.tab button {
-	height: 26px;
-	padding: 4px 5px;
-	border-radius: 7px;
-}
-.tab button:first-child {
-	justify-content: flex-start;
-	flex: 1;
-	min-width: 0;
-	gap: 6px;
-}
-.tab button:first-child:hover:not(:disabled) {
-	background: none;
-}
-.tab button:last-of-type {
-	color: var(--muted);
-	opacity: 0.55;
-	padding: 4px;
-}
-.tab button:last-of-type:hover:not(:disabled) {
-	opacity: 1;
-}
-.tab[data-active="true"] button:last-of-type {
-	opacity: 0.75;
-}
-.tab span,
 .bar span {
 	white-space: nowrap;
 	text-overflow: ellipsis;
 	overflow: hidden;
-}
-.tab svg {
-	width: 14px;
-	height: 14px;
-}
-.tabs > button {
-	width: 28px;
-	height: 28px;
-	padding: 0;
-	border-radius: 8px;
-	color: var(--muted);
-}
-.tabs > button:hover:not(:disabled) {
-	color: var(--semantic-color-text-primary);
 }
 .forward svg {
 	transform: rotate(180deg);
@@ -1787,10 +1706,6 @@
 	}
 }
 @container (max-width: 345px) {
-	.tabs {
-		gap: 2px;
-		padding-inline: 4px;
-	}
 	.toolbar {
 		padding: 6px 4px 5px;
 		gap: 4px 2px;
@@ -1816,11 +1731,6 @@
 	}
 	.actionLabel {
 		display: none;
-	}
-	.tab {
-		min-width: 78px;
-		max-width: min(176px, 100%);
-		box-sizing: border-box;
 	}
 	.viewControls button {
 		min-width: 22px;

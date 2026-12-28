@@ -15,6 +15,7 @@ import {
 	sidePart,
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { BrowserTabName, BrowserTabs } from "./browser-tabs.tsx";
 import {
 	BROWSER_SWITCHES,
 	BrowserToolsKind,
@@ -49,9 +50,9 @@ const openBrowser: Command = {
 	title: messages.message("openInBrowser"),
 	icon: PublicIcon,
 };
-function Commands({ open }: SideCommandsProps<TabId | undefined>) {
+function Commands({ open, session }: SideCommandsProps<TabId | undefined>) {
 	useCommand(openBrowser, () => open());
-	return null;
+	return <BrowserTabs session={session} key={session} />;
 }
 
 export default defineFacet((_host, self) => {
@@ -65,7 +66,8 @@ export default defineFacet((_host, self) => {
 			route,
 			commands: Commands,
 			placement: "beside",
-			tabs: "one",
+			tabs: "each",
+			tabName: BrowserTabName,
 			opens: "menu",
 		}),
 	]);

@@ -1,5 +1,4 @@
 import {
-	AddIcon,
 	ArrowBackIcon,
 	CloseSmallIcon,
 	ConfirmSheet,
@@ -22,10 +21,10 @@ import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import { ActivityPanel, StepSummary } from "./activity.tsx";
 import { addressTarget, type Engine } from "./address.ts";
+import { useBrowserNavigation, useLocalBrowser } from "./browser-tabs.tsx";
 import { ChromeView } from "./chrome-view.tsx";
 import {
 	BLANK_URL,
-	BrowserDoor,
 	Browsers,
 	type BrowserTab,
 	type DownloadInfo,
@@ -53,30 +52,9 @@ const TEXT = ["text"] as const;
 export function Pane(props: Props) {
 	return <LocalPane key={props.session} {...props} />;
 }
-const NONE = [] as const;
 function LocalPane(props: Props) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(BrowserDoor, { session: props.session }, NONE);
-	const door = hold.kind === "ready" ? hold.held.plain : undefined;
-	const { overlap } = useAction(door);
-	const [local, setLocal] = useState<string>();
-	const [preview, enable] = useState(false);
-	useEffect(() => {
-		if (!door) return;
-		const abort = new AbortController();
-		void overlap(async (ctx) => {
-			const { url } = await door.enter({}, ctx);
-			const res = await fetch(url, { cache: "no-store", signal: abort.signal });
-			if (!res.ok) return "";
-			const value = await res.json();
-			if (!abort.signal.aborted) enable(value.chromePreview === true);
-			return value.remote === true ? "remote" : String(value.local ?? "");
-		}).then((result) => {
-			if (!abort.signal.aborted)
-				setLocal(result.kind === "done" ? result.value : "");
-		});
-		return () => abort.abort();
-	}, [door, overlap]);
+	const { door, local, preview, hold } = useLocalBrowser(props.session);
 	if (local === "remote" && door && location.protocol === "https:")
 		return <RemoteView door={door} />;
 	if (
@@ -102,19 +80,23 @@ function SessionPane({
 	const hold = useHeld(Browsers, scope, READ);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	const rows = hold.kind === "ready" ? hold.held.data.tabs.rows : [];
-	const row = rows.find((tab) => tab.tab === route.value) ?? rows.at(-1);
+	const row = rows.find((tab) => tab.tab === route.value);
+	const navigation = useBrowserNavigation(route, row);
 	const view = useView(row?.tab);
-	const [engine, choose] = useState<Engine>("Bing");
+	const { engine, choose } = navigation;
 	const [start, setStart] = useState("");
 	const [manage, setManage] = useState(false);
 	const [chrome, connect] = useState(false);
 	const items = hold.kind === "ready" ? hold.held.data.environments : [];
+	const inherited = !row
+		? items.find((item) => item.id === navigation.last)
+		: undefined;
 	const active =
 		row?.profile === "named"
 			? row.profileId
 			: row?.profile === "personal"
 				? "personal"
-				: undefined;
+				: inherited?.id;
 	const name = (tab: BrowserTab) =>
 		tab.profile === "named"
 			? (items.find((n) => n.id === tab.profileId)?.label ?? t("envNamed"))
@@ -129,6 +111,9 @@ function SessionPane({
 						: (hold.why ?? t("noBrowser"))}
 			</div>
 		);
+	// 跳转通知可早于网页列表。等待对应网页，避免把暂未同步的地址当成新建入口。
+	if (route.value && !row)
+		return <div className={styles.center}>{t("loading")}</div>;
 	const browser = hold.held.plain;
 
 	const settings = (
@@ -146,7 +131,10 @@ function SessionPane({
 	);
 
 	function open(url?: string) {
-		return openIn(row?.profile === "named" ? row.profileId : undefined, url);
+		return openIn(
+			row?.profile === "named" ? row.profileId : inherited?.id,
+			url,
+		);
 	}
 	function switchTo(environment?: string) {
 		const existing = rows.findLast((t) =>
@@ -155,7 +143,7 @@ function SessionPane({
 				: t.profile === "named" && t.profileId === environment,
 		);
 		if (existing) {
-			route.go(existing.tab);
+			navigation.show(existing.tab);
 			setManage(false);
 		} else void openIn(environment);
 	}
@@ -167,7 +155,7 @@ function SessionPane({
 			setStart("");
 			// Tab rows may arrive before the open RPC resolves. Never dismiss settings opened after a normal launch.
 			if (manage) setManage(false);
-			route.go(result.value.tab);
+			navigation.show(result.value.tab);
 		}
 	}
 	return (
@@ -239,52 +227,6 @@ function SessionPane({
 				event.stopPropagation();
 			}}
 		>
-			{row && !manage && !chrome && rows.length > 1 && (
-				<div className={styles.tabs}>
-					<div className={styles.strip}>
-						{rows.map((item) => {
-							const name =
-								item.title || (item.url === BLANK_URL ? t("newTab") : item.url);
-							return (
-								<div
-									key={item.tab}
-									className={styles.tab}
-									data-active={item.tab === row.tab}
-								>
-									<button
-										type="button"
-										aria-pressed={item.tab === row.tab}
-										title={name}
-										onClick={() => route.go(item.tab)}
-									>
-										{item.private ? <LockIcon /> : <PublicIcon />}
-										{item.remote && t("sharingNow")}
-										<span>
-											{item.profile === "named" &&
-												`${items.find((n) => n.id === item.profileId)?.label ?? t("envNamed")} · `}
-											{name}
-										</span>
-									</button>
-									<button
-										type="button"
-										title={t("closeTab")}
-										aria-label={`${t("closeTab")} ${name}`}
-										onClick={async () => {
-											const result = await action.overlap((ctx) =>
-												browser.close({ tab: item.tab }, ctx),
-											);
-											if (result.kind === "done" && item === row)
-												route.replace(undefined);
-										}}
-									>
-										<CloseSmallIcon />
-									</button>
-								</div>
-							);
-						})}
-					</div>
-				</div>
-			)}
 			{action.error && (
 				<div role="alert" className={styles.warning}>
 					{action.error}
@@ -341,7 +283,7 @@ function SessionPane({
 						</span>
 						<strong>{t("title")}</strong>
 						<small>
-							{t("runningMachine")} · {t("personal")}
+							{t("runningMachine")} · {inherited?.label ?? t("personal")}
 						</small>
 						<div className={styles.search}>
 							<input
@@ -377,7 +319,12 @@ function SessionPane({
 						/>
 						{settings}
 					</form>
-					<Library browser={browser} scope={scope} open={open} />
+					<Library
+						browser={browser}
+						scope={scope}
+						environment={inherited?.id}
+						open={open}
+					/>
 				</div>
 			)}
 		</section>
@@ -656,16 +603,6 @@ function Tab({
 						/>
 					</div>
 					<Bookmark browser={browser} row={row} scope={scope} />
-					<button
-						type="button"
-						className={styles.iconButton}
-						data-new-tab=""
-						aria-label={t("newTab")}
-						title={`${t("newTab")} · ${row.profile === "named" ? environmentName : t("personal")}`}
-						onClick={() => open()}
-					>
-						<AddIcon />
-					</button>
 					<button
 						type="button"
 						ref={more}
@@ -1051,12 +988,11 @@ function Tab({
 								beforeConfirm={leave}
 								open={(target) => {
 									setPanel(undefined);
-									if (blank) {
-										setDraft(undefined);
+									setDraft(undefined);
+									if (target !== url)
 										void overlap((ctx) =>
 											browser.navigate({ tab, url: target }, ctx),
 										);
-									} else open(target);
 								}}
 								close={blank ? undefined : () => setPanel(undefined)}
 							/>

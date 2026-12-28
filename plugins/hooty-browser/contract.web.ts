@@ -6,5 +6,5 @@ import type { TabId } from "./contract.ts";
 /** The plugin's names on the page. */
 const browserWeb = plugin("hooty.browser");
 
-/** The Browser pane, a side entry of `SessionParts` showing one tab (none: the newest). */
+/** 每个网页对应一个工作区标签；没有页面编号时显示浏览器起始页。 */
 export const BrowserPane = browserWeb.sidePart<TabId | undefined>("pane");
