@@ -54,17 +54,17 @@ struct CommandChannel: Hashable {
 		return URL(string: "http://127.0.0.1:\(port)")!
 	}
 
-	/// 同一次查询确认进程和更新时机，有 worker 时无法区分打开的会话与运行中的任务。
-	@concurrent func serverProcess() async throws -> (pid: pid_t, idle: Bool) {
+	/// 旧版只上报会话进程，需要另查打开的聊天是否在执行任务。
+	@concurrent func serverProcess() async throws -> (pid: pid_t, activity: UpdateActivity) {
 		let status = try await ask(#"{"kind":"status"}"#)
 		guard ["running", "starting"].contains(status["kind"] as? String),
 			let pid = HostBridgeWire.number(status["pid"]).flatMap({ pid_t(exactly: $0) }), pid > 1
 		else { throw CommandChannelError.unexpected("a status without a pid") }
 		let applying = status["applying"]
-		let idle =
-			status["kind"] as? String == "running" && (status["workers"] as? [Any])?.isEmpty == true
-			&& (applying == nil || applying is NSNull)
-		return (pid, idle)
+		guard status["kind"] as? String == "running", applying == nil || applying is NSNull,
+			let workers = status["workers"] as? [Any]
+		else { return (pid, .blocked) }
+		return (pid, workers.isEmpty ? .idle : .sessions(dataDirectory))
 	}
 
 	/// Asks for a fresh owner link of the Pi at `origin` (as `origin()` gave it), which uses up the one before: the

@@ -1,65 +1,76 @@
-// The question after an update of the app that found a Pi running from the runtime before it (LocalPiState.swift's
-// `outdated`): "Restart Pi to finish updating?". Sparkle replaces the app and leaves the Pi server running, as it runs
-// from a copy of its own; until it restarts, its agents, page and fixes are the old version's.
-//
-// It is the person's decision: a restart ends a command an agent runs just then (a model's answer is asked for again,
-// an approval keeps waiting). Asked once per launch, as the first outdated Pi is found, for all of them: Restart Now
-// restarts those found by then and each found later in the launch (the directory of Pis lists the named ones a moment
-// after the default Pi is found), once each, so one whose restart fails is not restarted over and over; Later leaves
-// them running. The app menu and the menu bar item keep Restart Pi to Update while one is outdated (AppKit's and
-// SwiftUI's items of the same words, UpdateCommands.swift, MenuBarItem.swift).
+// Sparkle 替换应用后，旧 Pi 仍在运行。只有用户明确选择立即更新才能中断任务。
 
 import AppKit
 
-/// The question whether to restart the Pis an update left on an older build.
+enum UpdateTiming: Sendable {
+	case whenIdle
+	case now
+}
+
 @MainActor
 enum ServerUpdate {
-	/// Follows `localPis` for the app's life and asks once through `ask`, which gives the answer: restart now.
-	static func follow(
-		_ localPis: LocalPis,
-		ask: @escaping @MainActor (_ answered: @escaping @MainActor (Bool) -> Void) -> Void = ServerUpdateAlert.ask
-	) {
-		var asked = false
-		/// The Pis Restart Now restarted; none before that answer.
-		var restarted: Set<Pi.ID>?
+	typealias Question = @MainActor (@escaping @MainActor (UpdateTiming) -> Void) -> Void
+
+	/// 启动时只问一次，失败后由用户从菜单重新发起。
+	static func follow(_ localPis: LocalPis, ask: @escaping Question = ServerUpdateAlert.ask) {
+		var asking = false
+		var answered = false
+		var handled: Set<Pi.ID> = []
+		localPis.confirmUpdate = { [weak localPis] in
+			guard !asking, let localPis, !localPis.outdated.isEmpty else { return }
+			asking = true
+			ask { [weak localPis] timing in
+				asking = false
+				guard let localPis else { return }
+				answered = true
+				handled.formUnion(localPis.outdated)
+				for id in localPis.outdated { localPis.start(of: id)?.restartAsked(timing) }
+			}
+		}
 		_ = localPis.follow { [weak localPis] id, state in
+			// 窗口重连时会取消原有等待，重新接上旧版后需要恢复空闲检查。
+			if state == .checking { handled.remove(id) }
 			guard state == .outdated else { return }
-			if restarted?.insert(id).inserted == true {
-				// After this change reached every follower.
-				Task { localPis?.start(of: id)?.restartAsked() }
+			guard answered else {
+				localPis?.confirmUpdate?()
+				return
 			}
-			guard !asked else { return }
-			asked = true
-			ask { restart in
-				guard restart, let localPis else { return }
-				restarted = Set(localPis.outdated)
-				localPis.restartOutdated()
-			}
+			guard handled.insert(id).inserted else { return }
+			// 确认后才发现的 Pi 只能等空闲，不能沿用之前中断任务的授权。
+			localPis?.start(of: id)?.restartAsked(.whenIdle)
 		}
 	}
 }
 
-/// The question as an alert of its own (AlertWindow.swift): Restart Now (Return) or Later (Escape).
 @MainActor
-enum ServerUpdateAlert {
-	/// The app's one window for the question.
+struct ServerUpdateAlert {
 	private static let window = AlertWindow()
+	static let current = ServerUpdateAlert(languages: Locale.preferredLanguages)
+	let languages: [String]
 
-	/// The question's alert: Restart Now first (Return, as NSAlert gives its first button), Later second.
-	static func alert() -> NSAlert {
+	// 主应用只声明了英文，直接用 PiKit 资源包匹配系统语言。
+	private func text(_ key: String) -> String {
+		Bundle.module.localizedString(
+			forKey: key, value: nil, table: nil, localizations: languages.map { Locale.Language(identifier: $0) })
+	}
+
+	var menuTitle: String { text("Restart Pi to Update…") }
+
+	/// 回车不能中断任务。
+	func alert() -> NSAlert {
 		let alert = NSAlert()
-		alert.messageText = String(localized: "Restart Pi to finish updating?", bundle: .module)
-		alert.informativeText = String(
-			localized:
-				"Open windows will reload. Save unfinished edits and finish uploads first. Pis with open sessions or plugin updates will wait. When they’re idle, choose Restart Pi to Update.",
-			bundle: .module)
-		alert.addButton(withTitle: String(localized: "Restart Now", bundle: .module))
-		alert.addButton(withTitle: String(localized: "Later", bundle: .module)).keyEquivalent = "\u{1b}"
+		alert.messageText = text("When should Hooty finish updating?")
+		alert.informativeText = text(
+			"Updating now interrupts running tasks on all outdated local Pis. You can let each Pi update automatically when its tasks finish. Open windows will reload. Save edits and finish uploads first."
+		)
+		alert.addButton(withTitle: text("Update When Idle"))
+		alert.addButton(withTitle: text("Update Now")).hasDestructiveAction = true
 		return alert
 	}
 
-	/// Asks; `answered` gets whether to restart now the moment the person answers.
-	static func ask(_ answered: @escaping @MainActor (Bool) -> Void) {
-		window.show(alert()) { response, _ in answered(response == .alertFirstButtonReturn) }
+	static func ask(_ answered: @escaping @MainActor (UpdateTiming) -> Void) {
+		window.show(current.alert()) { response, _ in
+			answered(response == .alertSecondButtonReturn ? .now : .whenIdle)
+		}
 	}
 }

@@ -58,16 +58,16 @@ import Testing
 		pi.startAsked()
 		try await until("the older build found") { pi.state == .outdated }
 		#expect(fixture.runs == [], "nothing runs unasked")
-		pi.restartAsked()
+		pi.restartAsked(.now)
 		try await settled(pi)
 		#expect(pi.state == .started)
 		let run = try #require(fixture.runs.last)
-		#expect(run.contains("\(StandInRuntime.roam) restart --replacing 4242|"), "\(run)")
+		#expect(run.contains("\(StandInRuntime.roam) restart --replacing 4242 --wait 1|"), "\(run)")
 		#expect(run.contains("|mark=login|"), "in the login environment, as a start")
 	}
 
 	@Test(arguments: [#""workers":[456]"#, #""workers":[],"applying":{"on":"plugins","since":1}"#])
-	func aBusyPiKeepsTheUpdateAvailableWithoutRestarting(_ activity: String) async throws {
+	func confirmingUpdateNowReplacesEvenABusyPi(_ activity: String) async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let older = try OlderServer(fixture, committedAt: "2026-11-30T15:04:05Z", activity: activity)
@@ -75,11 +75,10 @@ import Testing
 		let pi = fixture.localPi(older.socket.directory)
 		pi.startAsked()
 		try await until("the older build found") { pi.state == .outdated }
-		pi.restartAsked()
+		pi.restartAsked(.now)
 		try await settled(pi)
-		#expect(pi.state == .outdated)
-		#expect(!pi.machine.restartedForUpdate)
-		#expect(!fixture.runs.contains { $0.contains(" restart ") })
+		#expect(pi.machine.restartedForUpdate)
+		#expect(fixture.runs.filter { $0.contains(" restart --replacing 4242 --wait 1|") }.count == 1)
 	}
 
 	@Test(arguments: [LocalPiState.started, .stopped])
@@ -100,7 +99,7 @@ import Testing
 			end == .started
 			? try OlderServer(fixture, pid: 4343, committedAt: "2026-12-03T00:00:00Z", in: folder) : nil
 		defer { newer?.socket.close() }
-		pi.restartAsked()
+		pi.restartAsked(.now)
 		try await settled(pi)
 		#expect(pi.state == end)
 		#expect(!fixture.runs.contains { $0.contains(" restart ") }, "\(fixture.runs)")
@@ -125,7 +124,7 @@ import Testing
 		let pi = fixture.localPi(held.directory)
 		pi.startAsked()
 		try await until("the older build found") { pi.state == .outdated }
-		pi.restartAsked()
+		pi.restartAsked(.now)
 		try await settled(pi)
 		#expect(pi.state == .failed(.notAnswering))
 		#expect(!fixture.runs.contains { $0.contains(" restart ") }, "\(fixture.runs)")
@@ -140,7 +139,7 @@ import Testing
 		pi.startAsked()
 		try await until("the older build found") { pi.state == .outdated }
 		fixture.touch(fixture.hold)
-		pi.restartAsked()
+		pi.restartAsked(.now)
 		try await until("pi-roam restart runs") { fixture.runs.contains { $0.contains(" restart ") } }
 		let stopping = Task { await pi.stop() }
 		try FileManager.default.removeItem(at: fixture.hold)

@@ -182,8 +182,8 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		}
 		if !models.localPis.outdated.isEmpty {
 			updates.append(
-				ActionItem(String(localized: "Restart Pi to Update", bundle: .module)) { [models] in
-					models.localPis.restartOutdated()
+				ActionItem(ServerUpdateAlert.current.menuTitle) { [models] in
+					models.localPis.confirmUpdate?()
 				})
 		}
 		if models.background.loginItemNeedsApproval {

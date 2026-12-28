@@ -433,21 +433,65 @@
       "comment": "A Pi's state while the app stops it: what VoiceOver and the help say of its row in the menu bar item's menu",
       "extractionState": "manual"
     },
-    "Restart Pi to finish updating?": {
-      "comment": "The question, an alert, after an update of the app that left a Pi server running the version before",
-      "extractionState": "manual"
+    "When should Hooty finish updating?": {
+      "comment": "应用更新后，询问何时重启仍在运行的旧版服务",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何时完成 Hooty 更新？"
+          }
+        }
+      }
     },
-    "Open windows will reload. Save unfinished edits and finish uploads first. Pis with open sessions or plugin updates will wait. When they’re idle, choose Restart Pi to Update.": {
-      "comment": "The alert that asks whether to restart Pi to finish updating: what a restart does",
-      "extractionState": "manual"
+    "Updating now interrupts running tasks on all outdated local Pis. You can let each Pi update automatically when its tasks finish. Open windows will reload. Save edits and finish uploads first.": {
+      "comment": "说明两种更新时机及中断风险",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即更新会中断本机所有旧版 Pi 上正在运行的任务。选择稍后更新，每个 Pi 会在任务结束后自动更新。窗口将重新加载，请先保存编辑并完成上传。"
+          }
+        }
+      }
     },
-    "Restart Now": {
-      "comment": "Button of the alert that asks whether to restart Pi to finish updating",
-      "extractionState": "manual"
+    "Update When Idle": {
+      "comment": "任务结束后自动更新",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "稍后更新"
+          }
+        }
+      }
     },
-    "Restart Pi to Update": {
-      "comment": "App menu and menu bar item, while a Pi server runs an older version than the app: restarts it",
-      "extractionState": "manual"
+    "Update Now": {
+      "comment": "允许中断任务并立即重启",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即更新"
+          }
+        }
+      }
+    },
+    "Restart Pi to Update…": {
+      "comment": "在应用菜单和菜单栏重新选择更新时机",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启 Pi 以更新…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

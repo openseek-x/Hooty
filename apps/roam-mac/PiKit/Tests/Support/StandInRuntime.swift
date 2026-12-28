@@ -93,7 +93,7 @@ struct StandInRuntime {
 	/// without one (else in `dataDirectory`), another `<name>` in `pis/<name>`; `pi-roam start` in `environment` as the
 	/// login shell's.
 	@MainActor func localPis(
-		_ dataDirectory: URL? = nil, payload: Bool = true,
+		_ dataDirectory: URL? = nil, payload: Bool = true, updateClock: any Clock<Duration> = ContinuousClock(),
 		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
 	) -> LocalPis {
 		let copies = stoodInCopies()
@@ -105,7 +105,7 @@ struct StandInRuntime {
 				name: name,
 				dataDirectory: name == Pi.defaultName
 					? data : folder.appending(path: "pis/\(name)", directoryHint: .isDirectory),
-				payload: payload, copies: copies, environment: { environment })
+				payload: payload, copies: copies, updateClock: updateClock, environment: { environment })
 		}
 	}
 

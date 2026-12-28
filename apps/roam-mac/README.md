@@ -497,14 +497,18 @@ read-only disk image, where Sparkle cannot replace the app, yet a failed check c
   so a session is never cut off unasked. When the relaunched app finds a running Pi, the default one or any other the
   directory of Pis lists, it compares builds: the program of the server's process (`proc_pidpath`; so a server of any
   earlier version is told) lies in one of the app's copies, whose `build.json` says when its commit was made. Older than
-  the bundle's, the Pi is `outdated`: the app asks once per launch, for all of them, "Restart Pi to finish updating?",
-  **Restart Now** or **Later** (`ServerUpdate.swift`), and both menus have **Restart Pi to Update** while one is. A
-  restart is the new copy's `pi-roam restart --replacing <the server's pid>`, once the copy is made and its Node ran,
-  and only if an older build still runs then; one that fails and leaves the old server running leaves the Pi outdated,
-  its reason in the app's log. Never offered for a Pi Roam the app did not start (the command-line install, a checkout),
-  nor to an older build. An update restart checks the current server again after copying and warming the new runtime.
-  A Pi still starting, applying plugins or keeping session workers stays outdated. An open conversation alone can keep
-  a worker alive. Finish tasks, close those conversations, then choose **Restart Pi to Update** when idle.
+  the bundle's, the Pi is `outdated`. The app asks once per launch when to finish updating (`ServerUpdate.swift`).
+  **Restart Pi to Update…** in either menu opens the same question while any Pi is outdated.
+  - **Update When Idle** (Return) checks each Pi immediately and every five seconds while waiting. Keep the app
+    running. Open conversations can stay open. With workers present, the app reads the session reports from the
+    server's store in read-only mode. It waits for running tasks, background work and plugin updates to finish, and
+    waits if it cannot read the reports. It checks again after preparing the new runtime. A Pi discovered after the
+    answer also waits for idle.
+  - **Update Now** interrupts tasks on the outdated local Pis known at confirmation. It gives the old server one
+    second to stop (`--wait 1`) before the restart command forcibly stops the remaining processes it can identify.
+  - Both choices run the new copy's `pi-roam restart --replacing <the server's pid>` only after the new Node has
+    run and the app has verified that an older copy still serves that Pi. Command-line installs and checkouts stay
+    untouched. If a restart fails, check the app's log and use the menu to try again.
 - **Open windows:** After a successful update restart, each window with a document from that Pi reloads it in place.
   This picks up the new page code even if the old page reconnected first. The session address, sign-in and saved draft
   text survive. Finish uploads and save unfinished edits before restarting. A regular start or a failed restart leaves
@@ -811,7 +815,7 @@ Shared with you                          (while others share Pis with the accoun
 Sign Out of Radius
 ─────
 Check for Updates…                       (with an updater; Restart to Update while an update waits)
-                                         (Restart Pi to Update while a Pi runs an older build than the app's)
+                                         (Restart Pi to Update… while a Pi runs an older build than the app's)
 ─────
 Quit Pi Roam                    ⌘Q
 ```
@@ -848,7 +852,7 @@ Quit Pi Roam                    ⌘Q
   menus' (`BrowserSignIn.swift`, "Sign In to Radius…" above): the default Pi's sign-in in the person's browser, no
   window of the app's. Sign Out runs `radius-logout` once confirmed (`SignOutAlert.swift`: it disconnects the Pi's
   Radius models, machines and remote access).
-- **Check for Updates…**, **Restart to Update** and **Restart Pi to Update** ("Updates"), and **Allow Pi Roam to Open at
+- **Check for Updates…**, **Restart to Update** and **Restart Pi to Update…** ("Updates"), and **Allow Pi Roam to Open at
   Login…** while macOS waits for the person's approval of the login item (they turned it off in System Settings › Login
   Items, which it opens).
 - **Quit Pi Roam** ⌘Q, which asks as the app menu's Quit does ("In the background").

@@ -44,7 +44,7 @@ private struct RestartPiItem: View {
 
 	var body: some View {
 		if !localPis.outdated.isEmpty {
-			Button(String(localized: "Restart Pi to Update", bundle: .module)) { localPis.restartOutdated() }
+			Button(ServerUpdateAlert.current.menuTitle) { localPis.confirmUpdate?() }
 		}
 	}
 }

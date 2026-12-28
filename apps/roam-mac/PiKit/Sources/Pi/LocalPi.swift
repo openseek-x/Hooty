@@ -46,6 +46,8 @@ final class LocalPi {
 	@ObservationIgnored private let startDeadline: Duration
 	/// The stop under way, if any: `stop()` waits for it.
 	@ObservationIgnored private var stopping: Task<Void, Never>?
+	@ObservationIgnored private let updateClock: any Clock<Duration>
+	@ObservationIgnored private var waitingForIdle: Task<Void, Never>?
 	/// Who follows the state, in the order they began.
 	@ObservationIgnored private var followers: [(id: UUID, handler: @MainActor (LocalPiState) -> Void)] = []
 
@@ -58,6 +60,9 @@ final class LocalPi {
 	/// How long `pi-roam stop` may take: Pi Roam gives the server 10 s, kills what is left and waits for it again.
 	static let stopDeadline = Duration.seconds(30)
 
+	/// 旧版命令通道只支持请求与应答，仅在选择稍后更新时检查本机状态。
+	static let updateInterval = Duration.seconds(5)
+
 	/// The start of the Pi `name` (the default Pi's unless given), its data directory `dataDirectory`.
 	///
 	/// From the bundle's payload `payload` (nil: none), its copies `copies`; `pi-roam start` runs in what `environment`
@@ -65,14 +70,20 @@ final class LocalPi {
 	init(
 		name: String = Pi.defaultName, dataDirectory: URL, payload: URL?, copies: RuntimeCopies,
 		startDeadline: Duration = LocalPi.defaultStartDeadline,
+		updateClock: any Clock<Duration> = ContinuousClock(),
 		environment: @escaping @Sendable () async -> [String: String] = { await LoginEnvironment.read() }
 	) {
 		self.name = name
 		channel = CommandChannel(dataDirectory: piDataDirectory(dataDirectory))
 		self.copies = copies
 		self.startDeadline = startDeadline
+		self.updateClock = updateClock
 		self.environment = environment
 		machine = LocalPiMachine(payload: payload)
+	}
+
+	isolated deinit {
+		waitingForIdle?.cancel()
 	}
 
 	/// Whether the app can start the Pi: it carries a runtime (a Debug build does not).
@@ -94,9 +105,49 @@ final class LocalPi {
 		apply(.seen(running: running))
 	}
 
-	/// A restart of the outdated Pi from the app's own build: the person's Restart Now.
-	func restartAsked() {
-		apply(.restartAsked)
+	/// 等待期间保留菜单入口，用户仍可改为立即更新。
+	func restartAsked(_ timing: UpdateTiming) {
+		guard state == .outdated else { return }
+		switch timing {
+		case .now: apply(.restartAsked(.now))
+		case .whenIdle: waitForIdle()
+		}
+	}
+
+	private func waitForIdle() {
+		guard waitingForIdle == nil, let payload = machine.payload else { return }
+		waitingForIdle = Task { [weak self, channel, copies, updateClock] in
+			var reportedFailure = false
+			while !Task.isCancelled {
+				do {
+					let server = try await channel.serverProcess()
+					let older = await copies.runsOlder(server.pid, than: payload)
+					guard !Task.isCancelled else { return }
+					guard older else {
+						self?.apply(.compared(older: false))
+						return
+					}
+					if try await server.activity.isIdle() {
+						guard !Task.isCancelled else { return }
+						self?.apply(.restartAsked(.whenIdle))
+						return
+					}
+					reportedFailure = false
+				} catch CommandChannelError.noPi {
+					guard !Task.isCancelled else { return }
+					self?.apply(.seen(running: false))
+					return
+				} catch {
+					// 失去任务状态时继续等待，不能把读失败当成空闲。
+					if !reportedFailure && !Task.isCancelled {
+						Logger.localPi.error(
+							"local Pi: update waiting for activity status: \(String(describing: error))")
+						reportedFailure = true
+					}
+				}
+				guard (try? await updateClock.sleep(for: Self.updateInterval)) != nil else { return }
+			}
+		}
 	}
 
 	/// A stop, unless a start or a stop runs: the person's switch.
@@ -143,6 +194,10 @@ final class LocalPi {
 		let effects = next.take(event)
 		machine = next
 		if state != before {
+			if before == .outdated {
+				waitingForIdle?.cancel()
+				waitingForIdle = nil
+			}
 			// The state first: AppTests' LaunchTests reads each by its line's start.
 			Logger.localPi.info(
 				"local Pi: \(self.state.description, privacy: .public) (\(self.name, privacy: .public))")
@@ -197,8 +252,10 @@ final class LocalPi {
 					await started(
 						copy, by: "start", PiHome.current.startFlags(for: name), environment, deadline: startDeadline))
 			}
-		case .restart(let copy, let environment):
-			Task { apply(await restarted(copy, environment)) }
+		case .restart(let copy, let environment, let timing):
+			Task { apply(await restarted(copy, environment, timing)) }
+		case .waitForIdle:
+			waitForIdle()
 		case .stop(let payload):
 			stopping = Task {
 				await runStop(payload)
@@ -212,26 +269,32 @@ final class LocalPi {
 	///
 	/// The person may have answered long after the question. The server is named to `pi-roam restart`, which replaces no
 	/// other that took its place since; one that does not answer may be anyone's and is left as it is.
-	private func restarted(_ copy: RuntimeCopy, _ environment: [String: String]) async -> LocalPiMachine.Event {
+	private func restarted(_ copy: RuntimeCopy, _ environment: [String: String], _ timing: UpdateTiming) async
+		-> LocalPiMachine.Event
+	{
 		let pid: pid_t
 		do {
 			let server = try await channel.serverProcess()
 			pid = server.pid
 			guard let payload = machine.payload, await copies.runsOlder(pid, than: payload) else { return .startEnded }
-			guard server.idle else {
-				Logger.localPi.info("local Pi: update deferred while the Pi is in use")
-				return .updateDeferred
+			if timing == .whenIdle {
+				guard try await server.activity.isIdle() else { return .updateDeferred }
 			}
 		} catch CommandChannelError.noPi {
 			return .gone
 		} catch {
+			if timing == .whenIdle {
+				Logger.localPi.error("local Pi: update deferred, activity check failed: \(String(describing: error))")
+				return .updateDeferred
+			}
 			Logger.localPi.error(
 				"local Pi: not restarted, it does not say who it is: \(String(describing: error), privacy: .public)")
 			return .failed(.notAnswering)
 		}
-		// The stop's time on top of the start's.
+		// 立即更新给旧后台最短的正常退出时间，超时由重启命令按已确认的进程归属强制停止。
+		let flags = ["--replacing", "\(pid)"] + (timing == .now ? ["--wait", "1"] : [])
 		return await started(
-			copy, by: "restart", ["--replacing", "\(pid)"], environment, deadline: Self.stopDeadline + startDeadline)
+			copy, by: "restart", flags, environment, deadline: Self.stopDeadline + startDeadline)
 	}
 
 	/// Runs the copy's `pi-roam <command>` (`start` or `restart`) with `flags` in `environment`, at most `deadline`:

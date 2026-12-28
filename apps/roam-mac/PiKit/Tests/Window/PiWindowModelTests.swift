@@ -365,7 +365,7 @@ extension OnScreen {
 				let before = try #require(asked(model))
 				let signIn = try #require(try await signInAtStart(of: model))
 				runtime.touch(runtime.hold)
-				localPi.restartAsked()
+				localPi.restartAsked(.now)
 				try await until("the restart is under way") { runtime.runs.contains { $0.contains(" restart ") } }
 				#expect(asked(model) == before && !model.page.isLoading)
 				try FileManager.default.removeItem(at: runtime.hold)

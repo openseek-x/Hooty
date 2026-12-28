@@ -32,6 +32,8 @@ public final class LocalPis {
 	@ObservationIgnored private var starts: [Pi.ID: LocalPi]
 	/// The Pis that run an older build than the app's (`LocalPiState.outdated`), in the order found.
 	private(set) var outdated: [Pi.ID] = []
+	/// 两处菜单和启动提示共用同一个确认框，避免菜单绕过中断任务的确认。
+	@ObservationIgnored var confirmUpdate: (@MainActor () -> Void)?
 	/// Who follows every start's state, in the order they began.
 	@ObservationIgnored private var followers: [(id: UUID, handler: @MainActor (Pi.ID, LocalPiState) -> Void)] = []
 
@@ -131,11 +133,6 @@ public final class LocalPis {
 			case .starting, .notAnswering, .unknown: break
 			}
 		}
-	}
-
-	/// Restarts every outdated Pi from the app's own build: the person's Restart Now.
-	func restartOutdated() {
-		for id in outdated { start(of: id)?.restartAsked() }
 	}
 
 	/// Stops each of `pis` that is a Pi of this Mac, all at once, its choice kept: the person's Stop answer; returns

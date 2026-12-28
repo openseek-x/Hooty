@@ -69,7 +69,7 @@ import Testing
 		("copied", .copied(copy, environment: environment)), ("warmed", .warmed), ("startEnded", .startEnded),
 		("failed", .failed(.timedOut)), ("stopAsked", .stopAsked), ("stopEnded", .stopEnded), ("leftOff", .leftOff),
 		("older", .compared(older: true)), ("notOlder", .compared(older: false)), ("gone", .gone),
-		("restartAsked", .restartAsked), ("seenStopped", .seen(running: false)),
+		("restartAsked", .restartAsked(.now)), ("seenStopped", .seen(running: false)),
 		("updateDeferred", .updateDeferred),
 	]
 
@@ -115,14 +115,14 @@ import Testing
 		var (machine, effects) = Self.taking([.startAsked, .asked(answered: true), .compared(older: true)])
 		#expect(machine.state == .outdated)
 		#expect(effects == [], "it waits for the person")
-		effects = machine.take(.restartAsked)
+		effects = machine.take(.restartAsked(.now))
 		#expect(machine.state == .copying)
 		#expect(effects == [.copy(payload: Self.payload)])
 		effects = machine.take(.copied(Self.copy, environment: Self.environment))
 		#expect(effects == [.warm(Self.copy)])
 		effects = machine.take(.warmed)
 		#expect(machine.state == .starting)
-		#expect(effects == [.restart(Self.copy, environment: Self.environment)])
+		#expect(effects == [.restart(Self.copy, environment: Self.environment, timing: .now)])
 		#expect(!machine.restartedForUpdate)
 		_ = machine.take(.startEnded)
 		#expect(machine.state == .started)
@@ -149,7 +149,7 @@ import Testing
 
 	@Test func aRestartOfAPiThatRunsNoMoreLeavesItStopped() {
 		let (machine, effects) = Self.taking([
-			.startAsked, .asked(answered: true), .compared(older: true), .restartAsked,
+			.startAsked, .asked(answered: true), .compared(older: true), .restartAsked(.now),
 			.copied(Self.copy, environment: Self.environment), .warmed, .gone,
 		])
 		#expect(machine.state == .stopped)
@@ -158,7 +158,8 @@ import Testing
 
 	@Test func aStartAfterARestartIsAStartAgain() {
 		let (_, effects) = Self.taking([
-			.startAsked, .asked(answered: true), .compared(older: true), .restartAsked, .failed(.copy), .startAsked,
+			.startAsked, .asked(answered: true), .compared(older: true), .restartAsked(.now), .failed(.copy),
+			.startAsked,
 			.asked(answered: false), .copied(Self.copy, environment: Self.environment), .warmed,
 		])
 		#expect(effects == [.start(Self.copy, environment: Self.environment)])
