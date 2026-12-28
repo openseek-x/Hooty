@@ -1360,7 +1360,14 @@ it(
 			),
 			false,
 		);
-		await b.click(workClose(rows()[1].tab));
+		const popup = rows().find(({ tab }) => tab !== row.tab);
+		assert.ok(popup);
+		const popupTab = `[data-pane-tab="side:hooty.browser.pane/${popup.tab}"]`;
+		// 等顶栏标题绘制后再取关闭按钮的位置，标题会改变标签宽度。
+		await b.wait(
+			`document.querySelector('${popupTab}[data-active] [data-pane-title]')?.textContent==='Upload result'`,
+		);
+		await b.click(workClose(popup.tab));
 		await showing("Results");
 		assert.equal(rows().length, 1);
 		assert.equal(rows()[0].tab, row.tab);
