@@ -16,6 +16,7 @@ type Screen = {
 	origin: string;
 	width: number;
 	height: number;
+	scale?: number;
 	mode: "view" | "control";
 	until: number;
 	epoch: number;
@@ -167,6 +168,7 @@ export function RemoteView({
 					epoch={screen?.epoch ?? 0}
 					viewportWidth={screen?.width ?? 0}
 					viewportHeight={screen?.height ?? 0}
+					viewportScale={screen?.scale ?? 1}
 					state="connected"
 					ready={ready}
 				/>

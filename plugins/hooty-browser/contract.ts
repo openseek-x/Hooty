@@ -137,6 +137,7 @@ export const BrowserTab = obj({
 	),
 	viewportWidth: int(),
 	viewportHeight: int(),
+	viewportScale: int(),
 	updatedAt: EpochMs,
 });
 export type BrowserTab = Static<typeof BrowserTab>;

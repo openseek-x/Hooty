@@ -6,11 +6,14 @@ import {
 	DescriptionIcon,
 	DownloadIcon,
 	HistoryIcon,
+	ImageIcon,
 	LockIcon,
+	MoreHorizIcon,
 	PublicIcon,
 	RefreshIcon,
 	SearchIcon,
 	SettingsIcon,
+	StepsIcon,
 	useAction,
 	useHeld,
 	useMessages,
@@ -138,7 +141,7 @@ function SessionPane({
 			onClick={() => setManage(true)}
 		>
 			<SettingsIcon />
-			{!row && t("manage")}
+			{t("manage")}
 		</button>
 	);
 
@@ -236,7 +239,7 @@ function SessionPane({
 				event.stopPropagation();
 			}}
 		>
-			{row && !manage && !chrome && (
+			{row && !manage && !chrome && rows.length > 1 && (
 				<div className={styles.tabs}>
 					<div className={styles.strip}>
 						{rows.map((item) => {
@@ -280,18 +283,6 @@ function SessionPane({
 							);
 						})}
 					</div>
-					<button
-						type="button"
-						data-new-tab=""
-						aria-label={t("newTab")}
-						title={`${t("newTab")} · ${row.profile === "named" ? name(row) : t("personal")}`}
-						disabled={action.pending}
-						onClick={() => open()}
-					>
-						<AddIcon />
-					</button>
-					<ViewControls view={view} disabled={row.holder !== "user"} />
-					{settings}
 				</div>
 			)}
 			{action.error && (
@@ -323,6 +314,8 @@ function SessionPane({
 					zoom={view.zoom}
 					engine={engine}
 					choose={choose}
+					view={view}
+					manage={() => setManage(true)}
 					full={view.full}
 					leave={() => {
 						if (view.full) void view.toggle();
@@ -336,15 +329,20 @@ function SessionPane({
 			) : (
 				<div className={styles.start}>
 					<form
-						className={styles.center}
+						className={`${styles.center} ${styles.startForm}`}
 						onSubmit={(e) => {
 							e.preventDefault();
 							const target = addressTarget(start, engine);
 							if (target) void open(target.url);
 						}}
 					>
-						<PublicIcon />
+						<span className={styles.startBadge} aria-hidden="true">
+							<PublicIcon />
+						</span>
 						<strong>{t("title")}</strong>
+						<small>
+							{t("runningMachine")} · {t("personal")}
+						</small>
 						<div className={styles.search}>
 							<input
 								aria-label={t("address")}
@@ -377,9 +375,6 @@ function SessionPane({
 							choose={choose}
 							submit={false}
 						/>
-						<small>
-							{t("runningMachine")} · {t("personal")}
-						</small>
 						{settings}
 					</form>
 					<Library browser={browser} scope={scope} open={open} />
@@ -394,6 +389,8 @@ function Tab({
 	zoom,
 	engine,
 	choose,
+	view,
+	manage,
 	full,
 	leave,
 	scope,
@@ -408,10 +405,12 @@ function Tab({
 	zoom: number;
 	engine: Engine;
 	choose: (v: Engine) => void;
+	view: ReturnType<typeof useView>;
+	manage: () => void;
 	full: boolean;
 	leave: () => void;
 	scope: BrowserScope;
-	open: (url: string) => void;
+	open: (url?: string) => void;
 	browser: BrowserAccess;
 	session: Props["session"];
 	conversation: Props["conversation"];
@@ -491,6 +490,9 @@ function Tab({
 	}, [feedback]);
 	const address = useRef<HTMLInputElement>(null);
 	const prompt = useRef<HTMLInputElement>(null);
+	const [menu, setMenu] = useState(false);
+	const more = useRef<HTMLButtonElement>(null);
+	const menuPanel = useRef<HTMLDivElement>(null);
 	const agent = holder === "agent";
 	const blank =
 		url === BLANK_URL &&
@@ -539,6 +541,30 @@ function Tab({
 	useEffect(() => {
 		if (url === BLANK_URL) address.current?.focus();
 	}, [url]);
+	useEffect(() => {
+		if (!menu) return;
+		const down = (event: PointerEvent) => {
+			const target = event.target as Node | null;
+			if (
+				target &&
+				(menuPanel.current?.contains(target) || more.current?.contains(target))
+			)
+				return;
+			setMenu(false);
+		};
+		const key = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setMenu(false);
+		};
+		window.addEventListener("pointerdown", down, true);
+		window.addEventListener("keydown", key, true);
+		return () => {
+			window.removeEventListener("pointerdown", down, true);
+			window.removeEventListener("keydown", key, true);
+		};
+	}, [menu]);
+	useEffect(() => {
+		if (full) setMenu(false);
+	}, [full]);
 	function upload(file: File, request: string) {
 		if (file.size > 4 * 1024 * 1024) {
 			setFeedback(t("tooLarge"));
@@ -577,128 +603,294 @@ function Tab({
 					}
 				}}
 			>
-				<button
-					type="button"
-					aria-label={t("back")}
-					title={t("back")}
-					disabled={!row.canGoBack}
-					onClick={() => overlap((ctx) => browser.back({ tab }, ctx))}
-				>
-					<ArrowBackIcon />
-				</button>
-				<button
-					type="button"
-					aria-label={t("forward")}
-					title={t("forward")}
-					disabled={!row.canGoForward}
-					className={styles.forward}
-					onClick={() => overlap((ctx) => browser.forward({ tab }, ctx))}
-				>
-					<ArrowBackIcon />
-				</button>
-				<button
-					type="button"
-					aria-label={t("reload")}
-					title={t("reload")}
-					onClick={() => overlap((ctx) => browser.reload({ tab }, ctx))}
-				>
-					<RefreshIcon />
-				</button>
-				<input
-					ref={address}
-					name="url"
-					value={draft ?? (url === BLANK_URL ? "" : url)}
-					dir="ltr"
-					autoComplete="off"
-					spellCheck={false}
-					aria-label={t("address")}
-					placeholder={t("addressPlaceholder")}
-					maxLength={4096}
-					onFocus={(e) => e.currentTarget.select()}
-					onChange={(e) => setDraft(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.key === "Escape") {
-							setDraft(undefined);
-							e.currentTarget.blur();
-						}
-					}}
-				/>
-				<Bookmark browser={browser} row={row} scope={scope} />
-				<button
-					type="button"
-					title={t("citeTitle")}
-					aria-label={t("citeTitle")}
-					data-cite=""
-					aria-pressed={panel === "reference"}
-					disabled={!canCite}
-					onClick={() => {
-						showOptions(false);
-						pickPage(referenceKey);
-						setPanel(panel === "reference" ? undefined : "reference");
-					}}
-				>
-					<svg
-						viewBox="0 0 20 20"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="1.65"
-						strokeLinecap="round"
-						aria-hidden="true"
+				<div className={styles.addressRow}>
+					<div className={styles.navGroup}>
+						<button
+							type="button"
+							aria-label={t("back")}
+							title={t("back")}
+							disabled={!row.canGoBack}
+							onClick={() => overlap((ctx) => browser.back({ tab }, ctx))}
+						>
+							<ArrowBackIcon />
+						</button>
+						<button
+							type="button"
+							aria-label={t("forward")}
+							title={t("forward")}
+							disabled={!row.canGoForward}
+							className={styles.forward}
+							onClick={() => overlap((ctx) => browser.forward({ tab }, ctx))}
+						>
+							<ArrowBackIcon />
+						</button>
+						<button
+							type="button"
+							aria-label={t("reload")}
+							title={t("reload")}
+							onClick={() => overlap((ctx) => browser.reload({ tab }, ctx))}
+						>
+							<RefreshIcon />
+						</button>
+					</div>
+					<div className={styles.addressField}>
+						<input
+							ref={address}
+							name="url"
+							value={draft ?? (url === BLANK_URL ? "" : url)}
+							dir="ltr"
+							autoComplete="off"
+							spellCheck={false}
+							aria-label={t("address")}
+							placeholder={t("addressPlaceholder")}
+							maxLength={4096}
+							onFocus={(e) => e.currentTarget.select()}
+							onChange={(e) => setDraft(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Escape") {
+									setDraft(undefined);
+									e.currentTarget.blur();
+								}
+							}}
+						/>
+					</div>
+					<Bookmark browser={browser} row={row} scope={scope} />
+					<button
+						type="button"
+						className={styles.iconButton}
+						data-new-tab=""
+						aria-label={t("newTab")}
+						title={`${t("newTab")} · ${row.profile === "named" ? environmentName : t("personal")}`}
+						onClick={() => open()}
 					>
-						<path d="M3 7V3h4m6 0h4v4M3 13v4h4m6 0h4v-4M8 8H6v3h2l-1 2m7-5h-2v3h2l-1 2" />
-					</svg>
-				</button>
-				<button
-					type="button"
-					data-find-toggle=""
-					title={t(agent ? "takeToFind" : "find")}
-					aria-label={t("find")}
-					aria-pressed={finding}
-					disabled={!searchable}
-					onClick={() => {
-						setPanel(undefined);
-						find(!finding);
-					}}
-				>
-					<SearchIcon />
-				</button>
-				<button
-					type="button"
-					data-library-toggle=""
-					title={t("library")}
-					aria-label={t("library")}
-					aria-pressed={panel === "library" || (blank && !panel)}
-					disabled={row.private || row.profile === "task" || (blank && !panel)}
-					onClick={() =>
-						setPanel(panel === "library" || blank ? undefined : "library")
-					}
-				>
-					<HistoryIcon />
-				</button>
-				<button
-					type="button"
-					data-browser-text=""
-					aria-label={t("pageText")}
-					title={t("pageText")}
-					aria-pressed={panel === "text"}
-					disabled={!!dialog}
-					onClick={() => setPanel(panel === "text" ? undefined : "text")}
-				>
-					<DescriptionIcon />
-				</button>
-				<button
-					type="button"
-					data-download-toggle=""
-					data-received={downloads.length > 0}
-					aria-label={t("downloads")}
-					title={t("downloads")}
-					aria-pressed={panel === "downloads"}
-					onClick={() =>
-						setPanel(panel === "downloads" ? undefined : "downloads")
-					}
-				>
-					<DownloadIcon />
-				</button>
+						<AddIcon />
+					</button>
+					<button
+						type="button"
+						ref={more}
+						className={styles.iconButton}
+						data-more-menu=""
+						aria-label={t("menu")}
+						aria-expanded={menu}
+						title={t("menu")}
+						onClick={() => setMenu(!menu)}
+					>
+						<MoreHorizIcon />
+					</button>
+					<div
+						ref={menuPanel}
+						className={styles.menu}
+						data-browser-menu=""
+						hidden={!menu}
+						onClickCapture={(e) => {
+							if (
+								(e.target as Element).closest(
+									"[data-browser-fullscreen], [data-open-manage]",
+								)
+							)
+								setMenu(false);
+						}}
+					>
+						<div className={styles.menuStatus}>
+							<i data-agent={agent} />
+							<span className={styles.statusText}>
+								<bdi data-env-current={row.profile}>{environmentName}</bdi> ·{" "}
+								{t(
+									row.private
+										? "privateOn"
+										: row.remote?.mode === "control"
+											? "remoteDriver"
+											: agent
+												? "agentControls"
+												: "youControl",
+								)}
+							</span>
+						</div>
+						<ViewControls view={view} disabled={row.holder !== "user"} />
+						<button
+							type="button"
+							title={t("manage")}
+							aria-label={t("manage")}
+							data-open-manage=""
+							onClick={() => manage()}
+						>
+							<SettingsIcon />
+							{t("manage")}
+						</button>
+					</div>
+				</div>
+				<div className={styles.toolActions}>
+					<div className={styles.actionGroup}>
+						<button
+							type="button"
+							title={t("citeTitle")}
+							aria-label={t("citeTitle")}
+							data-cite=""
+							aria-pressed={panel === "reference"}
+							disabled={!canCite}
+							onClick={() => {
+								showOptions(false);
+								pickPage(referenceKey);
+								setPanel(panel === "reference" ? undefined : "reference");
+							}}
+						>
+							<svg
+								viewBox="0 0 20 20"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.65"
+								strokeLinecap="round"
+								aria-hidden="true"
+							>
+								<path d="M3 7V3h4m6 0h4v4M3 13v4h4m6 0h4v-4M8 8H6v3h2l-1 2m7-5h-2v3h2l-1 2" />
+							</svg>
+							<span className={styles.actionLabel}>{t("citeShort")}</span>
+						</button>
+						<button
+							type="button"
+							data-find-toggle=""
+							title={t(agent ? "takeToFind" : "find")}
+							aria-label={t("find")}
+							aria-pressed={finding}
+							disabled={!searchable}
+							onClick={() => {
+								setPanel(undefined);
+								find(!finding);
+							}}
+						>
+							<SearchIcon />
+							<span className={styles.actionLabel}>{t("findShort")}</span>
+						</button>
+						<button
+							type="button"
+							data-library-toggle=""
+							title={t("library")}
+							aria-label={t("library")}
+							aria-pressed={panel === "library" || (blank && !panel)}
+							disabled={
+								row.private || row.profile === "task" || (blank && !panel)
+							}
+							onClick={() =>
+								setPanel(panel === "library" || blank ? undefined : "library")
+							}
+						>
+							<HistoryIcon />
+							<span className={styles.actionLabel}>{t("libraryShort")}</span>
+						</button>
+						<button
+							type="button"
+							data-browser-text=""
+							aria-label={t("pageText")}
+							title={t("pageText")}
+							aria-pressed={panel === "text"}
+							disabled={!!dialog}
+							onClick={() => setPanel(panel === "text" ? undefined : "text")}
+						>
+							<DescriptionIcon />
+							<span className={styles.actionLabel}>{t("textShort")}</span>
+						</button>
+						<button
+							type="button"
+							data-download-toggle=""
+							data-received={downloads.length > 0}
+							aria-label={t("downloads")}
+							title={t("downloads")}
+							aria-pressed={panel === "downloads"}
+							onClick={() =>
+								setPanel(panel === "downloads" ? undefined : "downloads")
+							}
+						>
+							<DownloadIcon />
+							<span className={styles.actionLabel}>{t("downloads")}</span>
+						</button>
+					</div>
+					{!blank && (
+						<button
+							type="button"
+							className={styles.mediaButton}
+							aria-expanded={options}
+							data-media-status={media}
+							title={mediaText}
+							aria-label={t("mediaTitle")}
+							onClick={() => {
+								inspect(false);
+								setMenu(false);
+								showOptions(!options);
+							}}
+						>
+							<ImageIcon />
+						</button>
+					)}
+					{latest && (
+						<button
+							type="button"
+							data-activity-toggle={latest.state}
+							title={t("stepTitle")}
+							aria-label={t("stepTitle")}
+							aria-expanded={history}
+							onClick={() => {
+								showOptions(false);
+								setMenu(false);
+								inspect(!history);
+							}}
+						>
+							<StepsIcon />
+							<span className={styles.activityLabel}>
+								<StepSummary step={latest} />
+							</span>
+						</button>
+					)}
+					<button
+						type="button"
+						data-private-toggle=""
+						aria-pressed={row.private}
+						aria-label={t("privateMode")}
+						title={t(row.private ? "privateOn" : "privateOff")}
+						onClick={() => {
+							setMenu(false);
+							void overlap((ctx) =>
+								browser.setPrivate({ tab, private: !row.private }, ctx),
+							);
+						}}
+					>
+						<LockIcon />
+					</button>
+					{agent ? (
+						<button
+							type="button"
+							className={styles.primary}
+							ref={takeOver}
+							onClick={() =>
+								overlap((ctx) => browser.takeControl({ tab }, ctx))
+							}
+						>
+							{t("takeOver")}
+						</button>
+					) : (
+						<button
+							type="button"
+							disabled={
+								row.private ||
+								!!row.remote ||
+								row.loading ||
+								!row.origin ||
+								!!dialog ||
+								!!fileChooser ||
+								!!row.review
+							}
+							data-hand-off=""
+							className={styles.primary}
+							onClick={() => {
+								setMenu(false);
+								leave();
+								initiated.current = true;
+								setConfirm(row);
+							}}
+						>
+							{t("handOff")}
+						</button>
+					)}
+				</div>
 				<SearchHint text={draft} engine={engine} choose={choose} />
 			</form>
 			{full && (
@@ -1014,104 +1206,6 @@ function Tab({
 					)}
 				</div>
 			)}
-			<footer className={styles.bar}>
-				<span
-					title={
-						row.grantUntil
-							? `${t("grantEnds")} ${new Date(row.grantUntil).toLocaleTimeString()}`
-							: t("runningMachine")
-					}
-				>
-					<i data-agent={agent} />
-					<bdi data-env-current={row.profile}>{environmentName}</bdi> ·{" "}
-					{t(
-						row.private
-							? "privateOn"
-							: row.remote?.mode === "control"
-								? "remoteDriver"
-								: agent
-									? "agentControls"
-									: "youControl",
-					)}{" "}
-					{latest && (
-						<button
-							type="button"
-							data-activity-toggle={latest.state}
-							title={t("stepTitle")}
-							aria-label={t("stepTitle")}
-							aria-expanded={history}
-							onClick={() => {
-								showOptions(false);
-								inspect(!history);
-							}}
-						>
-							<StepSummary step={latest} />
-						</button>
-					)}
-				</span>
-				{!blank && (
-					<button
-						type="button"
-						aria-expanded={options}
-						data-media-status={media}
-						title={mediaText}
-						aria-label={t("mediaTitle")}
-						onClick={() => {
-							inspect(false);
-							showOptions(!options);
-						}}
-					>
-						{video ? "WebRTC" : "JPEG"}
-						{media === "playing" ? " ♪" : ""}
-					</button>
-				)}
-				<button
-					type="button"
-					data-private-toggle=""
-					aria-pressed={row.private}
-					title={t(row.private ? "privateOn" : "privateOff")}
-					onClick={() =>
-						overlap((ctx) =>
-							browser.setPrivate({ tab, private: !row.private }, ctx),
-						)
-					}
-				>
-					<LockIcon />
-					{t("privateMode")}
-				</button>
-				{agent ? (
-					<button
-						type="button"
-						className={styles.primary}
-						ref={takeOver}
-						onClick={() => overlap((ctx) => browser.takeControl({ tab }, ctx))}
-					>
-						{t("takeOver")}
-					</button>
-				) : (
-					<button
-						type="button"
-						disabled={
-							row.private ||
-							!!row.remote ||
-							row.loading ||
-							!row.origin ||
-							!!dialog ||
-							!!fileChooser ||
-							!!row.review
-						}
-						data-hand-off=""
-						className={styles.primary}
-						onClick={() => {
-							leave();
-							initiated.current = true;
-							setConfirm(row);
-						}}
-					>
-						{t("handOff")}
-					</button>
-				)}
-			</footer>
 			{confirm && (
 				<ConfirmSheet
 					title={t("handOff")}

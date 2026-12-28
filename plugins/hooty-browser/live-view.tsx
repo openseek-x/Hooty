@@ -16,6 +16,11 @@ import { PageMenu, type PageTools } from "./page-menu.tsx";
 import styles from "./pane.module.css";
 import { type BrowserAccess, connect, painter } from "./stream.ts";
 import { type MediaMode, type MediaStatus, VideoReceiver } from "./video.ts";
+import {
+	viewportScale as scaleFor,
+	VIEWPORT_MAX_HEIGHT,
+	VIEWPORT_MAX_WIDTH,
+} from "./viewport.ts";
 import { usePictureVisibility } from "./visibility.ts";
 
 export function LiveView({
@@ -47,8 +52,12 @@ export function LiveView({
 }) {
 	const { t } = useMessages(messages);
 	const { overlap } = useAction(browser);
-	const { tab, epoch, holder, viewportWidth, viewportHeight } = row;
+	const { tab, epoch, holder, viewportWidth, viewportHeight, viewportScale } =
+		row;
 	const [state, setState] = useState<ConnectionState | "failed">("connecting");
+	const [pixelRatio, setPixelRatio] = useState(
+		() => window.devicePixelRatio || 1,
+	);
 	const [ready, setReady] = useState(false);
 	const [error, setError] = useState("");
 	const area = useRef<HTMLDivElement>(null);
@@ -118,7 +127,13 @@ export function LiveView({
 	const lastAudioRequest = useRef(0);
 	// 不可见时停止传输。文档、控制权或尺寸变化时，即使仍可见也要重建视频。
 	const generation = allowed
-		? [row.documentRev, epoch, viewportWidth, viewportHeight].join(":")
+		? [
+				row.documentRev,
+				epoch,
+				viewportWidth,
+				viewportHeight,
+				viewportScale,
+			].join(":")
 		: undefined;
 	useEffect(() => {
 		const receiver = sound.current;
@@ -135,6 +150,13 @@ export function LiveView({
 		};
 	}, [generation, mode, sound, retry]);
 
+	// 显示器像素密度变化（窗口在不同屏幕间移动）时重新计算画面倍率。
+	useEffect(() => {
+		const update = () => setPixelRatio(window.devicePixelRatio || 1);
+		const query = window.matchMedia(`(resolution: ${pixelRatio}dppx)`);
+		query.addEventListener("change", update);
+		return () => query.removeEventListener("change", update);
+	}, [pixelRatio]);
 	useEffect(() => {
 		const element = area.current;
 		if (!visible || !element || state !== "connected" || holder !== "user")
@@ -144,29 +166,30 @@ export function LiveView({
 			const { width, height } = entry.contentRect;
 			clearTimeout(timer);
 			if (width < 1 || height < 1) return;
-			timer = setTimeout(
-				() =>
-					connection.current?.send({
-						type: "resize",
-						epoch,
-						width: Math.max(
-							160,
-							Math.min(3840, Math.round((width * 100) / zoom)),
-						),
-						height: Math.max(
-							120,
-							Math.min(2400, Math.round((height * 100) / zoom)),
-						),
-					}),
-				100,
-			);
+			timer = setTimeout(() => {
+				const logicalWidth = Math.max(
+					160,
+					Math.min(VIEWPORT_MAX_WIDTH, Math.round((width * 100) / zoom)),
+				);
+				const logicalHeight = Math.max(
+					120,
+					Math.min(VIEWPORT_MAX_HEIGHT, Math.round((height * 100) / zoom)),
+				);
+				connection.current?.send({
+					type: "resize",
+					epoch,
+					width: logicalWidth,
+					height: logicalHeight,
+					scale: scaleFor(pixelRatio, logicalWidth, logicalHeight),
+				});
+			}, 100);
 		});
 		observer.observe(element);
 		return () => {
 			observer.disconnect();
 			clearTimeout(timer);
 		};
-	}, [holder, epoch, state, zoom, visible]);
+	}, [holder, epoch, state, zoom, visible, pixelRatio]);
 
 	return (
 		<div className={styles.live} ref={area} inert={covered}>
@@ -192,6 +215,7 @@ export function LiveView({
 				epoch={epoch}
 				viewportWidth={viewportWidth}
 				viewportHeight={viewportHeight}
+				viewportScale={viewportScale}
 			/>
 			{visible &&
 				state === "connected" &&
@@ -251,6 +275,7 @@ export function Surface({
 	epoch,
 	viewportWidth,
 	viewportHeight,
+	viewportScale,
 }: {
 	tools?: RefObject<PageTools | undefined>;
 	local?: { open: (url: string) => void; origin: string; rev: number };
@@ -263,8 +288,11 @@ export function Surface({
 	epoch: number;
 	viewportWidth: number;
 	viewportHeight: number;
+	viewportScale: number;
 }) {
 	const { t } = useMessages(messages);
+	const pixelWidth = viewportWidth * viewportScale;
+	const pixelHeight = viewportHeight * viewportScale;
 	const keyboard = useRef<HTMLTextAreaElement>(null);
 	const composing = useRef(false);
 	const surfaceOf = useEffectEvent(() => canvas.current);
@@ -276,7 +304,7 @@ export function Surface({
 		const surface = surfaceOf();
 		if (!surface || state !== "connected" || !ready) return;
 		const send = (event: unknown) => {
-			if (surface.width !== viewportWidth || surface.height !== viewportHeight)
+			if (surface.width !== pixelWidth || surface.height !== pixelHeight)
 				return;
 			transmit({
 				type: "input",
@@ -352,7 +380,16 @@ export function Surface({
 		] as const)
 			surface.addEventListener(name, pointer, { signal });
 		return () => listeners.abort();
-	}, [state, ready, holder, epoch, viewportWidth, viewportHeight]);
+	}, [
+		state,
+		ready,
+		holder,
+		epoch,
+		viewportWidth,
+		viewportHeight,
+		pixelWidth,
+		pixelHeight,
+	]);
 
 	const active = state === "connected" && ready && holder === "user";
 	const textInput = (input: HTMLTextAreaElement) => {
@@ -371,7 +408,7 @@ export function Surface({
 		<>
 			<canvas
 				aria-label={title || t("title")}
-				data-page-size={`${viewportWidth}x${viewportHeight}`}
+				data-page-size={`${pixelWidth}x${pixelHeight}`}
 				ref={canvas}
 				onContextMenu={(e) => {
 					e.preventDefault();
@@ -379,8 +416,8 @@ export function Surface({
 					if (
 						!active ||
 						!local ||
-						surface.width !== viewportWidth ||
-						surface.height !== viewportHeight
+						surface.width !== pixelWidth ||
+						surface.height !== pixelHeight
 					)
 						return;
 					const box = surface.getBoundingClientRect(),

@@ -63,6 +63,10 @@ export const messages = browserPlugin.messages({
 		stepUnknown: "Result unknown",
 		stepFailed: "Failed",
 		citeTitle: "Select a region or quote this page",
+		citeShort: "Quote",
+		findShort: "Find",
+		libraryShort: "History",
+		textShort: "Text",
 		selectRegion: "Select region",
 		citePage: "Quote page",
 		drawRegion:
@@ -98,6 +102,7 @@ export const messages = browserPlugin.messages({
 		cookiesNote:
 			"Remove cookies for all sites in your running personal browser? This may sign you out. AI and remote access will stop. Open pages can set new cookies; reset the profile to delete other site storage too.",
 		manage: "Browser data & devices",
+		menu: "View & settings",
 		managed: "Done.",
 		pairCode: "8-digit pairing code",
 		remoteTitle: "Remote device",
@@ -404,6 +409,10 @@ export const messages = browserPlugin.messages({
 		stepUnknown: "结果未知",
 		stepFailed: "失败",
 		citeTitle: "框选 · 引用当前页",
+		citeShort: "引用",
+		findShort: "查找",
+		libraryShort: "历史",
+		textShort: "文字",
 		selectRegion: "框选网页",
 		citePage: "引用当前页",
 		drawRegion: "在快照上拖动，框选文字或图片。灰色区域已遮盖。",
@@ -436,6 +445,7 @@ export const messages = browserPlugin.messages({
 		cookiesNote:
 			"清除正在运行的个人浏览器中所有网站的 Cookie？可能退出登录，将停止 AI 和远程共享。打开的页面仍可重新写入 Cookie；如需一并清理其他站点存储，请重置站点数据。",
 		manage: "浏览器数据与设备",
+		menu: "视图与设置",
 		managed: "已完成。",
 		pairCode: "8 位配对码",
 		remoteTitle: "远程设备",

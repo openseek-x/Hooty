@@ -106,7 +106,13 @@ export class Sharing {
 					if (message.type === "closed") return this.stop(row.tab);
 					if (message.type !== "state" || !message.tab || !this.#valid(grant))
 						return;
-					const { origin, viewportWidth, viewportHeight, epoch } = message.tab;
+					const {
+						origin,
+						viewportWidth,
+						viewportHeight,
+						viewportScale,
+						epoch,
+					} = message.tab;
 					if (
 						epoch !== grant.epoch ||
 						message.tab.private ||
@@ -120,6 +126,7 @@ export class Sharing {
 						until: grant.until,
 						width: viewportWidth,
 						height: viewportHeight,
+						scale: viewportScale,
 						epoch,
 					});
 				},

@@ -1,8 +1,4 @@
-import {
-	AddIcon,
-	OpenInFullIcon,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
+import { OpenInFullIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import { addressTarget, ENGINES, type Engine } from "./address.ts";
 import type { TabId } from "./contract.ts";
@@ -161,7 +157,7 @@ export function ViewControls({
 				title={t("zoomIn")}
 				onClick={() => change(1)}
 			>
-				<AddIcon />
+				+
 			</button>
 			<button
 				type="button"

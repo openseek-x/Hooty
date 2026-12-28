@@ -80,6 +80,16 @@ function candidates(): string[] {
 	return found;
 }
 
+// macOS 上的 Chromium 读写 Cookie 时会访问登录钥匙串。开发/测试环境的 HOME 常指向没有登录
+// 钥匙串的目录（如 ~/.hooty-dev），外部 Chrome for Testing 也可能触发钥匙串弹窗，系统会报
+// “找不到保存的钥匙串”。这些场景改用内存钥匙串；正式打包版仍使用系统钥匙串保留已有登录态。
+function mockKeychain(): boolean {
+	if (process.platform !== "darwin") return false;
+	if (embeddedVersion === undefined) return true;
+	const home = process.env.HOME ?? homedir();
+	return !existsSync(join(home, "Library", "Keychains", "login.keychain-db"));
+}
+
 /** Launches one Chromium profile and connects its browser-level CDP endpoint. */
 export async function launchChromium(options: {
 	readonly executable: string;
@@ -120,6 +130,9 @@ export async function launchChromium(options: {
 		"--disable-extensions",
 		"--disable-default-apps",
 		"--metrics-recording-only",
+		...(mockKeychain()
+			? ["--use-mock-keychain", "--password-store=basic"]
+			: []),
 		"--force-device-scale-factor=1",
 		"--window-size=1280,800",
 		...(process.platform === "linux" ? ["--disable-dev-shm-usage"] : []),

@@ -111,6 +111,7 @@ const ClientMessage = union([
 		epoch: int(),
 		width: int({ min: 160, max: 3840 }),
 		height: int({ min: 120, max: 2400 }),
+		scale: opt(int({ min: 1, max: 2 })),
 	}),
 ]);
 
@@ -410,20 +411,13 @@ async function attach(
 			if (event.type === "state" && event.tab) {
 				const prev = row;
 				row = event.tab;
-				if (
+				const resized =
 					prev?.documentRev !== row.documentRev ||
-					prev.viewportWidth !== row.viewportWidth ||
-					prev.viewportHeight !== row.viewportHeight
-				)
-					frames.reset();
-				if (
-					!eligible() ||
-					prev?.epoch !== row.epoch ||
-					prev.documentRev !== row.documentRev ||
-					prev.viewportWidth !== row.viewportWidth ||
-					prev.viewportHeight !== row.viewportHeight
-				)
-					video.stop();
+					prev?.viewportWidth !== row.viewportWidth ||
+					prev?.viewportHeight !== row.viewportHeight ||
+					prev?.viewportScale !== row.viewportScale;
+				if (resized) frames.reset();
+				if (!eligible() || prev?.epoch !== row.epoch || resized) video.stop();
 			}
 			if (event.type === "closed") {
 				video.close();
@@ -520,8 +514,8 @@ async function attach(
 				}
 				lastStart = Date.now();
 				return video.start(
-					row.viewportWidth,
-					row.viewportHeight,
+					row.viewportWidth * row.viewportScale,
+					row.viewportHeight * row.viewportScale,
 					message.audio,
 				);
 			case "answer":
@@ -580,6 +574,7 @@ async function attach(
 					message.width,
 					message.height,
 					message.epoch,
+					message.scale ?? 1,
 				);
 		}
 	}

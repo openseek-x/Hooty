@@ -48,6 +48,12 @@ import { BLANK_URL, isAddressUrl, isHttpUrl, originOf } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { browserPlugin } from "../plugin.ts";
 import { canSaveAddress } from "../saved-url.ts";
+import {
+	VIEWPORT_MAX_HEIGHT,
+	VIEWPORT_MAX_WIDTH,
+	viewportPixels,
+	viewportScale,
+} from "../viewport.ts";
 import { Activity } from "./activity.ts";
 import {
 	ApprovalNeeded,
@@ -278,6 +284,7 @@ type TabRuntime = {
 	canGoForward: boolean;
 	documentRev: number;
 	viewport: { width: number; height: number };
+	scale: number;
 	dialog: DialogInfo | undefined;
 	fileChooser: (FileChooserInfo & { backendNodeId: number }) | undefined;
 	error: string | undefined;
@@ -852,11 +859,14 @@ export class BrowserHost {
 			!tab.review &&
 			tab.screencast;
 		if (op.kind !== "stop" && !valid()) return;
-		if (
-			op.kind === "offer" &&
-			(op.width !== tab.viewport.width || op.height !== tab.viewport.height)
-		)
-			return;
+		if (op.kind === "offer") {
+			const pixels = viewportPixels(
+				tab.viewport.width,
+				tab.viewport.height,
+				tab.scale,
+			);
+			if (op.width !== pixels.width || op.height !== pixels.height) return;
+		}
 		if (op.kind === "draw") {
 			if (tab.world === undefined) return false;
 			const { result } = await this.#send<{ result?: { value?: unknown } }>(
@@ -1257,7 +1267,10 @@ export class BrowserHost {
 				!valid() ||
 				!result.data ||
 				result.data.length > 4 * 1024 * 1024 ||
-				!fitsViewport(Buffer.from(result.data, "base64"), tab.viewport)
+				!fitsViewport(
+					Buffer.from(result.data, "base64"),
+					viewportPixels(tab.viewport.width, tab.viewport.height, tab.scale),
+				)
 			)
 				throw refused();
 			const after = await read();
@@ -1332,20 +1345,28 @@ export class BrowserHost {
 		width: number,
 		height: number,
 		epoch?: number,
+		ratio?: number,
 	): Promise<void> {
 		const tab = this.#find(session, tabId);
 		// Only the person controlling the tab changes the real page's viewport; viewers keep their own window size.
 		if (!tab.control.acceptsInput(epoch ?? tab.control.current().epoch)) return;
 		const next = {
-			width: Math.max(160, Math.min(3840, Math.round(width))),
-			height: Math.max(120, Math.min(2400, Math.round(height))),
+			width: Math.max(160, Math.min(VIEWPORT_MAX_WIDTH, Math.round(width))),
+			height: Math.max(120, Math.min(VIEWPORT_MAX_HEIGHT, Math.round(height))),
 		};
+		const nextScale = viewportScale(
+			ratio === undefined ? tab.scale : ratio,
+			next.width,
+			next.height,
+		);
 		if (
 			next.width === tab.viewport.width &&
-			next.height === tab.viewport.height
+			next.height === tab.viewport.height &&
+			nextScale === tab.scale
 		)
 			return;
 		tab.viewport = next;
+		tab.scale = nextScale;
 		tab.lastFrame = undefined;
 		await this.#applyViewport(tab);
 		if (tab.viewport !== next || tab.closed) return;
@@ -1679,8 +1700,8 @@ export class BrowserHost {
 				type: "image",
 				mimeType: "image/jpeg",
 				data: result.data,
-				width: tab.viewport.width,
-				height: tab.viewport.height,
+				width: tab.viewport.width * tab.scale,
+				height: tab.viewport.height * tab.scale,
 			};
 		} catch (error) {
 			activity.finish(step, "failed");
@@ -1905,6 +1926,7 @@ export class BrowserHost {
 			canGoForward: false,
 			documentRev: 0,
 			viewport: { width: 1280, height: 800 },
+			scale: 1,
 			dialog: undefined,
 			fileChooser: undefined,
 			error: undefined,
@@ -2422,6 +2444,7 @@ export class BrowserHost {
 			canGoForward: false,
 			documentRev: 0,
 			viewport: { ...opener.viewport },
+			scale: opener.scale,
 			dialog: undefined,
 			fileChooser: undefined,
 			error: undefined,
@@ -2876,7 +2899,13 @@ export class BrowserHost {
 		const jpeg = Buffer.from(data, "base64");
 		// Even after Emulation acknowledges the new viewport Chrome can still emit a buffered frame from the
 		// previous surface. It is not safe to map input to that image. The cast is acknowledged even if dropped.
-		if (!fitsViewport(jpeg, tab.viewport)) return;
+		if (
+			!fitsViewport(
+				jpeg,
+				viewportPixels(tab.viewport.width, tab.viewport.height, tab.scale),
+			)
+		)
+			return;
 		const frame = Buffer.allocUnsafe(4 + jpeg.length);
 		frame.writeUInt32BE(++tab.frameSeq, 0);
 		jpeg.copy(frame, 4);
@@ -2888,7 +2917,7 @@ export class BrowserHost {
 		tab.sizeSent = (tab.sizeSent ?? 0) + 1;
 		return this.#send(tab, "Emulation.setDeviceMetricsOverride", {
 			...tab.viewport,
-			deviceScaleFactor: 1,
+			deviceScaleFactor: tab.scale,
 			mobile: false,
 		});
 	}
@@ -3139,6 +3168,7 @@ export class BrowserHost {
 					}),
 			viewportWidth: tab.viewport.width,
 			viewportHeight: tab.viewport.height,
+			viewportScale: tab.scale,
 			updatedAt: epochNow(),
 		};
 	}

@@ -623,6 +623,114 @@ it(
 	},
 );
 
+// 读取 JPEG 的 SOF 段宽高，验证宿主发出的帧按设备像素倍率渲染。
+function jpegSize(jpeg: Buffer) {
+	for (let pos = 2; pos + 9 < jpeg.length && jpeg[pos] === 0xff; ) {
+		const marker = jpeg[pos + 1];
+		if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2)
+			return {
+				height: jpeg.readUInt16BE(pos + 5),
+				width: jpeg.readUInt16BE(pos + 7),
+			};
+		if (marker === 0xda || marker === 0xd9) break;
+		const len = jpeg.readUInt16BE(pos + 2);
+		if (len < 2) break;
+		pos += len + 2;
+	}
+	return undefined;
+}
+it(
+	"renders crisp frames at the device pixel density and falls back within the pixel budget",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const url = await fixture(t);
+		const dir = await mkdtemp(join(tmpdir(), "hooty-density-"));
+		const host = new BrowserHost(dir, { set() {} });
+		t.after(async () => {
+			await host.dispose();
+			await rm(dir, { recursive: true, force: true });
+		});
+		const row = await host.userOpen("s", "a", `${url}/interactive`);
+		const frames: { width: number; height: number }[] = [];
+		t.after(
+			host.addViewer("s", row.tab, {
+				sendJson() {},
+				sendFrame: (frame) => {
+					const size = jpegSize(frame.subarray(4));
+					if (size) frames.push(size);
+				},
+			}),
+		);
+		const waitSize = async (width: number, height: number) => {
+			for (let i = 0; i < 120; i++) {
+				if (frames.some((f) => f.width === width && f.height === height))
+					return;
+				await delay(50);
+			}
+			assert.fail(
+				`没有收到 ${width}x${height} 的画面，已收到 ${JSON.stringify(frames.slice(-5))}`,
+			);
+		};
+		await host.setViewport("s", row.tab, 400, 300, row.epoch, 2);
+		await waitSize(800, 600);
+		assert.equal(host.tabsOf("s", "a")[0].viewportScale, 2);
+		// 超过 3840×2400 的像素上限时退回 1 倍，避免截帧过大。
+		await host.setViewport("s", row.tab, 1921, 1200, row.epoch, 2);
+		await waitSize(1921, 1200);
+		assert.equal(host.tabsOf("s", "a")[0].viewportScale, 1);
+	},
+);
+
+it(
+	"streams a 2x picture on high-density displays and still maps pointer input in CSS pixels",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const url = await fixture(t);
+		const { page, address, session } = await paneServer();
+		const b = page.browser;
+		try {
+			const view = await b.evaluate<{ width: number; height: number }>(
+				"({ width: innerWidth, height: innerHeight })",
+			);
+			await b.call("Emulation.setDeviceMetricsOverride", {
+				width: view.width,
+				height: view.height,
+				deviceScaleFactor: 2,
+				mobile: false,
+			});
+			await page.open(address);
+			const pane = "[data-browser-pane]";
+			await b.type(`${pane} input[name=url]`, `${url}/interactive`);
+			await b.enter();
+			await b.wait(
+				`(() => { const c = document.querySelector('${pane} canvas'); if (!c) return false;` +
+					" const r = c.getBoundingClientRect();" +
+					" return c.width >= Math.round(r.width) * 2 - 2 && c.width <= Math.round(r.width) * 2 + 2" +
+					" && c.dataset.pageSize === c.width + 'x' + c.height; })()",
+			);
+			const host = liveHost(
+				await until(
+					await page.server.host.registry(RunningBrowsersRegistry, context),
+					(v) => v.kind === "live",
+					within("host", context),
+				),
+			);
+			assert.equal(host.tabsOf(session, page.as.person)[0].viewportScale, 2);
+			// 点击画布中心命中页面里的输入框，输入后页面背景变绿，证明坐标仍按 CSS 像素换算。
+			await b.click(`${pane} canvas`);
+			await delay(100);
+			await b.type(`${pane} canvas`, "高清");
+			await b.wait(
+				`document.querySelector('${pane} canvas')?.getContext('2d').getImageData(5,5,1,1).data[1] > 200`,
+			);
+			if (process.env.HOOTY_BROWSER_SHOT)
+				await b.screenshot(`${process.env.HOOTY_BROWSER_SHOT}-density.png`);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
+
 it(
 	"finds literal text across inline elements and excludes private, stale and callback visits",
 	{ skip: BROWSER_SKIP },
@@ -1039,6 +1147,8 @@ const fitted = (b: PaneBrowser) =>
 	b.wait(
 		`(()=>{const c=document.querySelector('[data-browser-pane] canvas'),r=c.parentElement.getBoundingClientRect(),z=parseInt(document.querySelector('[data-zoom-reset]').textContent)/100;return c.dataset.pageSize===c.width+'x'+c.height&&Math.abs(c.width-r.width/z)<=1&&Math.abs(c.height-r.height/z)<=1})()`,
 	);
+/** 打开地址栏右侧的视图与设置菜单，点击其中的缩放、全屏或管理入口。 */
+const openBrowserMenu = (b: PaneBrowser) => b.click("[data-more-menu]");
 async function typeInPage(b: PaneBrowser, text: string) {
 	await fitted(b);
 	await b.type("[data-browser-pane] canvas", text);
@@ -1259,6 +1369,8 @@ it(
 			await b.wait(
 				`!!document.querySelector('[data-browser-pane] input[name=url]') && location.pathname.includes('/~side/hooty.browser.pane')`,
 			);
+			if (process.env.HOOTY_BROWSER_SHOT)
+				await b.screenshot(`${process.env.HOOTY_BROWSER_SHOT}-start.png`);
 			assert.deepEqual(b.errors, []);
 		} finally {
 			await page.close(context);
@@ -1284,7 +1396,7 @@ it(
 			await b.call("Input.insertText", { text: `${url}/review` });
 			await b.enter();
 			await b.wait(
-				`document.querySelector('[data-browser-pane] button[title=Review]') && document.querySelector('[data-browser-pane] canvas')?.height>500 && document.querySelector('[data-browser-pane] canvas')?.width<500`,
+				`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Review' && document.querySelector('[data-browser-pane] canvas')?.height>500 && document.querySelector('[data-browser-pane] canvas')?.width<500`,
 			);
 			const registry = await page.server.host.registry(
 				RunningBrowsersRegistry,
@@ -1321,8 +1433,8 @@ it(
 			assert.match((await host.userText(session, row.tab)).text, /^1/);
 			await host.userNavigate(session, row.tab, `${url}/files`);
 			await b.wait(
-				// Only the tab: the toolbar's own button is called Downloads in English.
-				`document.querySelector('[data-browser-pane] [data-active] button[title=Downloads]')!==null`,
+				// 页面标题通过画布的无障碍名称反映到面板上。
+				`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Downloads'`,
 			);
 			const link = (await host.userText(session, row.tab)).elements[0];
 			for (const type of ["down", "up"] as const)
@@ -1392,10 +1504,13 @@ it(
 			await b.wait(
 				`document.querySelector('${pane} canvas')?.getContext('2d').getImageData(5,5,1,1).data[2] > 140`,
 			);
-			assert.match(await b.text(pane), /Shared test/);
+			await b.wait(
+				`document.querySelector('${pane} canvas')?.getAttribute('aria-label')==='Shared test'`,
+			);
 			await b.wait(
 				`document.querySelector('${pane} canvas')?.width === Math.round(document.querySelector('${pane} canvas').getBoundingClientRect().width)`,
 			);
+			await openBrowserMenu(b);
 			await b.click(`${pane} [data-zoom-in]`);
 			await b.click(`${pane} [data-zoom-in]`);
 			await b.wait(
@@ -1405,6 +1520,7 @@ it(
 			await b.wait(
 				`document.querySelector('${pane} canvas')?.getContext('2d').getImageData(5,5,1,1).data[1] > 200`,
 			);
+			await openBrowserMenu(b);
 			await b.click("[data-browser-fullscreen]");
 			await b.wait(
 				`document.querySelector('${pane}').dataset.fullscreen==='true' && document.querySelector('${pane}').getBoundingClientRect().width>=innerWidth-2 && document.querySelector('${pane} canvas').width>700`,
@@ -1412,10 +1528,12 @@ it(
 			assert.match(await b.text(pane), /127\.0\.0\.1/);
 			if (process.env.HOOTY_BROWSER_SHOT)
 				await b.screenshot(`${process.env.HOOTY_BROWSER_SHOT}-full.png`);
+			await openBrowserMenu(b);
 			await b.click("[data-browser-fullscreen]");
 			await b.wait(
 				`document.querySelector('${pane}').dataset.fullscreen==='false'`,
 			);
+			await openBrowserMenu(b);
 			await b.click("[data-zoom-reset]");
 			await b.wait(
 				`document.querySelector('[data-zoom-reset]').textContent==='100%' && document.querySelector('${pane} canvas').width<500 && document.querySelector('${pane} canvas').height>500`,
@@ -1467,9 +1585,7 @@ it(
 				`document.querySelectorAll('${pane} button[title="Shared test"]').length===2`,
 			);
 			await b.click(`${pane} [data-active=true] button:last-of-type`);
-			await b.wait(
-				`document.querySelectorAll('${pane} button[title="Shared test"]').length===1`,
-			);
+			await b.wait(`!document.querySelector('${pane} [data-active]')`);
 			await b.click(`${pane} [data-library-toggle]`);
 			await b.wait(
 				`document.querySelector('${pane} [data-clear-history]')?.disabled===false`,
@@ -1822,6 +1938,7 @@ it(
 				);
 				assert.match(code, /^\d{8}$/);
 				assert.equal(current().remote, undefined);
+				await openBrowserMenu(b);
 				await b.click("[data-open-manage]");
 				await b.type("[data-browser-manage] input", code);
 				if (process.env.HOOTY_BROWSER_SHOT)
@@ -2464,7 +2581,7 @@ it(
 			await b.type("[data-browser-pane] input[name=url]", `${url}/remember`);
 			await b.enter();
 			await b.wait(
-				`document.querySelector('[data-browser-pane] button[title=Saved]')`,
+				`document.querySelector('[data-browser-pane] canvas')?.getAttribute('aria-label')==='Saved'`,
 			);
 			await b.click("[data-new-tab]");
 			await b.wait(
@@ -2481,6 +2598,7 @@ it(
 			assert.equal(rows().length, 2);
 			assert.equal(rows()[0].profileId, rows()[1].profileId);
 			assert.equal(rows()[1].profile, "named");
+			await openBrowserMenu(b);
 			await b.click("[data-open-manage]");
 			await b.click("[data-env-open=personal]");
 			await b.wait(`!!document.querySelector('[data-env-current=personal]')`);
@@ -2489,6 +2607,7 @@ it(
 				await b.evaluate(`!!document.querySelector('[data-library-open]')`),
 				false,
 			);
+			await openBrowserMenu(b);
 			await b.click("[data-open-manage]");
 			await b.click("[data-env-rename]");
 			await b.evaluate(`document.querySelector('[data-env-name]').select()`);
@@ -2504,6 +2623,7 @@ it(
 			await b.click("[data-env-row] [data-env-open]");
 			await b.wait(`${name}==='项目'`);
 			assert.equal(rows().length, 3);
+			await openBrowserMenu(b);
 			await b.click("[data-open-manage]");
 			await b.click("[data-env-remove]");
 			await b.type("[data-env-name]", "项");
