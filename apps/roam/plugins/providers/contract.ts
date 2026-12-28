@@ -462,7 +462,7 @@ let allBuiltInKinds: readonly BuiltInModelProvider[] | undefined;
  * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
  * method, a typed key); one kept from models.json passes neither.
  */
-export const CompatibleKind = providersPlugin.thing("compatible", {
+const CompatibleKindV2 = providersPlugin.thing("compatible", {
 	implements: ModelProvider,
 	version: 2,
 	make: { atLeast: editor, for: "people" },
@@ -473,6 +473,28 @@ export const CompatibleKind = providersPlugin.thing("compatible", {
 	input: obj({
 		connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
 		attempt: opt(AttemptId),
+	}),
+});
+
+/** Version 3 accepts an initial selection. It contains only editable fields, never auth or another address. */
+export const CompatibleKind = CompatibleKindV2.evolve((e) => e, {
+	input: obj({
+		connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
+		attempt: opt(AttemptId),
+		models: opt(
+			arr(
+				obj({
+					id: str({ min: 1 }),
+					name: opt(str({ min: 1 })),
+					contextWindow: opt(int({ min: 1 })),
+					maxTokens: opt(int({ min: 1 })),
+					input: opt(arr(oneOf("text", "image"))),
+					reasoning: opt(bool()),
+					cost: opt(ModelCost),
+					api: opt(CompatibleApi),
+				}),
+			),
+		),
 	}),
 });
 

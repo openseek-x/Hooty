@@ -390,7 +390,7 @@ export function serveModelProviderStore(host: FacetHost<PiRoamPrincipal>): void 
 					const config =
 						made === undefined
 							? configIn(await tx.get(configs, { provider }), provider)
-							: { ...emptyConfig(provider), connection: made, revision: uuidv7() as ConfigRevision };
+							: { ...piecesOf(emptyConfig(provider), made), revision: uuidv7() as ConfigRevision };
 					if (made !== undefined) tx.put(configs, { ...config, hasValues: false });
 					// A kept provider's route and revision are its file entry's, the state it was read from current at the commit.
 					if (kept !== undefined) tx.check(() => fenced(kept.generation));

@@ -23,6 +23,7 @@ import {
 	type ProviderTypeId,
 } from "./contract.ts";
 import { labelsOf, piAiFlow } from "./credential-flows.ts";
+import { serveDiscovery } from "./discovery-server.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
 import { serveBuiltInKind, serveCompatibleKind } from "./model-provider.ts";
 import { accountDefinition, accountTyped, serveModelProviderAccount } from "./model-provider-account.ts";
@@ -75,6 +76,7 @@ export default defineFacet((host, self) => {
 	}
 	// The compatible kind: its own flow (a typed key), its account's definitions (its configuration's models alone).
 	serveCompatibleKind(host);
+	serveDiscovery(host);
 	flows.push(compatibleFlow());
 	definitions.push({
 		kind: CompatibleKind.name,

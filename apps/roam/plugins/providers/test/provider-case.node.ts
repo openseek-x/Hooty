@@ -27,11 +27,11 @@ import { accountTypeOf } from "../own.ts";
 import { catalogs, chatModel, gatewayOf } from "./catalog-service.ts";
 
 /** Where a compatible endpoint of a case is: nothing answers there. */
-const NOWHERE = { api: "openai-completions", baseUrl: "http://127.0.0.1:9/v1" };
+const NOWHERE = { api: "openai-completions", baseUrl: "http://127.0.0.1:9/v1" } as const;
 
 /** The model provider kind named `name`. */
-function kindOf(name: KindName) {
-	const Kind = [CompatibleKind, ...builtInModelProviders()].find((each) => each.name === name);
+function builtIn(name: KindName) {
+	const Kind = builtInModelProviders().find((each) => each.name === name);
 	if (Kind === undefined) throw new Error(`no model provider kind ${name}`);
 	return Kind;
 }
@@ -55,7 +55,10 @@ export async function finishedSignIn(
 				};
 	return caseServer().host.root(
 		async (ctx) =>
-			(await ctx.get(CredentialSignIns, { person })).hold({ flow: flowOf(kindOf(kind)), credential }, ctx),
+			(await ctx.get(CredentialSignIns, { person })).hold(
+				{ flow: flowOf(kind === CompatibleKind.name ? CompatibleKind : builtIn(kind)), credential },
+				ctx,
+			),
 		context,
 	);
 }
@@ -63,20 +66,23 @@ export async function finishedSignIn(
 /** Makes model provider `name` of `kind` in `workspace` as `person` does, signed in with an API key, or by OAuth. */
 export async function signedIn(
 	kind: KindName,
-	at: { readonly workspace: WorkspaceId; readonly person: PersonId; readonly name: string },
+	at: { readonly workspace: WorkspaceId; readonly person: PersonId; readonly name: string; readonly baseUrl?: string },
 	by: "key" | "oauth" = "key",
 ): Promise<ProviderId> {
 	const { workspace, person, name } = at;
 	const attempt = await finishedSignIn(kind, person, by);
 	return caseServer().host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		const input = kind === CompatibleKind.name ? { attempt, connection: NOWHERE } : { attempt };
-		const { thing } = await makeThing(
-			things,
-			kindOf(kind),
-			{ workspace, name, input, by: { kind: "person", person } },
-			ctx,
-		);
+		const args = { workspace, name, by: { kind: "person", person } } as const;
+		const { thing } =
+			kind === CompatibleKind.name
+				? await makeThing(
+						things,
+						CompatibleKind,
+						{ ...args, input: { attempt, connection: { ...NOWHERE, baseUrl: at.baseUrl ?? NOWHERE.baseUrl } } },
+						ctx,
+					)
+				: await makeThing(things, builtIn(kind), { ...args, input: { attempt } }, ctx);
 		return thing as ProviderId;
 	}, context);
 }
@@ -135,8 +141,8 @@ export async function modelsJson(providers: object | undefined, name: string): P
 	const { config } = (await host.registry(ServerRuntime, context)).value;
 	if (!(await config.check(context)).checked) throw new Error("models.json: its keeper didn't report");
 	const pi = await (await host.get(Things, {}, context)).pi({}, context);
-	const Kind = builtInModelProviders().find((each) => each.name === `pi.providers.${name}`) ?? CompatibleKind;
-	return thingIdFor(pi, Kind, name) as ProviderId;
+	const Kind = builtInModelProviders().find((each) => each.name === `pi.providers.${name}`);
+	return (Kind === undefined ? thingIdFor(pi, CompatibleKind, name) : thingIdFor(pi, Kind, name)) as ProviderId;
 }
 
 /** Model provider `provider`'s configuration's revision now. */
@@ -188,4 +194,11 @@ export async function promptCached(provider: ProviderId, change: Partial<PromptC
 		async (ctx) => (await ctx.get(ModelProviderStore, {})).setPromptCache({ provider, change }, ctx),
 		context,
 	);
+}
+
+/** A compatible directory served by this case's loopback server. */
+export async function directory(body: object, status = 200): Promise<string> {
+	const stand = await catalogs();
+	stand.answer = () => ({ status, body });
+	return `${stand.origin}/v1`;
 }

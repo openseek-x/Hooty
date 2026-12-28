@@ -128,6 +128,8 @@ npm run dev
 | `plugins/control/{agent-plugins,answer,new-plugin,server,source-commands,worker,test/answer.test}.ts`、`plugins/docs/{identity-section,worker,test/identity-section.test}.ts`、`src/{config/config-reader,web/messages}.ts` | 命令提示保留当前实例，通用页面不指定启动器 | 内置工具和基础页面会直接生成操作说明 |
 | `docs/{pi-roam,plugins,writing-plugins,target-api}.md`、`README.md` | 说明正式版的命令、用户配置和插件路径 | 区分正式版与源码示例 |
 | `plugins/prompt/{agent-tools,contract,project-context,skills-found,templates-found}.ts`、`plugins/mcp/{file-config,file-servers,files-agent-tools,files-kind}.ts`、`plugins/mcp/files-settings.tsx`、两者的 `README.md` 和 `test/` | 用户配置、监听、界面与测试改用 `~/.config/hooty/` | 这些插件自行读取本机和远端工作机文件 |
+| `plugins/providers/` 下的 `{contract,server,discovery,discovery-server,discover-models,model-provider,model-provider-store}.ts` | 兼容端点按需读取模型，兼容使用 Bearer 获取列表的 Anthropic 网关，创建时一并保存所选模型 | 凭据解析、配置版本和创建事务由内置提供商插件管理 |
+| `plugins/providers/` 下的 `{web,compatible-make,compatible-models,config-sheets,model-provider-settings,model-sheet,model-editor,model-selection,directory-list}.tsx`、`{model-drafts,model-numbers,messages}.ts`、`test/{compatible.test,contract.test,discovery.test,mutations,provider-case.node}.ts`、`test/{config-sheets,sign-in-make}.test.tsx`、`README.md`，以及 `plugins/translations/catalogs/*/providers.ts`、`docs/target-api.md` | 搜索、多选、参考模型和参数编辑，配套说明、翻译与验证 | 兼容端点创建表单和模型设置没有供其他插件替换的入口 |
 | `plugins/translations/{hooty,hooty-abroad}.ts`、`plugins/translations/test/hooty.test.ts` | 统一命令和路径的多语言提示 | 在已有翻译层处理固定文案，保留用户输入 |
 
 </details>

@@ -3,7 +3,7 @@
 // ticks (`info`, `models`, `modelsRefreshedAt` and `promptCache` plain; Use for agents giving `authorize`, Manage for
 // people giving `signInAgain`, `refreshModels` and `setPromptCache`), its own plain `source` and `problem`, and its
 // configuration (Configure, Admin's for all, giving `config`, `model` and the setters; Sign in, Admin's for people,
-// giving `signInAt`), all at version 2, made by people with the make input `{ attempt? }`. The compatible kind has the
+// giving `signInAt`), all at version 2, made by people with the make input `{ attempt? }`. The compatible kind at version 3 has the
 // same members and ticks. The provider and sign-in ids have their
 // own brands, so another plugin's id of the same noun (backup's device id) never passes for one of them.
 
@@ -78,7 +78,7 @@ describe("the built-in kinds", () => {
 		const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 		assert.equal(CompatibleKind.name, "pi.providers.compatible");
 		assert.equal(CompatibleKind.info.interface?.version, 2);
-		assert.equal(CompatibleKind.contract.version, 2);
+		assert.equal(CompatibleKind.contract.version, 3);
 		const own = memberNames(CompatibleKind.contract);
 		const builtIn = memberNames(Anthropic.contract);
 		assert.deepEqual(

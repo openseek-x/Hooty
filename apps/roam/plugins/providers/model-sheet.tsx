@@ -3,7 +3,8 @@
 // the catalog's ("Default: …"). With the configuration writable (`change`), a catalog model's name, context window, max
 // output and reasoning are overridden there, each field reset on its own (`setOverride`, `null` removes it); a custom
 // model says "Added here" and is removed; "+ Add model" adds one by id, name, API and limits (`setModel`). Anything
-// else of a model goes through Edit as JSON. Back in a step returns to the same filtered list.
+// else of a built-in's model goes through Edit as JSON. Compatible endpoints also have a directory and a custom
+// model editor (compatible-models.tsx). Back in a step returns to the same filtered list.
 
 import { Button, Form, Search, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
@@ -17,7 +18,6 @@ import {
 	InputRow,
 	NeurologyIcon,
 	type Owned,
-	PickRow,
 	RowList,
 	RowNote,
 	RowSheet,
@@ -27,9 +27,11 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { RouteChoice } from "./config-sheets.tsx";
-import { COMPATIBLE_APIS, type ModelId, type ModelInfo, type ModelView, type ProviderConfigView } from "./contract.ts";
+import { AddCompatibleModels, EditCompatibleModel, type Endpoint } from "./compatible-models.tsx";
+import type { ConfigAccess, RouteChoice } from "./config-sheets.tsx";
+import type { ModelId, ModelInfo, ModelView, ProviderConfigView } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { NO_NUMBERS, type NumberField, parsedNumbers } from "./model-numbers.ts";
 import styles from "./model-provider-settings.module.css";
 import { modelSearch } from "./search.ts";
 
@@ -42,16 +44,17 @@ export type ModelInspect = Owned & {
 };
 
 /** Configure's changes of the models: an override, a custom model. */
-export type ModelChange = Owned & {
-	readonly setOverride: (
-		args: { readonly model: ModelId; readonly patch: Record<string, unknown> },
-		context: Context,
-	) => Promise<ProviderConfigView>;
-	readonly setModel: (
-		args: { readonly model: ModelId; readonly definition: Record<string, unknown> | null },
-		context: Context,
-	) => Promise<ProviderConfigView>;
-};
+export type ModelChange = Owned &
+	Pick<ConfigAccess, "replaceConfig"> & {
+		readonly setOverride: (
+			args: { readonly model: ModelId; readonly patch: Record<string, unknown> },
+			context: Context,
+		) => Promise<ProviderConfigView>;
+		readonly setModel: (
+			args: { readonly model: ModelId; readonly definition: Record<string, unknown> | null },
+			context: Context,
+		) => Promise<ProviderConfigView>;
+	};
 
 /** The fields a model's sheet edits, each its message key and kind. */
 const FIELDS = [
@@ -69,7 +72,9 @@ export function ConfiguredModelsRow({
 	inspect,
 	change,
 	route,
+	endpoint,
 }: {
+	readonly endpoint?: Endpoint;
 	readonly models: readonly ModelInfo[];
 	readonly providerName: string;
 	readonly inspect: ModelInspect | undefined;
@@ -104,7 +109,22 @@ export function ConfiguredModelsRow({
 			value={String(models.length)}
 		/>
 	);
-	if (!expanded) return overview;
+	if (!expanded)
+		return (
+			<>
+				{overview}
+				{endpoint && change ? (
+					<ActionRow
+						label={t("addModel")}
+						data={{ "data-providers-quick-add": "" }}
+						onChoose={() => {
+							setExpanded(true);
+							open({ kind: "add" });
+						}}
+					/>
+				) : null}
+			</>
+		);
 	// A list without any detail or creation steps is already a single task (including managed Radius).
 	if (inspect === undefined)
 		return (
@@ -170,8 +190,16 @@ export function ConfiguredModelsRow({
 								</Button>
 							</div>
 							{editor.kind === "model" ? (
-								<ModelSheet change={change} inspect={inspect} model={editor.model} onRemoved={close} />
-							) : change === undefined ? null : (
+								<ModelSheet
+									endpoint={endpoint}
+									change={change}
+									inspect={inspect}
+									model={editor.model}
+									onRemoved={close}
+								/>
+							) : change === undefined ? null : endpoint ? (
+								<AddCompatibleModels endpoint={endpoint} change={change} onDone={close} />
+							) : (
 								<AddModel change={change} route={route} onDone={close} />
 							)}
 						</Stack>
@@ -225,17 +253,21 @@ export function ModelList({
 
 /** One model's values, read when the sheet opens and again after each change of it (see the file's head). */
 function ModelSheet({
+	endpoint,
 	model,
 	inspect,
 	change,
 	onRemoved,
 }: {
+	readonly endpoint?: Endpoint;
 	readonly model: ModelId;
 	readonly inspect: ModelInspect;
 	readonly change: ModelChange | undefined;
 	readonly onRemoved: () => void;
 }) {
 	const { t } = useMessages(messages);
+	const [editing, setEditing] = useState(false);
+	const [opened] = useState(endpoint);
 	const reading = useAction(inspect);
 	const reasoning = useAction(change);
 	const [view, setView] = useState<ModelView>();
@@ -253,6 +285,10 @@ function ModelSheet({
 	if (view === undefined)
 		return reading.error === undefined ? <RowNote>{t("loading")}</RowNote> : <ErrorLine text={reading.error} />;
 
+	if (editing && opened && change)
+		return (
+			<EditCompatibleModel endpoint={opened} change={change} id={model} fields={view.effective} onDone={onRemoved} />
+		);
 	// Two fields can save independently. Only the read following the last completed write can replace a newer view.
 	const save =
 		change === undefined || view.custom
@@ -274,6 +310,13 @@ function ModelSheet({
 		<Stack align="stretch" data-providers-model-sheet={view.custom ? "custom" : "catalog"} gap="small">
 			{view.custom ? <RowNote>{t("addedHere")}</RowNote> : null}
 			<RowList>
+				{view.custom && change && opened ? (
+					<ActionRow
+						data={{ "data-providers-edit-model": "" }}
+						label={t("editModel")}
+						onChoose={() => setEditing(true)}
+					/>
+				) : null}
 				{FIELDS.map(({ field, label, kind }) => (
 					<FieldRow
 						key={field}
@@ -488,19 +531,7 @@ function AddModel({
 						value={id}
 					/>
 					<InputRow label={t("fieldName")} onChange={setName} value={name} />
-					{route === "compatible" ? (
-						<PickRow
-							data={{ "data-providers-new-model-api": api }}
-							label={t("api")}
-							onPick={setApi}
-							presentation="dropdown"
-							options={[
-								{ value: "", label: t("apiInherited") },
-								...COMPATIBLE_APIS.map((value) => ({ value, label: value })),
-							]}
-							value={api}
-						/>
-					) : route === "fixed" ? null : (
+					{route === "fixed" ? null : (
 						<InputRow label={t("api")} onChange={setApi} placeholder={t("providerDefault")} value={api} />
 					)}
 					{numberRow("contextWindow", t("fieldContextWindow"))}
@@ -530,36 +561,4 @@ function AddModel({
 			</Stack>
 		</Form>
 	);
-}
-
-/** The number fields of "+ Add model": the limits, then the prices per million tokens. */
-type NumberField = "contextWindow" | "maxTokens" | "input" | "output" | "cacheRead" | "cacheWrite";
-
-/** No number typed. Never changed. */
-const NO_NUMBERS: Readonly<Record<NumberField, string>> = {
-	contextWindow: "",
-	maxTokens: "",
-	input: "",
-	output: "",
-	cacheRead: "",
-	cacheWrite: "",
-};
-
-/**
- * `numbers` as numbers (an empty field: none); `undefined` while one isn't a number, or a limit isn't a positive whole
- * one, or a price is negative.
- */
-function parsedNumbers(
-	numbers: Readonly<Record<NumberField, string>>,
-): Partial<Record<NumberField, number>> | undefined {
-	const found: Partial<Record<NumberField, number>> = {};
-	for (const [field, text] of Object.entries(numbers) as [NumberField, string][]) {
-		if (text.trim() === "") continue;
-		const value = Number(text);
-		const limit = field === "contextWindow" || field === "maxTokens";
-		if (!Number.isFinite(value) || value < 0 || (limit && (value === 0 || !Number.isSafeInteger(value))))
-			return undefined;
-		found[field] = value;
-	}
-	return found;
 }

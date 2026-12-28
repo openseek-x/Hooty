@@ -52,7 +52,7 @@ export function modelProviderSettings(
 	flow: FlowName,
 	compatible: boolean,
 ): ComponentType<ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>> {
-	return function Settings({ thing, held, readOnly, kept }) {
+	return function Settings({ workspace, thing, held, readOnly, kept }) {
 		return (
 			<ModelProviderSettings
 				compatible={compatible}
@@ -61,6 +61,7 @@ export function modelProviderSettings(
 				kept={kept !== null}
 				readOnly={readOnly || kept !== null}
 				thing={thing}
+				workspace={workspace}
 				writeOff={readOnly}
 			/>
 		);
@@ -102,6 +103,7 @@ function ModelProviderSettings({
 	flow,
 	compatible,
 	thing,
+	workspace,
 	held,
 	readOnly,
 	writeOff,
@@ -109,6 +111,7 @@ function ModelProviderSettings({
 }: {
 	readonly flow: FlowName;
 	readonly compatible: boolean;
+	readonly workspace: ThingSettingsProps<ConfigurableKind>["workspace"];
 	readonly thing: ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>["thing"];
 	readonly held: ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>["held"];
 	readonly readOnly: boolean;
@@ -137,7 +140,8 @@ function ModelProviderSettings({
 					<ModelsRowView models={models.rows} providerName={info.providerName} />
 				) : (
 					<ConfiguredModelsRow
-						change={configure}
+						change={compatible && (!config || config.problems.length) ? undefined : configure}
+						endpoint={compatible && config ? { workspace, provider: thing, config } : undefined}
 						route={route}
 						inspect={held.can.configure}
 						models={models.rows}

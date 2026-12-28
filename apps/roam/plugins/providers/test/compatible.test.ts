@@ -29,6 +29,7 @@ import {
 	ModelProvider,
 	type ProviderId,
 } from "../contract.ts";
+import { Discovery } from "../discovery.ts";
 import { ModelProviderAccount } from "../own.server.ts";
 import { type Person, type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -76,6 +77,76 @@ const holding = <T>(
 	);
 
 describe("making a compatible endpoint", () => {
+	it("previews without saving, makes the selection with its key, then lists only at the saved revision", async () => {
+		const requests: (string | undefined)[] = [];
+		const stub = createServer((request, response) => {
+			requests.push(request.headers.authorization);
+			response.end(JSON.stringify({ data: [{ id: "first" }, { id: "second" }] }));
+		});
+		await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
+		try {
+			const principal = await s.person("Directory");
+			const workspace = await s.workspace("Directory-s");
+			const connection = {
+				...CONNECTION,
+				baseUrl: `http://127.0.0.1:${(stub.address() as AddressInfo).port}/v1`,
+			};
+			const prepared = await s.host.root(
+				async (ctx) => {
+					const draft = await ctx.get(Discovery, { workspace, provider: "" }, { readyTimeout: 5000 });
+					assert.ok(
+						draft.library.value.some((model) => model.provider === "google" && model.id.startsWith("gemini-")),
+					);
+					assert.deepEqual(requests, []);
+					return draft.prepare({ ...connection, key: "sk-preview", list: true }, ctx);
+				},
+				context,
+				{ principal },
+			);
+			assert.deepEqual(prepared.models, [{ id: "first" }, { id: "second" }]);
+			const models = [
+				{ id: "second", reasoning: true, contextWindow: 32000 },
+				{ id: "alias", input: ["text", "image"] },
+			];
+			const thing = await make(principal, workspace, { connection, attempt: prepared.attempt, models });
+			for (const other of [await s.person("Directory reader"), { kind: "worker", session: workspace } as const]) {
+				await assert.rejects(
+					s.host.root(
+						async (ctx) => {
+							const draft = await ctx.get(Discovery, { workspace, provider: thing }, { readyTimeout: 2000 });
+							return draft.library.value;
+						},
+						context,
+						{ principal: other },
+					),
+					{ code: "forbidden" },
+				);
+			}
+			const revision = await holding(principal, workspace, thing, async (ref) => {
+				assert.deepEqual(ref.config!.value.connection, connection);
+				assert.deepEqual(ref.config!.value.models, models);
+				assert.equal(ref.info.value.status, "signedIn");
+				return ref.config!.value.revision;
+			});
+			await s.host.root(
+				async (ctx) => {
+					const draft = await ctx.get(Discovery, { workspace, provider: thing }, { readyTimeout: 5000 });
+					assert.deepEqual(await draft.discover({ revision }, ctx), prepared.models);
+					await assert.rejects(draft.prepare({ ...connection, key: "not-saved", list: true }, ctx));
+					await holding(principal, workspace, thing, (ref) =>
+						ref.setHeader!({ name: "x-team", value: "one" }, context),
+					);
+					await assert.rejects(draft.discover({ revision }, ctx));
+				},
+				context,
+				{ principal },
+			);
+			assert.deepEqual(requests, ["Bearer sk-preview", "Bearer sk-preview"]);
+		} finally {
+			await new Promise<void>((resolve) => stub.close(() => resolve()));
+		}
+	});
+
 	it("takes its connection and a key: signed in, no models yet, no catalog to refresh, its address shown to Configure only", async () => {
 		const { maker, ws, thing } = await made("Ann");
 		await holding(maker, ws, thing, async (ref) => {

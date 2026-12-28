@@ -3,7 +3,7 @@
 import { defineFacet, PREFERRED_PROVIDER_IDS, Translations } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { Components, componentOf, interfaceHeading, NeurologyIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { compatibleMake } from "./compatible-make.tsx";
+import { CompatibleMake } from "./compatible-make.tsx";
 import { builtInKindOf, builtInModelProviders, CompatibleKind, ModelProvider } from "./contract.ts";
 import {
 	ModelChoices,
@@ -62,7 +62,7 @@ export default defineFacet((_host, self) => {
 		icon: NeurologyIcon,
 		views: [],
 		configuration: true,
-		make: { component: compatibleMake(compatibleFlow) },
+		make: { component: CompatibleMake },
 		status: { component: ModelProviderStatus, read: STATUS_READ },
 		settings: { component: modelProviderSettings(compatibleFlow, true), read: SETTINGS_READ },
 	});

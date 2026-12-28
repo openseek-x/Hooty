@@ -37,6 +37,7 @@ import {
 	type ProviderConfigView,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { entryOfView } from "./model-drafts.ts";
 import styles from "./model-provider-settings.module.css";
 import { sameJson } from "./same-json.ts";
 
@@ -459,15 +460,6 @@ function JsonForm({
 			<ErrorLine text={action.error} />
 		</Stack>
 	);
-}
-
-/** Configuration `config` as pi's provider entry, without the key and the provider's headers. */
-function entryOfView(config: ProviderConfigView): Record<string, unknown> {
-	return {
-		...config.connection,
-		...(config.models.length > 0 ? { models: config.models } : {}),
-		...(Object.keys(config.modelOverrides).length > 0 ? { modelOverrides: config.modelOverrides } : {}),
-	};
 }
 
 /** What the JSON editor's text is: an entry to save, or why not (JSON's own words, or the check's message). */

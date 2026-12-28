@@ -18,7 +18,7 @@ configuration, and how `models.json` keeps providers from a file.
 - **Compatible endpoint** (kind `pi.providers.compatible`): a model provider for any server speaking one of
   `openai-completions`, `openai-responses`, `anthropic-messages`, `google-generative-ai` or `mistral-conversations` at
   an address (a local Ollama or vLLM, a company gateway). Made by a person at Editor with its address, API and key (a
-  local server takes any key); its models are its configuration's alone, added in its Settings.
+  local server takes any key). Select models during creation or add them later in Settings. Only saved definitions are offered to agents.
 - **The model picker, the model commands and model mentions**: the picker wherever a model is chosen (a session's
   composer, the start screen, session defaults), "Change model…" and "Thinking level…" in the command menu, and `@`
   mentions of a model (`pi.providers.model`) or a thinking level (`pi.providers.thinking`) in a message.
@@ -52,6 +52,24 @@ await tools.pi__sessions__session__configure({ model: { provider, model: models[
 ```
 
 ## For people
+
+- **Compatible endpoint:** enter the API's base address and key, then choose **Fetch models**. OpenAI Chat
+  Completions and Responses use the configured API root (often ending in `/v1`), Anthropic Messages uses the
+  service root and Google Gemini uses the versioned root (such as `/v1beta`). Mistral Conversations supports
+  manual entry. Search, check individual IDs, adjust a selection and choose **Make**. You can also enter an ID
+  manually, or add models later. For a deployment alias, choose a reference model to fill missing fields.
+- **Anthropic gateways:** some require Bearer authentication for the model list. If the first page returns HTTP
+  401 with the default API key header, Fetch models tries Bearer once at the same address. This leaves the
+  connection and chat requests unchanged. Explicit authentication headers take precedence. HTTP 403 indicates
+  the endpoint denied access to its list.
+- **Adding to an existing endpoint:** Settings → **Add model** → **Fetch models**. Already configured IDs stay
+  checked and unavailable for selection. Save the new selection together. Opening an existing custom model offers
+  **Edit model**. Prices and per-model API are under **Advanced**. Changing a model's route may require signing in
+  again. A concurrent configuration change requires reopening the sheet.
+- **Suggested values:** your edits take precedence over endpoint metadata, then exact matches in the shipped
+  chat catalog, then the normal defaults. Conflicting catalog fields remain unset. No prices, headers or routes
+  come from a directory or reference. Fetching reads the directory on the Pi, makes no inference call and never
+  synchronizes changes in the background. An unavailable list leaves manual entry available.
 
 - **Sign in:** a place's Settings, + New → Model provider, then the provider and how to sign in (subscription or API
   key; a device code for some). For a built-in provider, choose **Sign in**. For an API key, enter it and
@@ -95,7 +113,7 @@ await tools.pi__sessions__session__configure({ model: { provider, model: models[
   only that a key or a header is set. Credentials are kept in Secrets.
 - **Models' catalogs:** a built-in provider's models are pi-ai's shipped list, with pi.dev's newer catalog of the
   provider over them, checked every 4 hours while held and at a Refresh; an OpenRouter or Radius login lists its own
-  account's models. A compatible endpoint has no catalog.
+  account's models. A compatible endpoint has no live catalog. Fetch models is a one-time preview.
 - **Prompt cache:** `retention` is the tier the agents' requests ask for (`short` by default); "Keep cache warm" (on by
   default) has a session's worker send a conversation's last request again with a one-token cap before its cache entry
   expires, while pi-ai's policy says that pays off, for at most an hour after the request (half an hour once the run

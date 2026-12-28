@@ -9,7 +9,8 @@ import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/te
 import { componentOf, type MakeState } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
-import { compatibleMake } from "../compatible-make.tsx";
+import { worldPage } from "../../../test/world-page.tsx";
+import { CompatibleMake } from "../compatible-make.tsx";
 import { signInMake } from "../sign-in-make.tsx";
 
 let page: ComponentPage | undefined;
@@ -23,18 +24,21 @@ const Make = signInMake("pi.providers.anthropic" as FlowName, "Anthropic");
 
 describe("the model provider make step", () => {
 	it("starts with a suggested address and API but still requires the person's sign-in", async () => {
-		page = await componentPage({ builtIns: ["things"], components: [componentOf(SignInForm, FakeForm)] });
-		const Compatible = compatibleMake("pi.providers.compatible" as FlowName);
+		const made = await worldPage(
+			{ as: "admin", builtIns: ["things", "mentions", "transcript", "preferences", "providers"] },
+			async ({ team }) => ({ workspace: team }),
+		);
+		page = made.page;
 		const connection = { api: "openai-responses", baseUrl: "https://example.org/v1" } as const;
 		const states: MakeState<unknown>[] = [];
 		page.render(
-			<Compatible
+			<CompatibleMake
 				blocked={false}
 				onState={(state) => {
 					states.push(state);
 				}}
 				prefill={{ connection, attempt: "untrusted" as AttemptId }}
-				workspace={ids.workspace("pi")}
+				workspace={made.workspace}
 			/>,
 		);
 		await waitFor(() => assert.ok(document.querySelector(`[data-providers-make-api="${connection.api}"]`)));

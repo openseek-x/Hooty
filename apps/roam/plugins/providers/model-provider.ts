@@ -263,14 +263,17 @@ export function serveCompatibleKind(host: FacetHost<PiRoamPrincipal>): void {
 				return;
 			}
 			const person = personOf(by, flow);
-			const { connection, attempt } = input;
+			const { connection, attempt, models } = input;
 			if (connection === undefined || attempt === undefined) {
 				throw invalid("args", `providers: a compatible endpoint is made with its address and a key`, {
 					message: messages.message("noAttempt"),
 				});
 			}
 			await store.createConnected(
-				{ signIn: { provider, providerType: COMPATIBLE_TYPE, person, flow, attempt }, connection },
+				{
+					signIn: { provider, providerType: COMPATIBLE_TYPE, person, flow, attempt },
+					connection: models === undefined ? connection : { ...connection, models },
+				},
 				ctx,
 			);
 		},

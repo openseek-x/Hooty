@@ -3002,15 +3002,29 @@ provider for any server speaking one of `COMPATIBLE_APIS` (`openai-completions`,
 company gateway. It has the built-in kinds' members and ticks; its models are its configuration's alone (no
 catalog: `modelsRefreshedAt` `none`, `refreshModels` refused), its `info.providerName` "Compatible endpoint" (its address
 only in `config`, Configure's), its `providerType` `COMPATIBLE_TYPE` (no pi-ai provider has that id). A person makes one
-with `{ connection: { api, baseUrl }, attempt }` (an http(s) address; the sign-in of its own flow, one method, a typed
-key, which a local server takes whatever it is) and adds its models in Settings: until then it offers none, and a model
-that inherits the connection keeps the key (no route change). Its key is plain key auth (no refresh); its requests go
+with `{ connection: { api, baseUrl }, attempt, models? }` (an http(s) address and the one-time handle of the
+person's sign-in). Version 3 adds optional initial model definitions. A version 2 make with just the connection and
+attempt still creates an empty endpoint. A kept endpoint uses only its file. A model that inherits the connection
+keeps the key (no route change). Its key is plain key auth (no refresh); its requests go
 through pi-ai's lazy request code of the model's API (`/v1/worker`'s `openAICompletionsApi`, `openAIResponsesApi`,
 `anthropicMessagesApi`, `googleGenerativeAIApi`, `mistralConversationsApi`), as does a built-in kind's custom model on
 one of those APIs its provider doesn't stream. Its `signInAgain`, as the built-in kinds', is for the default route only
 (`pi.providers.sign-in-at` for a configured one, always its case): a person signs in with `signInAt` at the revision
-they saw. On the page
-a person makes one with its address, API and key (`compatible-make.tsx`, the name proposed from the address's host).
+they saw.
+
+**Compatible model discovery** is a private, person-only preview. The make form (`compatible-make.tsx`) requires
+permission to make this kind. The current person's entered key is held by Auth and only the attempt enters Make.
+Settings requires Configure and sends only the provider ID, workspace and configuration revision. The server resolves
+the address and credentials together. Fetch models reads OpenAI Chat Completions, OpenAI Responses, Anthropic
+Messages or Google Gemini directories without following redirects or making a completion. For third-party Anthropic
+directories with neither Authorization nor x-api-key configured, a first-page 401 switches the default key header to
+Bearer once at the same URL within the same timeout. Later pages keep that header. Errors expose the HTTP status
+without the endpoint's response text. Manual entry is also available, including for Mistral Conversations.
+The page fills missing limits and capabilities from the shipped
+chat catalog. A reference supplies no credentials, address, API or price. Selecting never changes the live models.
+The creation transaction stores the initial selection. An existing endpoint uses a single revision-checked
+`replaceConfig` for additions or editing a custom model. A later fetch never updates or deletes an existing ID.
+
 **A configurable provider's Settings** (`model-provider-settings.tsx`, `config-sheets.tsx`) show Configure its address
 (and a compatible endpoint's API), its headers (a plain one's value, an owner's variables or command, a file's "Set"),
 the Bearer header and Edit as JSON (pi's entry less the key and the provider's headers, checked as typed, saved at the

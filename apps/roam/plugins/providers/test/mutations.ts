@@ -11,6 +11,30 @@ const A = "plugins/auth";
 
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "directory credentials never follow redirects",
+		file: `${P}/discover-models.ts`,
+		find: 'redirect: "manual"',
+		replace: 'redirect: "follow"',
+		tests: [`${P}/test/discovery.test.ts`],
+		fails: "directory credentials never follow redirects",
+	},
+	{
+		rule: "directory authentication respects configured headers",
+		file: `${P}/discover-models.ts`,
+		find: "!configured.some(([name]) => /^(authorization|x-api-key)$/i.test(name))",
+		replace: "true",
+		tests: [`${P}/test/discovery.test.ts`],
+		fails: "configured authentication is final",
+	},
+	{
+		rule: "explicit capability flags override local defaults",
+		file: `${P}/model-drafts.ts`,
+		find: "model.reasoning ?? reference.reasoning ?? false",
+		replace: "model.reasoning || reference.reasoning || false",
+		tests: [`${P}/test/discovery.test.ts`],
+		fails: "explicit false beats catalog capabilities",
+	},
+	{
 		rule: "a login's own catalog fetches nothing while it must sign in again",
 		file: `${P}/account-catalog.ts`,
 		find: "if (state.signInAgain) this.#schedule.pause();\n\t\telse this.#schedule.resume();",

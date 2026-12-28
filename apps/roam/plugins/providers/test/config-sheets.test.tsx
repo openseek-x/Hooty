@@ -20,11 +20,13 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { componentOf, ThingPart } from "@earendil-works/pi-roam/v1/web";
+import { componentOf, type MakeState, ThingPart } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm, type SignInFormProps } from "@earendil-works/pi-roam/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
 import { present as shown, worldPage } from "../../../test/world-page.tsx";
+import { CompatibleMake } from "../compatible-make.tsx";
 import { builtInKindOf, CompatibleKind, type ModelId, type ProviderId } from "../contract.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider } from "../kinds.ts";
 import { messages } from "../messages.ts";
@@ -32,6 +34,7 @@ import { ProviderKeys } from "../own.ts";
 import {
 	type Configuration,
 	configured,
+	directory,
 	finishedSignIn,
 	modelsJson,
 	requested,
@@ -681,14 +684,15 @@ describe("the model sheet's later cases", () => {
 	// A reviewer's reproduction: a compatible endpoint's first model named an API, a route of its own, and dropped the key.
 	for (const api of ["openai-completions", "anthropic-messages"]) {
 		it(`adds a model that inherits the endpoint's API when none is chosen (${api})`, async () => {
-			const { page } = await opened({ kind: CompatibleKind, set: { connection: { api } } });
+			const { page, provider } = await opened({ kind: CompatibleKind, set: { connection: { api } } });
+			const revision = await revisionOf(provider);
 			await shown(`[data-providers-api="${api}"]`);
 			await press(page, "[data-providers-models-open]");
 			await press(page, "[data-providers-add-model]");
 			await page.user.type(await shown("[data-providers-new-model-id]"), "qwen");
 			await press(page, "[data-providers-new-model-add]");
-			const added = { model: "qwen", definition: { id: "qwen", reasoning: false } };
-			await waitFor(() => assert.deepEqual(callsOf(page, "setModel"), [added]));
+			const config = { baseUrl: "http://127.0.0.1:9/v1", api, models: [{ id: "qwen", reasoning: false }] };
+			await waitFor(() => assert.deepEqual(callsOf(page, "replaceConfig"), [{ config, revision }]));
 			await shown('[data-providers-model="qwen"]');
 		});
 	}
@@ -740,5 +744,131 @@ describe("the model sheet's later cases", () => {
 		);
 		const { config } = await configOf(page, at);
 		await waitFor(() => assert.deepEqual(config.value.modelOverrides, {}));
+	});
+});
+
+describe("choosing compatible models", () => {
+	const long = `deployment-${"z".repeat(140)}`;
+	const data = [{ id: "first" }, { id: "second", context_length: 8192 }, { id: "existing" }, { id: long }];
+	it("makes with the selected Google models and clears the sign-in when the destination changes", async () => {
+		const { page, workspace, baseUrl } = await worldPage({ as: "admin", builtIns: PLUGINS }, async ({ team }) => ({
+			workspace: team,
+			baseUrl: await directory({
+				models: [
+					{ name: "models/gemini-2.5-flash", inputTokenLimit: 4096 },
+					{ name: "models/alias", thinking: false },
+				],
+			}),
+		}));
+		const connection = { api: "google-generative-ai", baseUrl } as const;
+		const states: MakeState<unknown>[] = [];
+		page.render(
+			<CompatibleMake
+				blocked={false}
+				onState={(state) => {
+					states.push(state);
+				}}
+				workspace={workspace}
+				prefill={{ connection }}
+			/>,
+		);
+		await page.loaded();
+		await fill(page, "[data-providers-make-key]", "sk-fixture");
+		await press(page, "[data-providers-fetch]");
+		await press(page, '[data-providers-candidate="gemini-2.5-flash"]');
+		await press(page, '[data-providers-candidate="alias"]');
+		const state = states.at(-1);
+		assert.ok(state?.kind === "ready");
+		const result = state.input as { models: { id: string; contextWindow?: number; reasoning?: boolean }[] };
+		assert.deepEqual(
+			result.models.map(({ id }) => id),
+			["gemini-2.5-flash", "alias"],
+		);
+		assert.equal(result.models[0]?.contextWindow, 4096);
+		assert.equal(result.models[0]?.reasoning, true);
+		assert.ok(!JSON.stringify(result).includes("sk-fixture"));
+		await fill(page, "[data-providers-make-address]", "http://localhost:10000/v1");
+		await page.loaded();
+		assert.equal(states.at(-1)?.kind, "missing");
+		assert.equal(((await shown("[data-providers-make-key]")) as HTMLInputElement).value, "");
+	});
+
+	it("keeps manual entry after a directory error and uses a reference without changing the alias", async () => {
+		const { page, workspace, baseUrl } = await worldPage({ as: "admin", builtIns: PLUGINS }, async ({ team }) => ({
+			workspace: team,
+			baseUrl: await directory({ error: "UNSAFE_RESPONSE" }, 403),
+		}));
+		const states: MakeState<unknown>[] = [];
+		page.render(
+			<CompatibleMake
+				blocked={false}
+				onState={(state) => {
+					states.push(state);
+				}}
+				workspace={workspace}
+				prefill={{ connection: { api: "openai-completions", baseUrl } }}
+			/>,
+		);
+		await fill(page, "[data-providers-make-key]", "sk-fixture");
+		await press(page, "[data-providers-fetch]");
+		await page.screen.findByText("HTTP 403. This endpoint denied access to the model list.");
+		assert.ok(!document.body.textContent?.includes("UNSAFE_RESPONSE"));
+		await page.user.click(page.screen.getByRole("button", { name: "Enter manually" }));
+		await fill(page, "[data-providers-new-model-id]", "my-alias");
+		await press(page, "[data-providers-reference-open]");
+		await page.user.type(await page.screen.findByPlaceholderText("Search models"), "gemini 2.5 flash");
+		await press(page, '[data-providers-reference="google/gemini-2.5-flash"]');
+		await press(page, "[data-providers-new-model-add]");
+		const state = states.at(-1);
+		assert.ok(state?.kind === "ready");
+		const result = state.input as { models: { id: string; contextWindow: number }[] };
+		assert.equal(result.models[0]?.id, "my-alias");
+		assert.equal(result.models[0]?.contextWindow, 1048576);
+	});
+
+	it("adds the checked rows once across searches, then edits one model without losing others", async () => {
+		const at = await worldPage(
+			{ as: "admin", builtIns: PLUGINS, viewport: PHONE, colorScheme: "dark" },
+			async ({ team, person }) => {
+				const baseUrl = await directory({ data });
+				const provider = await signedIn(CompatibleKind.name, { workspace: team, person, name: "List", baseUrl });
+				await configured(provider, {
+					models: [{ id: "existing", headers: { "x-item": "keep" } }],
+					overrides: { existing: { reasoning: true } },
+				});
+				return { provider, workspace: team };
+			},
+		);
+		const { page, provider, workspace } = at;
+		page.render(<Provider provider={provider} workspace={workspace} />);
+		await press(page, "[data-providers-quick-add]");
+		await press(page, "[data-providers-fetch]");
+		await shown('[data-providers-candidate="existing"]');
+		assert.ok(document.body.textContent?.includes("Already added"));
+		assert.ok(document.documentElement.scrollWidth <= window.innerWidth, "long model fits on a phone");
+		await press(page, '[data-providers-candidate="first"]');
+		const search = await page.screen.findByPlaceholderText("Search models");
+		await page.user.type(search, "second");
+		await press(page, '[data-providers-candidate="second"]');
+		await press(page, '[data-providers-adjust="second"]');
+		await fill(page, '[data-providers-new-model-number="contextWindow"]', "32000");
+		await press(page, "[data-providers-new-model-add]");
+		await press(page, "[data-providers-batch-add]");
+		await shown('[data-providers-model="second"]');
+		assert.equal(callsOf(page, "replaceConfig").length, 1);
+		await page.setViewport(DESKTOP);
+		await press(page, '[data-providers-model="second"]');
+		await press(page, "[data-providers-edit-model]");
+		await fill(page, "[data-providers-new-model-name]", "Updated");
+		await press(page, "[data-providers-edit-images]");
+		await press(page, "[data-providers-new-model-add]");
+		await page.screen.findByText("Updated");
+		const { config } = await configOf(page, at, CompatibleKind);
+		assert.deepEqual(config.value.models, [
+			{ id: "existing", headers: { "x-item": "keep" } },
+			{ id: "first", reasoning: false },
+			{ id: "second", name: "Updated", reasoning: false, contextWindow: 32000, input: ["text", "image"] },
+		]);
+		assert.deepEqual(config.value.modelOverrides, { existing: { reasoning: true } });
 	});
 });
