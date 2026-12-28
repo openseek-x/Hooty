@@ -265,8 +265,10 @@ start one with `pi-roam`).
   the app stops a Pi when the person switches it off or answers Stop as the app quits (`pi-roam [--pi <name>] stop`, at
   most 30 s, after a start or restart under way ended; "In the background", below). Every program it runs is bounded, in
   a process group of its own that a deadline ends whole (`ChildProcess.swift`).
-- **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
-  start says why (the app's own reasons in its words, details in its log; `pi-roam`'s last line as it said it), with Try
+- **What the window shows.** A window opening a local Pi shows a sunrise and the Hooty wordmark while the Pi starts
+  and the first page loads. With Reduce Motion the scene is still. The page takes input as soon as it is ready, even
+  during the fade. Reloading or switching Pis after that uses the regular cover. The cover also shows a move to
+  Applications or a failed start with its reason (the app's own words or `pi-roam`'s last line), with Try
   Again, and Show Log for the log that line names (the app hardcodes no path of the Pi's files); a Pi that does not
   answer gets Start Pi. A named Pi's cover, before any start of it, says what the directory says of it (stopped, with
   Start Pi). A start that ended ends the windows' wait for the Pi at once (that wait's second counts no more).
@@ -691,14 +693,14 @@ Each window shows one Pi and can be switched to another in place:
   the item's help, which VoiceOver reads (a tooltip, also for a running Pi). A Pi the app cannot show runs (Radius knows
   its page only while it is online): its line is the one saying so. The menu bar item's menu is AppKit's, its Pis rows
   of their own ("The menu bar item").
-- **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
+- **The cover** of a window waiting for a named Pi follows the directory (`WindowCover.swift`). It shows the launch
+  screen during a first local start. Otherwise it reports the status, including starting,
   not running, not answering, no longer on this Mac; for a Radius Pi, that the default Pi is signed out of Radius, with
   Sign In to Radius… (in the person's browser), that the Pi is offline, "Waiting for <name>…" while Radius does not know
   its status, or that it isn't in the Radius account (the account answered without it, or no longer has Pi).
   While the directory offers account sign-in, automatic connection attempts pause so the action stays on screen.
-  A fresh listing after sign-in resumes a visible waiting window immediately. The default
-  Pi's cover says where the app's start of it is, and so does a named Pi's once a start of it was asked; before, a
-  stopped named Pi's has Start Pi (a Debug build: the command that starts it, `pi-roam --pi dev`, and Copy).
+  A fresh listing after sign-in resumes a visible waiting window immediately. When the app starts a named Pi, the
+  window follows that start. A stopped named Pi offers Start Pi (a Debug build shows `pi-roam --pi dev` and Copy).
 
 ## Links
 
@@ -1064,9 +1066,9 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   use (`packages/env/docs/paths.md`, "Short links for long socket paths"), and waits for that Pi as for none. A Pi in
   `/Users/<user>/Library/Application Support/Pi/pis/<name>` stays within it while `<user>` and `<name>` take 197
   bytes or fewer together.
-- The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
-  spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
-  page), so the window never shows the page by itself when that never comes: a Pi without the host bridge plugin or
+- The launch screen or status cover stays until the page says `ready` to the latest `hello` the app sent it
+  (ERNDL-1474, the host bridge's spec). Only the status cover shows the window's debug line (`WindowState.swift`).
+  The window never shows the page by itself when that reply never comes: a Pi without the host bridge plugin or
   with one of another version, a server error page, a page whose bridge plugin was removed. After 8 s the cover offers
   Reload and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a
   second failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show

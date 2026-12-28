@@ -191,8 +191,8 @@ private final class Listening: Sendable {
 		if fulfills { expectation.fulfill() }
 	}
 
-	/// How many port lines (`Hooty on <data directory>, port <n>`) `text` has.
+	/// 测试直接运行源码里的 pi-roam server，端口行使用命令行程序的名称。
 	private static func portLines(in text: String) -> Int {
-		text.split(separator: "\n").count { $0.hasPrefix("Hooty on ") }
+		text.split(separator: "\n").count { $0.hasPrefix("Pi Roam on ") }
 	}
 }

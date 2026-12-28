@@ -3,7 +3,7 @@
 // window switches to), whose window buttons float over the page (the page learns where through the safe areas). In full
 // screen the bar stays, as a browser's toolbar does (as Safari's); macOS reveals its window buttons in place while the
 // menu bar shows, and the page's top bar makes room for them in step (ChromeTracker.swift). Until the page is ready,
-// the cover in the page's background colour covers it (WindowCover.swift), saying the window's state; the page is out
+// the launch screen or the status cover (WindowCover.swift) covers it; the page is out
 // of the accessibility tree then, and out of the keyboard (PageKeyboard.swift). The window drags from the parts of the
 // titlebar area the page marks for dragging and answers free (TitlebarDrag.swift).
 //
@@ -39,6 +39,7 @@ struct PiPage: View {
 	@Environment(AppMove.self) private var appMove: AppMove?
 	/// The app's directory of Pis (the app gives it), if any.
 	@Environment(PiDirectory.self) private var directory: PiDirectory?
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@Environment(\.refreshPis) private var refreshPis
 	@Environment(\.checkForUpdates) private var checkForUpdates
 	/// The app's downloads (the app gives them), if any.
@@ -59,8 +60,12 @@ struct PiPage: View {
 
 	/// The page, under the cover while it is not shown.
 	var body: some View {
+		let state = model?.state ?? .connecting
+		let local = model?.localPi?.state
+		let named = pi == .defaultPi ? nil : directory.flatMap { NamedPiLine(pi, in: $0) }
+		let moving = appMove?.phase.isMoving == true
+		let launch = windowPage.launch.next(pi: pi, state: state, moving: moving, local: local, named: named)
 		ZStack {
-			let named = pi == .defaultPi ? nil : directory.flatMap { NamedPiLine(pi, in: $0) }
 			if let model {
 				WebView(model.page)
 					// No trackpad swipe through the history: Back and Forward are the bar's and the History menu's.
@@ -77,16 +82,17 @@ struct PiPage: View {
 						}
 					}
 			}
-			let state = model?.state ?? .connecting
-			if !state.isShown {
+			if !state.isShown && launch.duration == nil {
 				Cover(
-					state: state, moving: appMove?.phase.isMoving == true, local: model?.localPi?.state,
+					state: state, moving: moving, local: local,
 					canStart: model?.localPi?.canStart == true, signIn: { model?.pageModel.signIn() },
 					showAnyway: { model?.pageModel.showAnyway() }, start: { localPis?.switchOn(pi) },
 					askAgain: { model?.pageModel.askAgain() },
 					named: named)
 			}
+			LaunchScreen(launch: launch, reduceMotion: reduceMotion)
 		}
+		.onChange(of: launch, initial: true) { windowPage.launch = launch }
 		.ignoresSafeArea()
 		.task {
 			let started = localPis?.start(of: pi)

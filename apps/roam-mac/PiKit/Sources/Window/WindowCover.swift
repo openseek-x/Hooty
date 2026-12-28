@@ -8,6 +8,44 @@
 import AppKit
 import SwiftUI
 
+/// 仅记录本窗口的首次展示，不改变 Pi 的启动、重连和恢复流程。
+enum WindowLaunch: Equatable {
+	/// 连接结果出来前先画天空，确定是启动还是直接连接后再开始计时。
+	case preparing
+	case starting
+	case connecting
+	case status
+	case finished
+
+	/// 未知启动类型时先展示晨光的首帧。
+	var duration: TimeInterval? {
+		switch self {
+		case .preparing: 0
+		case .starting: 1.8
+		case .connecting: 1.1
+		case .status, .finished: nil
+		}
+	}
+
+	/// 已进入过页面的窗口在重载和切换设备时沿用普通状态页。
+	func next(pi: Pi.ID, state: WindowState, moving: Bool, local: LocalPiState?, named: NamedPiLine?) -> Self {
+		guard self != .finished, !state.isShown else { return .finished }
+		guard case .local = pi, !moving, state.trouble == nil else { return .status }
+		if state == .connecting || state == .waitingForPi {
+			if local?.isStarting == true { return local == .checking ? .preparing : .starting }
+			if let named, local?.saysWhereTheStartIs != true {
+				if case .starting = named { return .starting }
+				return .status
+			}
+			// 每次重新探测都会经过 connecting，不让状态页与动画来回闪烁。
+			if state == .connecting { return self }
+			return pi == .defaultPi && local == .idle ? .preparing : .status
+		}
+		guard state.isLoading else { return .status }
+		return self == .starting || local == .started ? .starting : .connecting
+	}
+}
+
 /// What the window shows while the page is not on screen: the page's background colour, so nothing flashes, with the
 /// window's state as a plain debug line and a loading indicator while it is on its way to the page.
 ///

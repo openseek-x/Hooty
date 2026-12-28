@@ -142,6 +142,8 @@ private struct PageIdentity: Hashable {
 @MainActor
 @Observable
 final class WindowPage {
+	/// 记录在窗口上，切换设备或通过链接重建页面时不重播启动画面。
+	var launch = WindowLaunch.preparing
 	/// The model of the page, while it is the window's.
 	private(set) weak var model: PiWindowModel?
 	/// The Pi the page shows, as its window named it when the page was made.

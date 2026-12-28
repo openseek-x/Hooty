@@ -87,9 +87,20 @@ npm run dev
 
 </details>
 
+<details>
+<summary>对上游的改动</summary>
+
+| Mac 客户端文件（相对 `apps/roam-mac/`） | 改动 | 需要在原生端实现的原因 |
+| --- | --- | --- |
+| `PiKit/Sources/Window/` 下的 `PiPage.swift`、`PiWindow.swift`、`WindowCover.swift`、`LaunchScreen.swift` | 本机窗口首次加载时显示晨光动画，页面就绪后退场 | 启动时网页插件尚未加载，窗口负责呈现等待与恢复操作 |
+| `PiKit/Package.swift`、`PiKit/Sources/Resources/` | 随包提供字标字体子集和许可 | 首帧需要直接读取本地字形 |
+| `PiKit/Tests/Window/LaunchScreenTests.swift`、`UITests/Support/PiRoam.swift` | 验证启动状态和实际绘制，按当前命令行输出识别测试服务 | 网页测试覆盖不到 SwiftUI 和 Mac 启动流程 |
+
+</details>
+
 ## 许可证
 
-Hooty 客户端采用 [MIT 许可证](LICENSE)。
+Hooty 客户端采用 [MIT 许可证](LICENSE)。Mac 启动字标的资源圆体子集采用 [SIL OFL 1.1](apps/roam-mac/PiKit/Sources/Resources/OFL.txt)。
 
 ## 鸣谢
 
