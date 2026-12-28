@@ -1732,8 +1732,18 @@ it(
 				`document.querySelector('[data-browser-pane]').style.maxWidth='228px'`,
 			);
 			await b.wait(
-				`document.querySelector('${field}').clientWidth>200 && document.querySelector('[data-download-toggle]').getBoundingClientRect().top === document.querySelector('[data-find-toggle]').getBoundingClientRect().top`,
+				"document.querySelector('[data-browser-pane] canvas')?.width===228",
 			);
+			const toolbar = await b.evaluate(
+				`(() => { const box = (selector) => document.querySelector(selector).getBoundingClientRect(); return {
+					addressAboveControls: box('${field}').bottom <= box('[data-browser-star]').top,
+					downloadBesideFind: box('[data-download-toggle]').top === box('[data-find-toggle]').top
+				}; })()`,
+			);
+			assert.deepEqual(toolbar, {
+				addressAboveControls: true,
+				downloadBesideFind: true,
+			});
 			await b.click(field);
 			await b.call("Input.insertText", { text: "?查询资料" });
 			await b.wait(`!!document.querySelector('[data-search-hint] select')`);
@@ -1741,7 +1751,7 @@ it(
 			await b.call("Input.insertText", { text: `${url}/interactive` });
 			await b.enter();
 			await b.wait(
-				`document.querySelector('${field}').value==='${url}/interactive' && !document.querySelector('[data-search-hint]') && document.querySelector('[data-browser-pane] canvas').width===228`,
+				`(() => { const canvas = document.querySelector('[data-browser-pane] canvas'); return document.querySelector('${field}').value==='${url}/interactive' && !document.querySelector('[data-search-hint]') && canvas?.getAttribute('aria-label')==='Shared test' && canvas.width===228; })()`,
 			);
 			assert.equal(current().url, `${url}/interactive`);
 			assert.deepEqual(b.errors, []);
