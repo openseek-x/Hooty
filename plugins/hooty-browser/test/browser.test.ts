@@ -255,6 +255,15 @@ async function fixture(t: TestContext) {
 			);
 			return;
 		}
+		if (req.url === "/density") {
+			// 只有右下角能滚动。背景颜色标记点击、输入和滚动位置，必须从实际显示的画面读回。
+			res.end(`<title>Density</title>
+				<style>body{background:#333}input{position:fixed;top:45%;left:25%;height:10%;width:50%}
+				div{position:fixed;inset:60% 0 0 60%;overflow:auto}p{height:300vh}</style>
+				<input onclick="document.body.style.background='red'" oninput="document.body.style.background='lime'">
+				<div onscroll="document.body.style.background=this.scrollTop>0?'blue':'lime'"><p>Scroll</p></div>`);
+			return;
+		}
 		if (req.url === "/interactive") {
 			res.end(
 				`<title>Shared test</title><style>body{background:#336699}input{position:fixed;top:45%;left:25%;height:10%;width:50%}</style><h1 id="message">Ready</h1><input oninput="document.getElementById('message').innerText=this.value;document.body.style.background='#00ff00'">`,
@@ -682,7 +691,7 @@ it(
 );
 
 it(
-	"streams a 2x picture on high-density displays and still maps pointer input in CSS pixels",
+	"高分屏连续显示点击、输入、双向滚动和滚动后的首次点击，指针和滚轮命中原来的位置",
 	{ skip: BROWSER_SKIP },
 	async (t) => {
 		const url = await fixture(t);
@@ -700,7 +709,7 @@ it(
 			});
 			await page.open(address);
 			const pane = "[data-browser-pane]";
-			await b.type(`${pane} input[name=url]`, `${url}/interactive`);
+			await b.type(`${pane} input[name=url]`, `${url}/density`);
 			await b.enter();
 			await b.wait(
 				`(() => { const c = document.querySelector('${pane} canvas'); if (!c) return false;` +
@@ -716,13 +725,33 @@ it(
 				),
 			);
 			assert.equal(host.tabsOf(session, page.as.person)[0].viewportScale, 2);
-			// 点击画布中心命中页面里的输入框，输入后页面背景变绿，证明坐标仍按 CSS 像素换算。
-			await b.click(`${pane} canvas`);
-			await delay(100);
-			await b.type(`${pane} canvas`, "高清");
-			await b.wait(
-				`document.querySelector('${pane} canvas')?.getContext('2d').getImageData(5,5,1,1).data[1] > 200`,
-			);
+			const canvas = `${pane} canvas`;
+			const color = (channel: number) =>
+				b.wait(
+					`document.querySelector('${canvas}').getContext('2d').getImageData(5,5,1,1).data[${channel}] > 200`,
+				);
+			await b.click(canvas);
+			await color(0);
+			await b.type(canvas, "高清");
+			await color(1);
+			const rect = await b.box(canvas);
+			const wheel = (deltaY: number) =>
+				b.call("Input.dispatchMouseEvent", {
+					type: "mouseWheel",
+					x: rect.x + rect.width * 0.8,
+					y: rect.y + rect.height * 0.8,
+					deltaX: 0,
+					deltaY,
+				});
+			await wheel(120);
+			await color(2);
+			await wheel(-120);
+			await color(1);
+			await b.click(canvas);
+			await color(0);
+			await b.type(canvas, "连续");
+			await color(1);
+			assert.deepEqual([page.server.errors, b.errors], [[], []]);
 			if (process.env.HOOTY_BROWSER_SHOT)
 				await b.screenshot(`${process.env.HOOTY_BROWSER_SHOT}-density.png`);
 		} finally {
@@ -966,6 +995,8 @@ it(
 		assert.equal(host.hasTab("s", row.tab, "bob"), false);
 		assert.equal(host.tabsOf("s", "bob").length, 0);
 		const { tab, documentRev } = row;
+		// 交接后仍用网页的逻辑坐标点击元素，截图则按实际像素返回。
+		await host.setViewport("s", tab, 640, 480, row.epoch, 2);
 		const current = () => {
 			const found = host.tabsOf("s", "alice").find((r) => r.tab === tab);
 			assert.ok(found);
@@ -1029,6 +1060,10 @@ it(
 		grant();
 		const shot = await host.agentScreenshot("s", "1", tab);
 		assert.ok(shot.data.startsWith("/9j/"));
+		assert.deepEqual(jpegSize(Buffer.from(shot.data, "base64")), {
+			width: 1280,
+			height: 960,
+		});
 		const blocked = await host.agentAct(
 			"s",
 			"1",
@@ -1139,10 +1174,7 @@ async function paneServer(remote = false) {
 }
 
 type PaneBrowser = Awaited<ReturnType<typeof paneServer>>["page"]["browser"];
-/**
- * Waits until the page has the size of its area, and the pane knows it. The pane sends a new size a moment late, and
- * until then drops clicks and typing on the picture, and refuses a quote: they would land in the wrong place.
- */
+/** 等画面、面板与宿主尺寸同步后再操作，未同步时旧画面不能用于定位。 */
 const fitted = (b: PaneBrowser) =>
 	b.wait(
 		`(()=>{const c=document.querySelector('[data-browser-pane] canvas'),r=c.parentElement.getBoundingClientRect(),z=parseInt(document.querySelector('[data-zoom-reset]').textContent)/100;return c.dataset.pageSize===c.width+'x'+c.height&&Math.abs(c.width-r.width/z)<=1&&Math.abs(c.height-r.height/z)<=1})()`,
@@ -1154,6 +1186,25 @@ async function typeInPage(b: PaneBrowser, text: string) {
 	await b.type("[data-browser-pane] canvas", text);
 }
 
+/** 新标签直接显示 JPEG，视频和声音用例从同一个画面菜单切换。 */
+async function selectVideo(b: PaneBrowser) {
+	await b.wait(
+		"document.querySelector('[data-browser-pane] canvas')?.height>350",
+	);
+	await fitted(b);
+	await b.click("[data-media-status]");
+	assert.ok(
+		await b.evaluate(
+			`!!document.querySelector('[data-media-jpeg][aria-pressed="true"]')`,
+		),
+	);
+	await b.click("[data-media-auto]");
+	await b.wait(
+		"document.querySelector('[data-media-status]')?.dataset.mediaStatus==='video'",
+	);
+	await b.click("[data-media-status]");
+}
+
 async function interactionPage(t: TestContext, suffix = "/keyboard") {
 	const url = await fixture(t);
 	const { page, address, session } = await paneServer();
@@ -1163,9 +1214,7 @@ async function interactionPage(t: TestContext, suffix = "/keyboard") {
 	await b.type("[data-browser-pane] input[name=url]", url + suffix);
 	await b.enter();
 	const canvas = "[data-browser-pane] canvas";
-	await b.wait(
-		`document.querySelector('${canvas}')?.height>350 && document.querySelector('[data-media-status]')?.dataset.mediaStatus==='video'`,
-	);
+	await b.wait(`document.querySelector('${canvas}')?.height>350`);
 	await fitted(b);
 	const host = liveHost(
 		await until(
@@ -1204,6 +1253,47 @@ async function interactionPage(t: TestContext, suffix = "/keyboard") {
 	return { b, read, canvas, mouse, click, shortcut, host, session, row };
 }
 it(
+	"拖动浏览器分隔条时实时重排，收窄不缩字，松手后按最终宽度点击",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const { b, canvas } = await interactionPage(t, "/density");
+		const divider = "[data-pane-divider][data-direction=row]";
+		const box = await b.box(divider);
+		const start = box.x + box.width / 2;
+		const y = box.y + box.height / 2;
+		const before = await b.box(canvas);
+		// 持续移动，直接读取画布像素宽度，避免把 CSS 拉伸旧图算作页面重排。
+		const widths = new Set<number>();
+		await b.drag(divider, start - 80, y, async () => {
+			for (let step = 1; step <= 36; step++) {
+				await b.call("Input.dispatchMouseEvent", {
+					type: "mouseMoved",
+					button: "left",
+					buttons: 1,
+					x: start - 80 - 6 * Math.min(step, 36 - step),
+					y,
+				});
+				const picture = await b.evaluate<{ width: number; height: number }>(
+					`(() => { const c = document.querySelector('${canvas}');
+					return { width: c.width, height: c.getBoundingClientRect().height }; })()`,
+				);
+				widths.add(picture.width);
+				assert.ok(Math.abs(picture.height - before.height) < 2);
+			}
+		});
+		assert.ok(widths.size > 1, "按住分隔条移动时应收到不同宽度的画面");
+		await fitted(b);
+		const after = await b.box(canvas);
+		assert.ok(Math.abs(after.width - before.width - 80) < 2);
+		assert.ok(Math.abs(after.height - before.height) < 2);
+		await b.click(canvas);
+		await b.wait(
+			`document.querySelector('${canvas}').getContext('2d').getImageData(5,5,1,1).data[0] > 200`,
+		);
+	},
+);
+
+it(
 	"forwards editing shortcuts to the actual focused field with Cmd and Ctrl, not the shell",
 	{ skip: BROWSER_SKIP },
 	async (t) => {
@@ -1236,6 +1326,7 @@ it(
 	{ skip: BROWSER_SKIP },
 	async (t) => {
 		const { b, mouse, click, read, canvas } = await interactionPage(t);
+		await selectVideo(b);
 		for (const mode of ["video", "jpeg"]) {
 			if (mode === "jpeg") {
 				await b.click("[data-media-status]");
@@ -1300,6 +1391,7 @@ it(
 	async (t) => {
 		const { b, canvas, host, session, row, click, shortcut } =
 			await interactionPage(t, "/result");
+		await selectVideo(b);
 		await b.wait(`document.querySelector('${canvas}').dataset.still==='true'`);
 		assert.equal(
 			await b.evaluate(
@@ -2081,8 +2173,7 @@ it(
 			await b.enter();
 			const canvas = "[data-browser-pane] canvas";
 			const status = `document.querySelector('[data-media-status]')?.dataset.mediaStatus`;
-			// A resize meanwhile ends the first attempt ("fallback"), and the pane begins another.
-			await b.wait(`${status}==='video'`);
+			await selectVideo(b);
 			await b.wait(`testPC.connectionState==='connected'`);
 			await b.click("[data-private-toggle]");
 			await b.wait(
@@ -2136,7 +2227,7 @@ it(
 			await b.enter();
 			const canvas = "[data-browser-pane] canvas";
 			const status = `document.querySelector('[data-media-status]')?.dataset.mediaStatus`;
-			await b.wait(`${status}==='video'`);
+			await selectVideo(b);
 			await b.evaluate(
 				`testPC.close();testPC.dispatchEvent(new Event('connectionstatechange'));window.RTCPeerConnection=undefined`,
 			);
@@ -2180,7 +2271,7 @@ it(
 			await b.enter();
 			const canvas = "[data-browser-pane] canvas";
 			const status = `document.querySelector('[data-media-status]')?.dataset.mediaStatus`;
-			await b.wait(`${status}==='video'`);
+			await selectVideo(b);
 			assert.equal(
 				await b.evaluate("sink.srcObject.getAudioTracks().length"),
 				0,

@@ -561,6 +561,15 @@
 	flex: none;
 	user-select: none;
 }
+/* 横向拖动时保留原图字号，跟随分隔条移动，收窄的部分由容器裁切。 */
+.live[data-reflow] {
+	justify-content: flex-start;
+}
+.live[data-reflow] canvas {
+	width: auto;
+	height: 100%;
+	max-width: none;
+}
 .pane .keyboard {
 	position: absolute;
 	width: 1px;

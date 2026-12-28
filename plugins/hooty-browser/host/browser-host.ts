@@ -292,6 +292,7 @@ type TabRuntime = {
 	activity?: Activity;
 	readonly viewers: Set<Viewer>;
 	screencast: boolean;
+	scrolled?: boolean;
 	castEpoch?: number;
 	frameSeq: number;
 	frameTimer?: ReturnType<typeof setTimeout>;
@@ -916,6 +917,13 @@ export class BrowserHost {
 			!(event.kind === "mouse" && event.type === "move")
 		)
 			return;
+		if (event.kind === "wheel") tab.scrolled = tab.screencast;
+		if (event.kind === "mouse" && event.type === "down" && tab.scrolled) {
+			// 连续滚动后 Chromium 会将首次点击的画面推迟约 300 毫秒。
+			// 只在切换手势时重置采集。同一管道先停后开，输入无需等待首帧。
+			void this.#stopScreencast(tab);
+			void this.#startScreencast(tab);
+		}
 		await this.#dispatchInput(tab, event);
 	}
 
@@ -2274,6 +2282,7 @@ export class BrowserHost {
 				if (this.sharing.status(tab.id)) this.#takeControl(tab);
 				this.#dropReview(tab);
 				tab.documentRev += 1;
+				tab.scrolled = false;
 				tab.world = undefined;
 				tab.findActive = false;
 				tab.title = "";
@@ -2766,8 +2775,8 @@ export class BrowserHost {
 					(type === "mousePressed" ? 1 : type === "mouseReleased" ? 0 : 0);
 				await this.#send(tab, "Input.dispatchMouseEvent", {
 					type,
-					x: event.x,
-					y: event.y,
+					x: event.x * tab.scale,
+					y: event.y * tab.scale,
 					// Blink requires the held button as well as its bit mask for a drag.
 					button:
 						type !== "mouseMoved"
@@ -2788,8 +2797,9 @@ export class BrowserHost {
 			case "wheel": {
 				await this.#send(tab, "Input.dispatchMouseEvent", {
 					type: "mouseWheel",
-					x: event.x,
-					y: event.y,
+					// 命中位置随合成画面放大，滚动距离仍按网页的 CSS 像素传递。
+					x: event.x * tab.scale,
+					y: event.y * tab.scale,
 					deltaX: event.deltaX,
 					deltaY: event.deltaY,
 				});
@@ -2813,32 +2823,11 @@ export class BrowserHost {
 		y: number,
 		signal: AbortSignal,
 	): Promise<void> {
-		if (signal.aborted) return;
-		await this.#send(tab, "Input.dispatchMouseEvent", {
-			type: "mouseMoved",
-			x,
-			y,
-			button: "none",
-			buttons: 0,
-		});
-		if (signal.aborted) return;
-		await this.#send(tab, "Input.dispatchMouseEvent", {
-			type: "mousePressed",
-			x,
-			y,
-			button: "left",
-			buttons: 1,
-			clickCount: 1,
-		});
-		if (signal.aborted) return;
-		await this.#send(tab, "Input.dispatchMouseEvent", {
-			type: "mouseReleased",
-			x,
-			y,
-			button: "left",
-			buttons: 0,
-			clickCount: 1,
-		});
+		// 元素定位与人工输入共用网页坐标，统一在派发时换算。
+		for (const type of ["move", "down", "up"] as const) {
+			if (signal.aborted) return;
+			await this.#dispatchInput(tab, { kind: "mouse", type, x, y });
+		}
 	}
 
 	async #dispatchKey(
@@ -2915,11 +2904,19 @@ export class BrowserHost {
 	}
 	#applyViewport(tab: TabRuntime) {
 		tab.sizeSent = (tab.sizeSent ?? 0) + 1;
-		return this.#send(tab, "Emulation.setDeviceMetricsOverride", {
-			...tab.viewport,
-			deviceScaleFactor: tab.scale,
-			mobile: false,
-		});
+		const { viewport, scale } = tab;
+		const metrics = { ...viewport, deviceScaleFactor: scale, mobile: false };
+		const method = "Emulation.setDeviceMetricsOverride";
+		if (scale === 1) return this.#send(tab, method, metrics);
+		// Chromium 的串流取自合成表面，单设 deviceScaleFactor 只让截图达到目标倍率。
+		// 同一管道依次设置表面尺寸、解除固定取景并按倍率绘制，让画面随页面滚动。
+		return Promise.all([
+			this.#send(tab, method, {
+				...metrics,
+				viewport: { x: 0, y: 0, ...viewport, scale: 1 },
+			}),
+			this.#send(tab, method, { ...metrics, scale, dontSetVisibleSize: true }),
+		]);
 	}
 	// When a screenshot ends, Chromium puts back the size the page had when it began. That undoes a size sent
 	// meanwhile, and a page of the wrong size shows no more pictures. Send the current size again.
@@ -3003,6 +3000,7 @@ export class BrowserHost {
 
 	async #stopScreencast(tab: TabRuntime): Promise<void> {
 		clearTimeout(tab.frameTimer);
+		tab.scrolled = false;
 		if (!tab.screencast) return;
 		tab.screencast = false;
 		tab.lastFrame = undefined;

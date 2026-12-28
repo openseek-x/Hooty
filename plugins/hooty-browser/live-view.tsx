@@ -62,6 +62,7 @@ export function LiveView({
 	const [error, setError] = useState("");
 	const area = useRef<HTMLDivElement>(null);
 	const canvas = useRef<HTMLCanvasElement>(null);
+	const afterPaint = useRef<(() => void) | undefined>(undefined);
 	const visible = usePictureVisibility(area, covered);
 
 	const tools = useRef<PageTools>(undefined);
@@ -78,7 +79,10 @@ export function LiveView({
 		const paint = painter(
 			canvas.current,
 			() => setReady(true),
-			(seq) => connection.current?.send({ type: "painted", seq }),
+			(seq) => {
+				connection.current?.send({ type: "painted", seq });
+				afterPaint.current?.();
+			},
 			() => !receiver.live,
 		);
 		const link = connect(browser, tab, overlap, {
@@ -159,35 +163,58 @@ export function LiveView({
 	}, [pixelRatio]);
 	useEffect(() => {
 		const element = area.current;
-		if (!visible || !element || state !== "connected" || holder !== "user")
+		const surface = canvas.current;
+		if (
+			!visible ||
+			!element ||
+			!surface ||
+			state !== "connected" ||
+			holder !== "user"
+		)
 			return;
-		let timer: ReturnType<typeof setTimeout>;
+		type Size = { width: number; height: number; scale: number };
+		let queued: Size | undefined;
+		let requested: Size | undefined;
+		const fits = (size: Size) =>
+			surface.width === size.width * size.scale &&
+			surface.height === size.height * size.scale;
+		const send = (size: Size) => {
+			requested = size;
+			queued = undefined;
+			connection.current?.send({ type: "resize", epoch, ...size });
+		};
+
+		// 先等当前尺寸真正画出来。若每帧都改 Chromium 视口，返回的图会一直因尺寸过期而被丢弃。
+		afterPaint.current = () => {
+			if (!requested || !fits(requested)) return;
+			requested = undefined;
+			if (queued) send(queued);
+			else delete element.dataset.reflow;
+		};
 		const observer = new ResizeObserver(([entry]) => {
 			const { width, height } = entry.contentRect;
-			clearTimeout(timer);
 			if (width < 1 || height < 1) return;
-			timer = setTimeout(() => {
-				const logicalWidth = Math.max(
-					160,
-					Math.min(VIEWPORT_MAX_WIDTH, Math.round((width * 100) / zoom)),
-				);
-				const logicalHeight = Math.max(
-					120,
-					Math.min(VIEWPORT_MAX_HEIGHT, Math.round((height * 100) / zoom)),
-				);
-				connection.current?.send({
-					type: "resize",
-					epoch,
-					width: logicalWidth,
-					height: logicalHeight,
-					scale: scaleFor(pixelRatio, logicalWidth, logicalHeight),
-				});
-			}, 100);
+			const w = Math.max(
+				160,
+				Math.min(VIEWPORT_MAX_WIDTH, Math.round((width * 100) / zoom)),
+			);
+			const h = Math.max(
+				120,
+				Math.min(VIEWPORT_MAX_HEIGHT, Math.round((height * 100) / zoom)),
+			);
+			queued = { width: w, height: h, scale: scaleFor(pixelRatio, w, h) };
+			// 反向拖动经过当前画宽时，上一次调整的画面可能仍在途中。
+			element.toggleAttribute(
+				"data-reflow",
+				surface.height === h * queued.scale,
+			);
+			if (!requested || fits(requested)) send(queued);
 		});
 		observer.observe(element);
 		return () => {
+			afterPaint.current = undefined;
 			observer.disconnect();
-			clearTimeout(timer);
+			delete element.dataset.reflow;
 		};
 	}, [holder, epoch, state, zoom, visible, pixelRatio]);
 

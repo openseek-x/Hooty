@@ -425,7 +425,8 @@ function Tab({
 	const [finding, find] = useState(false);
 	const sound = useRef<VideoReceiver>(undefined);
 	const [media, report] = useState<MediaStatus>("jpeg");
-	const [mode, selectMode] = useState<MediaMode>("auto");
+	// 本机浏览直接显示原帧，用户选择视频时再启动 WebRTC 转码。
+	const [mode, selectMode] = useState<MediaMode>("jpeg");
 	const [options, showOptions] = useState(false);
 	const [activity, update] = useState<ActivityUpdate>();
 	const [history, inspect] = useState(false);
