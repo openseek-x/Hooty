@@ -42,6 +42,7 @@ npm run stop     # 只停止 Hooty 开发实例
 
 | 文件（`apps/roam/` 下） | 改了什么 | 为什么不用插件 |
 |---|---|---|
+| `plugins/host-bridge/{transport.ts,web.tsx,signed-out.generated.ts,spec/fixture/stand-in*.js}`、`plugins/layout/pane-splits.tsx` 及相关测试，`chrome`、`coding` 注释及 `docs/` 的标题栏说明 | [Mac 会话标签与原生工具栏共用一行](apps/roam/docs/development-records/2026-12-28-合并Mac会话顶栏.md)，避开设备切换和下载按钮，分栏中心放不下标题时整排下移。桥接层按通道来源识别 WebView2，Windows 保留独立标题栏 | 插件无法撤销桥接层的 `HostNeedsSeparateBar`，只有分栏布局能决定所有标签是否一起换行。标题对齐输入框和去重由 Hooty 界面插件处理 |
 | `src/server.ts`、`test/apply.test.ts`、`test/mutations.ts` | 源码版本变化时，在更新任何插件前要求重启。同步修正重启目录测试的匹配位置 | 热加载前的检查由服务进程执行 |
 | `plugins/radius/{account-sign-in,commands,pi-relay,radius-api}.ts`、`plugins/radius/test/` | 列举、打开和按链接查找 Pi 时，区分凭据被拒和临时网络故障，旧请求不影响新登录 | 只有内置账号服务能核对请求使用的登录和凭据 |
 | `../roam-mac/PiKit/` 的 `RadiusSource`、`PageModel`、`PiPage` 和相关测试 | [个人机器连接](apps/roam/docs/development-records/2026-12-27-修复个人机器连接与会话加载.md)刷新失败时撤下旧绿点，等待账号登录时保留登录入口 | 设备菜单和窗口连接状态由原生客户端管理 |

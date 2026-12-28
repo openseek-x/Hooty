@@ -7618,7 +7618,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `entryRenderer` (`EntryRenderers`, the transcript plugin's) and `composerPart` (`ComposerParts`, the transcript plugin's) | renderers keyed by entry kind; composer buttons and completions, by part name in plugin order (section 18) (new) | |
 | page | `mentionType`, `thingMention` (`MentionTypes`, the mentions plugin's) | mention types' page sides by type name: source, chip, where a click goes, group (section 18, "Mentions on the page") (new) | |
 | page | `HostKeepsSignIn` (`pi.chrome.host-keeps-sign-in`, the chrome's, `/v1/web/chrome`) | whether the page's host keeps its sign-in: the host bridge's `true` in an app or a framing shell; true once any contribution is (none: a browser tab), read by the chrome, which then offers no Sign out of the page (sections 10, 21) (new) | |
-| page | `HostNeedsSeparateBar` (`pi.chrome.host-needs-separate-bar`, the chrome's, `/v1/web/chrome`) | whether the desktop bar stays above an app requesting a shared row: true once any contribution is; the host bridge contributes `true` for the macOS and Windows apps, not the Radius shell (section 21) | |
+| page | `HostNeedsSeparateBar` (`pi.chrome.host-needs-separate-bar`, the chrome's, `/v1/web/chrome`) | whether the desktop bar stays above an app requesting a shared row. True once any contribution is. The host bridge contributes `true` only for Windows (section 21) | |
 | page | `LinkBase` (`pi.link-base`, the base's, beside `pi.page-root` and `pi.page-connection`) | the link base a framing host gives: the host bridge's from the host's checked value, a test plugin's fixed one (`test/plugins/framing-host`); the first contribution that is not `null` (none: `null`), read by `useLinkHref` and by the base's link listener at each click (sections 18, 21) (new) | replaces the host bridge's own `pi.host-bridge.link-base` |
 | page | `command` (`Commands`, `pi.command-declarations`, the base's, `/v1/web/kit`) | the page's commands, one per id, the first in plugin order kept and a second reported, a default key that doesn't parse reported (section 21, "Commands and keys") (new) | |
 | page | `KeyRules` (`pi.key-rules`, the base's, `/v1/web/kit`) | the key changes in effect, the Pi's file's and the person's per command id: the first contribution, the commands plugin's; none: the declarations' defaults alone (section 21, "Commands and keys") (new) | |
@@ -8120,9 +8120,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     While it lists a thing not open, the "+" shows a dot at its glyph's top right, in the icon's colour (its label
     then says so too): something of the session is hidden behind it; side entries alone show none.
     Nothing to offer, no "+". Closing the last view gives the
-    transcript the whole area. On desktop web and in the Radius shell the grid shares the window's top row
+    transcript the whole area. On desktop web, macOS and in the Radius shell the grid shares the window's top row
     (section 21, "The pane grid", `extendIntoTitleBar`): its top bands of tabs go up into the row only when every
-    top group has room, else all stay down below an empty row. In native windows the grid
+    top group has room, else all stay down below the reserved row. On Windows the grid
     always starts below the bar. The window's title bar, the rail and the views are on the page's
     canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
     between panes.
@@ -8640,11 +8640,10 @@ hidden, so a reader the app keeps in never sees it flash (a game lab shows its c
 && !viewAsChild)`, and its parent the chrome around it); an app without the option keeps the chrome.
 
 **`extendIntoTitleBar: true`** requests the window's top row. An app may request the row or control visibility
-with `chrome: "app"`, not both. On desktop web and in the Radius shell, while the view has not failed, the bar shares the
+with `chrome: "app"`, not both. On desktop web, macOS and in the Radius shell, while the view has not failed, the bar shares the
 window's top row. The chrome draws only its slots at the row's right end. The app draws the background and keeps
 its controls in the free space it reads with `useTitleRow()` ("The chrome", "In an app's window"). This excludes
-the host's controls, the chrome's slots and any regions the app reserves. On phones and in the macOS and Windows
-apps the bar stays above the app.
+the host's controls, the chrome's slots and any regions the app reserves. On phones and Windows the bar stays above the app.
 
 While the page's first address loads (nothing decided yet), the frame draws no chrome for anyone; a
 later address keeps the page drawn before it, chrome and all, until it is decided. Every app is **global**: it draws
@@ -9335,7 +9334,9 @@ An app registered with `extendIntoTitleBar: true` uses `<PaneLayout extendIntoTi
 of its own screen. When the chrome shares the row, the grid's composition (its splits and groups) lies below it.
 The empty row drags the window. One decision holds for the whole composition: its tabs go **up** or stay **down**.
 Up iff the row fits the tab height at the current text size and its free space (`useTitleRow`, "The chrome") over
-each top group includes a continuous span at least five large controls wide (200 CSS px minimum). The decision
+each top group includes a continuous span at least five large controls wide (200 CSS px minimum). A band styled
+with `--band-align: center` needs that width centred on its group in the widest free span. Set it in both placements
+so moving the band cannot change the decision. The band's own CSS positions the title. The decision
 reads only geometry (the window, the splits, the rail, the row's regions, the text size), never the tabs, so a tab
 added never moves the bands down. Up, the bands of its top groups (at the composition's top edge: the first shown
 child of every stacked split on the way from the root, every child of a side-by-side one, or the zoomed group) fill
@@ -9919,7 +9920,7 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   as it opens, so they keep their state, and a press of a button or link there closes ⋯ first, but for one opening a
   popup of its own (`aria-haspopup`). One rule at both widths: no slot, order or priority; an app gives the same items
   at both. Only the page's top view fills the bar: an item in a hosted view renders nothing. A whole-page view and an
-  app hiding the chrome get no bar. An app sharing the row (`appView`'s `extendIntoTitleBar: true`, on desktop web or in the
+  app hiding the chrome get no bar. An app sharing the row (`appView`'s `extendIntoTitleBar: true`, on desktop web, macOS or in the
   Radius shell, its view not failed) gets the bar over its top across the titlebar area's span: no canvas, hairline or
   drag region of its own. The page's items and title, then the chrome's items, sit at the row's right end and take
   presses, the rest of the row the app's ("In an app's window" below). What is taken in the row is the union of its
@@ -10051,9 +10052,9 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   buttons, before the Windows caption buttons), so an app's top row, its items, lies beside the window's controls. A
   whole-page view's area starts at the area's
   top, the corner button keeps to its top and end, and a sheet's phone drawer (`SheetFrame`, the chrome's sheets among
-  them) keeps out of the top inset and the area. The host bridge contributes `HostNeedsSeparateBar` for the native
-  transports (WebKit and WebView2), not the framed one. Even in full screen the macOS and Windows apps keep a
-  separate bar above the rail, splits and tabs. A shared row in the Radius shell uses the titlebar area's height or,
+  them) keeps out of the top inset and the area. The host bridge contributes `HostNeedsSeparateBar` for WebView2.
+  Even in full screen Windows keeps a separate bar above the rail, splits and tabs. A shared row on macOS or in
+  the Radius shell uses the titlebar area's height or,
   if the shell reports zero, the bar's usual height (the top navigation's, at least 44 px). In a browser no height
   is set: the shared row is as tall as a large control (40 px by default). Only when sharing does the frame publish
   `--title-row-block-size` on its root (read with a fallback giving the look below a bar) and the row's free space

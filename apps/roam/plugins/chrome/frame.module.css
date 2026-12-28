@@ -28,11 +28,11 @@
  * a hairline at its foot, as Elanor's top navigation: the lines below the bar (the rail's edge, the dividers between
  * panes) start from it.
  *
- * An app sharing the window's top row (`data-bar="row"` on desktop web or in the Radius shell) gets the row:
+ * An app sharing the window's top row (`data-bar="row"` on desktop web, macOS or in the Radius shell) gets the row:
  * the bar draws no row of its own, no canvas and no hairline, and does not drag the window; it lies over the app's
  * top across the titlebar area's span (the window's in a browser), its slots alone at the row's right end taking
  * presses (title-bar.module.css), and the main area starts at the row's top. In a browser the row is as tall as a
- * large control; in the shell it follows the titlebar area (below). The frame publishes its height,
+ * large control; on Mac and in the shell it follows the titlebar area (below). The frame publishes its height,
  * `--title-row-block-size`, in this form only (absent otherwise, so each reader's fallback gives the look below a
  * bar). The app draws the row's background and its own drag zones; where its controls may go, the row's free space,
  * is the chrome's `TitleRow` (title-row.ts): the bar's box less the regions taken in it (the chrome's slots among them). */

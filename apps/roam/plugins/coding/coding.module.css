@@ -7,7 +7,7 @@
  * Where the chrome shares the window's title row (`extendIntoTitleBar: true`), the main area starts at the
  * row's top, the chrome lays its items over the row's end and publishes the row's height (`--title-row-block-size`); a
  * session's top bands of tabs go up into the row where it has room. Other screens keep the row empty (`.titleRow`),
- * as does the rail except where the row above it is free in a browser. On phones and in native apps the chrome
+ * as does the rail except where the row above it is free in a browser. On phones and on Windows the chrome
  * draws its own bar and publishes no row. A session's transcript scrolls inside the app. The rail and settings styles
  * are rail.module.css and settings.module.css. Elanor's tokens only. */
 

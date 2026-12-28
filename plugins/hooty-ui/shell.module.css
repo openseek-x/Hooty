@@ -7,6 +7,12 @@
 		background: var(--semantic-color-background-surface);
 	}
 
+	/* 合并顶栏时，折叠侧栏顶部也要去掉上游标签栏的底色和分隔线。 */
+	[data-coding-app]:has([data-title-row="up"]) [data-coding-sidebar][data-collapsed] {
+		background: var(--semantic-color-background-canvas);
+		border-image: none;
+	}
+
 	/* 拖动宽度的把手还在：鼠标移上去、用键盘选中时才显出来。 */
 	[data-coding-splitter]:not(:hover, :focus-visible, :active) {
 		background: transparent;
@@ -100,6 +106,20 @@
 		font: 600 16px / 24px var(--semantic-font-family-ui);
 	}
 
+	/* 会话标签已经写了标题。收起侧栏后保留读屏标题和进行中的状态，省掉右边重复的名字。 */
+	[data-top-bar="row"] [data-title-bar-slot="title"]:has([data-coding-title="session"]) {
+		&:has([data-coding-title-mark="idle"]),
+		h1 {
+			inline-size: 0;
+			overflow: clip;
+		}
+	}
+
+	/* 上游的标签贴底，圆角标签和加号要与同一行的窗口按钮、共享垂直居中。 */
+	[data-title-row="up"] [data-pane-tabs][data-top-band] {
+		padding-block-start: 0;
+	}
+
 	[data-pane-tabs] {
 		background: transparent;
 	}
@@ -146,6 +166,45 @@
 
 	[data-pane-tabs][data-pane-solo="transcript"] > [data-pane-group-end] {
 		margin-inline: auto 8px;
+	}
+
+	/* 窗口按钮挡住分栏中线时，所有标签一起回到工具栏下方。 */
+	[data-pane-tabs][data-top-band]:has([data-pane-tab="transcript"]) {
+		--band-align: center;
+	}
+
+	/* 输入框居中于对话分栏。标题两侧按较宽的窗口控件留白，再给加号和拖动各留一个控件宽。 */
+	[data-title-row] [data-top-band][data-pane-solo="transcript"] {
+		--controls: max(var(--band-clear-left, 0px), var(--band-clear-right, 0px));
+		--reserve: calc(2 * var(--semantic-dimension-size-large));
+		--title-room: max(var(--reserve), 100% - 2 * (var(--controls) + var(--reserve)));
+
+		display: grid;
+		grid-template-columns: 1fr minmax(0, var(--title-room)) minmax(max-content, 1fr);
+		padding-inline: 0;
+
+		> :has([data-pane-tab]) {
+			grid-column: 2;
+			justify-self: center;
+			max-inline-size: 100%;
+		}
+
+		[role="tablist"],
+		[data-pane-tab] {
+			flex-shrink: 1;
+			margin-inline-start: 0;
+			justify-content: center;
+		}
+
+		[role="tab"] {
+			justify-content: center;
+			padding-inline: var(--semantic-dimension-space-padding-medium);
+		}
+
+		> [data-pane-group-end] {
+			justify-self: end;
+			margin-inline: 0 calc(var(--band-clear-right, 0px) + var(--semantic-dimension-space-padding-medium));
+		}
 	}
 
 	/* ---------- 手机 ---------- */

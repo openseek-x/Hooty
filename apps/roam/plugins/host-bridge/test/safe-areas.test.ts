@@ -7,9 +7,19 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	DESKTOP,
+	owner,
+	PHONE,
+	SHOTS,
+	thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
+import { pathTo } from "../../../test/page-tools.ts";
 import type { Values } from "../spec/schemas.ts";
-import { AppPage, areas, change, expected } from "./app-page.ts";
+import { AppPage, areas, change, expected, SETTLED } from "./app-page.ts";
 import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
 
 describe("the safe areas", { skip: BROWSER_SKIP }, () => {
@@ -29,6 +39,56 @@ describe("the safe areas", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("the app's values", () => {
+		it("shares the Mac toolbar with session tabs only where they fit, keeping the Windows bar separate", async () => {
+			const { person } = await owner(pi.server, context);
+			const path = await pi.server.host.root(async (ctx) => {
+				const store = await thingsStore(pi.server.host, ctx);
+				const session = await store.makeWorkspace(
+					{
+						kind: SessionWorkspace.name,
+						workspace: store.pi,
+						name: "Notes",
+						input: {},
+						by: { kind: "person", person },
+					},
+					ctx,
+				);
+				return pathTo([store.pi, session], "?app=pi.coding.app");
+			}, context);
+			// Reserve the switcher on the left and Downloads on the right.
+			const wide = {
+				...areas(DESKTOP.width),
+				titlebarArea: { x: 360, y: 0, width: DESKTOP.width - 360 - 80, height: 52 },
+			};
+			const tabs = "[data-coding-area] [data-pane-tabs]";
+			for (const windows of [false, true]) {
+				await app.open(wide, DESKTOP, windows ? { webview2: true } : {});
+				await browser.open(pi.origin + path);
+				await app.ready();
+				await browser.wait(`document.querySelector("${tabs} [role=tab]") !== null`);
+				await browser.evaluate(SETTLED);
+				const bar = await browser.box("[data-title-bar]");
+				if (windows) {
+					assert.equal((await browser.box(tabs)).y, bar.y + bar.height, "Windows keeps the tabs below the bar");
+					continue;
+				}
+				assert.equal((await browser.box(tabs)).y, bar.y, "Mac tabs share the toolbar");
+				assert.ok((await browser.box(`${tabs} [role=tab]`)).x >= wide.titlebarArea.x);
+				const end = await browser.box(`${tabs} [data-pane-group-end]`);
+				assert.ok(end.x + end.width <= bar.x + bar.width);
+				await app.move({ x: end.x + end.width / 2, y: end.y + end.height / 2 });
+				await app.answered("control !== null");
+				await app.move({ x: bar.x + bar.width / 2, y: bar.y + bar.height / 2 });
+				await app.answered("control === null");
+				await browser.evaluate(change({ ...wide, titlebarArea: { ...wide.titlebarArea, width: 160 } }));
+				await browser.evaluate(SETTLED);
+				assert.equal((await browser.box(tabs)).y, bar.y + bar.height, "no room beside the window controls");
+				await browser.evaluate(change(wide));
+				await browser.evaluate(SETTLED);
+				assert.equal((await browser.box(tabs)).y, bar.y, "the tabs return when the controls move back");
+			}
+		});
+
 		for (const viewport of [PHONE, DESKTOP]) {
 			const size = viewport.phone ? "phone" : "desktop";
 			it(`are applied once the app answered hello, each property from its own value, at the ${size}'s size, light and dark`, async () => {

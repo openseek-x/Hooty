@@ -58,7 +58,7 @@ import { useThingPlace } from "./thing-place.ts";
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
  * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things`,
  * and `transcript` the transcript with its composer. `extendIntoTitleBar` asks to use the
- * shared row; in native windows the grid stays below the bar.
+ * shared row. On Windows the grid stays below the bar.
  */
 export const SessionArea = memo(function SessionArea({
 	session,

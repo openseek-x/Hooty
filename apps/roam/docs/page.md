@@ -753,10 +753,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   ```
 
   **An app may share the row** (`appView`'s `extendIntoTitleBar: true`, [apps.md](apps.md) "The chrome around an app"): on a
-  desktop in a browser or the Radius shell, while the view has not failed, the bar draws no row of its own and
+  desktop in a browser, the Mac app or the Radius shell, while the view has not failed, the bar draws no row of its own and
   lies over the app's top, the page's items, its title and the chrome's end items packed at the row's right end; the
   main area starts at the row's top, and the app draws the row. The bar takes presses only on its slots: a press
-  anywhere else in the row reaches the app. On phones, in the macOS and Windows apps (even in full screen) and
+  anywhere else in the row reaches the app. On phones, in the Windows app (even in full screen) and
   when a view fails, the bar stays above the main area. An app
   that fills its view with one component (a game) gets nothing new and keeps `useChrome(visible)`; one with panes
   decides what lies under the row. The coding app shares the row: a session's top bands of tabs go up into it
@@ -939,7 +939,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   top (the coding app's session screen). On a desktop the grid's composition (its splits and groups) lies below the
   row, the row above it empty and dragging the window, and one decision holds for the whole composition: its tabs go
   **up** or stay **down**. Up only if the row fits the tab height at the current text size and has a continuous
-  free span above each top group at least five large controls wide (200 CSS px minimum). The top bands then
+  free span above each top group at least five large controls wide (200 CSS px minimum). A band with
+  `--band-align: center` needs that width centred on its group, clear of the host's controls. The top bands then
   fill the row over their groups (their background from the row's top to its bottom
   edge, where every top group's content starts). The tabs stand at the bottom. In a browser the band's ⋯ centres
   on the whole row like the account; other controls centre on the tabs.

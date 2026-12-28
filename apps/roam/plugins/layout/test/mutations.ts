@@ -9,6 +9,14 @@ const L = "plugins/layout";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "centred bands need room at the centre of each group",
+		file: `${L}/pane-splits.tsx`,
+		find: 'getComputedStyle(band).getPropertyValue("--band-align").trim() === "center"',
+		replace: "false",
+		tests: ["plugins/coding/test/title-row.test.ts"],
+		fails: "the centre is occupied",
+	},
+	{
 		rule: "Select all stands back while the focus is in a text field: Ctrl+A selects the field's text",
 		file: `${L}/pane-commands.tsx`,
 		find: "selectable && !inField",

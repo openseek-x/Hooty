@@ -52,9 +52,9 @@ alone, its parent the chrome around it.
 
 An app can instead request space in the title bar with `extendIntoTitleBar: true`, as the coding app does for
 a session's tabs. An app can't combine this with `chrome: "app"`.
-On desktop web and in the Radius shell, while the view has not failed, the bar lays its items over the app's top at
+On desktop web, macOS and in the Radius shell, while the view has not failed, the bar lays its items over the app's top at
 the row's end. The app draws the row, keeping its controls in the row's free space (`useTitleRow`, "The chrome around
-an app"). On phones and in the macOS and Windows apps the bar stays above the app. ⌘K and the page's other commands
+an app"). On phones and Windows the bar stays above the app. ⌘K and the page's other commands
 stay on.
 
 An install's default home app (`DefaultApp`) that isn't registered (its plugin removed) is passed over: home
@@ -365,12 +365,13 @@ app's sidebar and screens; home's `Container`). A view and an app whose view fai
 `appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
 
-`appView`'s `extendIntoTitleBar: true` requests the window's top row. The macOS and Windows host bridge asks
+`appView`'s `extendIntoTitleBar: true` requests the window's top row. The Windows host bridge asks
 for a separate bar (`HostNeedsSeparateBar`), even in full screen. The title when the rail is collapsed stays in the
 bar beside the window controls. The rail, pane splits and tabs start below it, with no extra spacer.
 
-On desktop web and in the Radius shell a working view gets the shared row. It is as tall as a large control in a
-browser (40 px by default, leaving 4 px above the tabs). In the shell it uses the reported titlebar height,
+On desktop web, macOS and in the Radius shell a working view gets the shared row. On Mac the free span excludes
+the window controls, navigation, Pi switcher and any Downloads button. The row is as tall as a large control in a
+browser (40 px by default, leaving 4 px above the tabs). On Mac and in the shell it uses the reported titlebar height,
 or the bar's usual height if the shell reports zero. The app's main area starts at the row's top. The bar lies
 over it across the area's span with no canvas, hairline or drag region of its own. Only its slots take presses,
 packed at the row's right end: the page's items
@@ -386,10 +387,11 @@ component (a game) gets nothing new and keeps `useChrome(visible)`; one of compo
 coding app: the rail and a session's grid) and one of a composition alone decide what lies under the row. The coding
 app shares the row: a session's top bands of tabs go up together (`<PaneLayout extendIntoTitleBar />`) only if
 the row fits the tab height and has a continuous free span above each top group at least five large controls wide
-(200 px minimum). Their empty parts drag the window.
+(200 px minimum). A band styled with `--band-align: center` needs this much space centred over its group.
+Their empty parts drag the window.
 In a browser the rail and its resize grip start at the top if the row is free across the rail's width
 (`useTitleRow`). The rail's first row then sits 6 px from the top by default, centred on the tabs. Otherwise,
-and always in the Radius shell, they leave the shared row empty. Every other screen starts with that empty
+and always on Mac and in the Radius shell, they leave the shared row clear. Every other screen starts with that empty
 space (`TitleRowSpacer`, `coding/app-frame.tsx`). Settings and hosted views have the app's inset below it (`Inset`);
 Start and Inbox keep their own spacing (`BelowTitleRow`), as do a session loading, refused or failed and Pi refused
 or failed at home. While the app's root is unknown (Pi loading at home) it draws nothing. The main area still scrolls

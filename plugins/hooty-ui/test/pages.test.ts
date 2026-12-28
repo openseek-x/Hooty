@@ -2,8 +2,8 @@
 // 只认 data 标记和算出来的样式，不认文字，所以和界面语言无关。
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { css, has, open, q, START } from "./open.ts";
 
 it("主页和导览使用 Hooty 图标，打开导览仍保留字标", { skip: BROWSER_SKIP }, async () => {
@@ -102,6 +102,55 @@ it("电脑：打开就是新会话，侧边栏、输入框、菜单和设置都�
 		await b.wait(has("[data-things-account]"));
 		assert.equal(await b.evaluate(css("[data-things-account]", "borderTopLeftRadius")), "16px");
 		assert.notEqual(await b.evaluate(css("[data-things-head]", "content", "::before")), '""');
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("共用顶栏：会话名对准输入框，收起侧栏和改成长标题后仍留出拖动空间", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(DESKTOP);
+	const b = page.browser;
+	const band = '[data-title-row="up"] [data-pane-solo="transcript"]';
+	const title = `${band} [data-pane-title]`;
+	const add = `${band} [data-pane-group-end]`;
+	const checkTitle = async () => {
+		const name = await b.box(title);
+		const field = await b.box("[data-composer-field]");
+		assert.ok(name.width > 0);
+		assert.ok(Math.abs(name.x + name.width / 2 - (field.x + field.width / 2)) <= 1);
+		const tab = await b.box(`${band} [role=tab]`);
+		assert.ok(tab.x + tab.width < (await b.box(add)).x);
+	};
+	try {
+		await page.open("/?app=pi.coding.app");
+		const session = "[data-coding-item-of=session] [data-coding-row]";
+		await b.wait(has(session));
+		await b.click(session);
+		await b.wait(`${has(title)} && ${has(add)} && ${has("[data-composer-field]")} && ${has("[data-coding-here]")}`);
+		const bar = await b.box("[data-title-bar]");
+		for (const selector of [title, add, "[data-coding-here]"]) {
+			const box = await b.box(selector);
+			assert.ok(Math.abs(box.y + box.height / 2 - (bar.y + bar.height / 2)) <= 1, selector);
+		}
+		await checkTitle();
+
+		const workspace = await b.evaluate<WorkspaceId>(`${q("[data-coding-session]")}.dataset.codingSession`);
+		const name = "很长的会话标题".repeat(20);
+		await page.server.host.root(async (ctx) => {
+			const store = await thingsStore(page.server.host, ctx);
+			await store.renameWorkspace({ workspace, name }, ctx);
+		}, context);
+		await b.wait(`${q(title)}?.textContent === ${JSON.stringify(name)}`);
+		await checkTitle();
+		await b.click("[data-hooty-rail-head] [data-coding-rail-collapse]");
+		await b.wait(has('[data-coding-title="session"]'));
+		assert.equal((await b.box("[data-title-bar-slot=title] h1")).width, 0);
+		// 侧栏顶部的占位块会继承侧栏背景，不能留下一小段标签栏底色或分隔线。
+		const rail = "[data-coding-sidebar][data-collapsed]";
+		assert.equal(await b.evaluate(css(rail, "backgroundImage")), "none");
+		assert.equal(await b.evaluate(css(rail, "borderImageSource")), "none");
+		await checkTitle();
 		assert.deepEqual(b.errors, []);
 	} finally {
 		await page.close(context);

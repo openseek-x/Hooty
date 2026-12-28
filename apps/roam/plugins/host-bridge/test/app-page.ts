@@ -102,8 +102,10 @@ export function appScript(values: unknown, options: AppOptions = {}): string {
 			}, 0);
 		};
 		if (${values === undefined}) return;
-		if (${options.webview2 === true}) (window.chrome ??= {}).webview = { postMessage: record };
-		else window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
+		// A fresh wrapper on each read: the bridge must not depend on the channel's object identity.
+		if (${options.webview2 === true}) {
+			Object.defineProperty(window.chrome ??= {}, "webview", { get: () => ({ postMessage: record }) });
+		} else window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
 	})()`;
 }
 

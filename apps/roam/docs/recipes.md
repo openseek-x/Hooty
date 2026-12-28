@@ -3760,9 +3760,12 @@ import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
   and desktop"): it shows after the app's and the screen's items and folds first.
 - To draw in the window's top row, set `extendIntoTitleBar: true` in `appView` instead of `chrome: "app"`
   ([`apps.md`](apps.md) "The chrome around an app"). Use `<PaneLayout extendIntoTitleBar />` for the grid at the
-  top of the app. A control of the app's shell can also go in the row itself, not as an item: use the free space, which
+  top of the app. If your band centres a title over a group, set `--band-align: center` on the band in both
+  placements. The grid keeps all bands down if the group's centre lacks room (see `plugins/coding/test/title-row.test.ts`).
+  A control of the app's shell can also go in the row itself, not as an item: use the free space, which
   `useTitleRow()` gives (`free()`, the spans left by the host's controls and the chrome's slots; `watch(changed)`; `null`
-  under a separate bar, including on phones and in the macOS and Windows apps). Make the control a region while it
+  under a separate bar, including on phones and in the Windows app). On Mac use these spans to keep clear of the
+  Pi switcher and Downloads as they move. Make the control a region while it
   is mounted, `useTitleRowRegion(element)`, so what else is drawn in the row
   (a session's tabs) keeps out of it. Mark it `--app-region: no-drag` where it isn't a button or link itself: the row
   around it drags the window.

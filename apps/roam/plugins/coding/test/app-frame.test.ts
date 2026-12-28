@@ -7,7 +7,7 @@
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
 // the phone's drawer starts its content below them. A desktop browser or Radius shell shares the window's top row
 // (`extendIntoTitleBar`): the bar lies over the app, and a browser's sidebar uses the row when free. The grid's
-// placement is covered in `title-row.test.ts`. Native windows keep a separate bar.
+// placement is covered in `title-row.test.ts`. Windows keeps a separate bar.
 // The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
 // the choice is kept per person on the device; Inbox sits left of the things switch; the collapsed rail shows New and
 // Search at its top and keeps its expand control between Inbox over Settings and the Pi mark, Settings named in a

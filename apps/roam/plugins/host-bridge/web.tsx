@@ -20,7 +20,7 @@ import { DragMentions } from "./own.ts";
 import { hostBridgePlugin } from "./plugin.ts";
 import { removeSafeAreas } from "./safe-areas.ts";
 import { SignedInBridge } from "./signed-in.ts";
-import { appChannel, hostTransport } from "./transport.ts";
+import { hostTransport } from "./transport.ts";
 
 export default defineFacet((host) => {
 	host.serve(DragMentions, { compose: (table) => table[0]?.value });
@@ -30,9 +30,8 @@ export default defineFacet((host) => {
 		const transport = hostTransport();
 		if (transport === undefined) return;
 		self.contribute(HostKeepsSignIn, true);
-		// Only the native apps keep a separate title bar. The Radius shell keeps sign-in too, but shares the row.
-		const app = appChannel() !== undefined;
-		if (app) self.contribute(HostNeedsSeparateBar, true);
+		// On Mac the shared row fits tabs between the native controls and the page's items.
+		if (transport.app === "webview2") self.contribute(HostNeedsSeparateBar, true);
 		const rail = self.writable<number | null>(null);
 		self.contribute(HostPhoneRail, rail);
 		// Started at once with the theme this browser saw last, not after the person's preference answers: the host
@@ -41,7 +40,7 @@ export default defineFacet((host) => {
 			async () => {
 				// The native apps turn off the trackpad's swipe through the history, so the root's sideways rubber band,
 				// which reset.css keeps for a browser's swipe, would only bounce the whole page (WebKit).
-				if (app) document.documentElement.style.overscrollBehaviorX = "none";
+				if (transport.app !== undefined) document.documentElement.style.overscrollBehaviorX = "none";
 				return new SignedInBridge(
 					transport,
 					(base, left) => {

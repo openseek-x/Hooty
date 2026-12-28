@@ -3048,20 +3048,20 @@
 
 	// plugins/host-bridge/transport.ts
 	function hostTransport() {
-		const channel = appChannel();
-		if (channel !== void 0) return appTransport(channel);
+		const app = appTransport();
+		if (app !== void 0) return app;
 		const parent = crossOriginParent();
 		return parent === void 0 ? void 0 : framedTransport(parent);
 	}
-	function appChannel() {
+	function appTransport() {
 		const page = globalThis;
-		const channel = page.webkit?.messageHandlers?.[HANDLER] ?? page.chrome?.webview;
-		return typeof channel?.postMessage === "function" ? channel : void 0;
-	}
-	function appTransport(channel) {
+		const webkit = page.webkit?.messageHandlers?.[HANDLER];
+		const channel = webkit ?? page.chrome?.webview;
+		if (typeof channel?.postMessage !== "function") return void 0;
 		const send = (message) => channel.postMessage(message);
 		let hidden = false;
 		return {
+			app: webkit ? "webkit" : "webview2",
 			send,
 			depart: () => {
 				hidden = true;

@@ -24,8 +24,8 @@
 // down. A top group is one along the composition's top edge: the first shown child of every stacked split on its way
 // from the root, every child of one side by side (a zoomed group, shown alone, is one too). Up, the bands of the top
 // groups fill the row above their groups, their tabs standing on its bottom edge (tab-bar.module.css). Each top
-// group needs one continuous free span at least as wide as .bandMinimum and the row must fit a tab at the current
-// text size. Otherwise every band stays in its group, so the top edges stay aligned. Only geometry decides, never
+// group needs one continuous free span at least as wide as .bandMinimum (around its centre for a centred band)
+// and the row must fit a tab at the current text size. Otherwise every band stays down. Only geometry decides, never
 // the number or titles of the tabs. One observer follows the root and top groups; the row tells of its own changes
 // (TitleRow.watch). A pane's body takes the row's height away, so a nested layout never reserves it.
 
@@ -320,7 +320,11 @@ function placeBands(
 			const { left, right } = group.getBoundingClientRect();
 			const span = widestFree(free, left, right);
 			if (span === undefined || span.right - span.left < width) break;
-			measured.push({ band, left: span.left - left, right: right - span.right });
+			const clear = { band, left: span.left - left, right: right - span.right };
+			// A wide opening off to one side may still put a centred title under a window button.
+			const centredWidth = right - left - 2 * Math.max(clear.left, clear.right);
+			if (centredWidth < width && getComputedStyle(band).getPropertyValue("--band-align").trim() === "center") break;
+			measured.push(clear);
 		}
 	}
 	const up = bands.size > 0 && measured.length === bands.size;

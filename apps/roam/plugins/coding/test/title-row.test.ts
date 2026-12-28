@@ -329,6 +329,12 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 				if (place === "up") assertUp(seen, `${free} px free`);
 				else assertDown(seen, `${free} px free`);
 			}
+			// The same free width off to one side cannot hold a title centred over its group.
+			await w.page.browser.evaluate(`document.documentElement.style.setProperty("--band-align", "center")`);
+			await setTitlebarArea(w.page.browser, await areaLeaving(w, LEAST_FREE + 1));
+			assertDown(await drawn(w), "the centre is occupied");
+			await setTitlebarArea(w.page.browser, undefined);
+			assertUp(await drawn(w), "the centre is free again");
 			noErrors(w);
 		} finally {
 			await w.close();

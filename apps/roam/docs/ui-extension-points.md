@@ -55,7 +55,7 @@ coding app's), target-api §18 (every component), §19 (registries).
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
 | `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
-| `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
+| `useTitleRow()`, `useTitleRowRegion(element)` | free spans and regions with `extendIntoTitleBar` on desktop web, macOS and in the Radius shell (see [the title bar recipe](recipes.md#i-want-a-control-in-the-windows-title-bar)) | hook |
 | `usePhoneNavigation({ rail, row, notice })` | an app's controls in a phone bar shared with the host | hook |
 | `HostKeepsSignIn`, `HostPhoneRail`, `HostNeedsSeparateBar` | what the page's host says (the host bridge contributes them) | registry |
 | `PageRoot` (`/v1/web/kit`) | the page's root, the chrome's frame: one plugin fills it | registry |
@@ -106,7 +106,7 @@ target-api §20.
 | Name | What | Kind |
 | --- | --- | --- |
 | `PaneLayout` | the pane grid every view places: splits and tab groups, chips on a phone | token |
-| `PaneTabBar` | a group's band of tabs in every grid on a desktop: spread `band` on its root and each tab's `mark` on the tab's | token |
+| `PaneTabBar` | a group's band of tabs in every grid on a desktop: spread `band` on its root and each tab's `mark` on the tab's. Use `--band-align: center` on the band to require free space at the group's centre ([title bar recipe](recipes.md#i-want-a-control-in-the-windows-title-bar)) | token |
 | `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band | token |
 
 ```tsx

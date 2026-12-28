@@ -12,6 +12,8 @@ import { CHANNEL, HANDLER, HOST_EVENT, VERSION } from "./spec/wire.ts";
  * an app); the function it returns stops it.
  */
 export type Transport = {
+	/** The app's web view, absent for a framed page. */
+	readonly app?: "webkit" | "webview2";
 	send(message: PageMessage): void;
 	depart(): void;
 	arrive(): void;
@@ -29,8 +31,8 @@ type Framed = { readonly channel: typeof CHANNEL; readonly message: HostMessage 
 
 /** The page's transport to its host, or `undefined` without a host (a browser tab, a same-origin frame). */
 export function hostTransport(): Transport | undefined {
-	const channel = appChannel();
-	if (channel !== undefined) return appTransport(channel);
+	const app = appTransport();
+	if (app !== undefined) return app;
 	const parent = crossOriginParent();
 	return parent === undefined ? undefined : framedTransport(parent);
 }
@@ -38,24 +40,23 @@ export function hostTransport(): Transport | undefined {
 /** Where the page posts its messages to an app. */
 type Channel = { postMessage(message: unknown): void };
 
-/** The app's channel, if the page is shown by an app: WebKit's handler or WebView2's channel. */
-export function appChannel(): Channel | undefined {
+/** The app's transport, if present: its channel one way, `HOST_EVENT` on `window` the other. */
+function appTransport(): Transport | undefined {
 	// Feature detection: the web view puts the channel there in an app only. An element named `webkit` or `chrome` is
 	// no channel (it has no such member).
 	const page = globalThis as {
 		readonly webkit?: { readonly messageHandlers?: Record<string, Channel | undefined> };
 		readonly chrome?: { readonly webview?: Channel };
 	};
-	const channel = page.webkit?.messageHandlers?.[HANDLER] ?? page.chrome?.webview;
-	return typeof channel?.postMessage === "function" ? channel : undefined;
-}
+	const webkit = page.webkit?.messageHandlers?.[HANDLER];
+	const channel = webkit ?? page.chrome?.webview;
+	if (typeof channel?.postMessage !== "function") return undefined;
 
-/** The app's transport: its channel one way, `HOST_EVENT` on `window` the other. */
-function appTransport(channel: Channel): Transport {
 	const send = (message: PageMessage) => channel.postMessage(message);
 	/** From the document's `depart` until its `arrive`: its visit has ended, and nothing the host sends is taken. */
 	let hidden = false;
 	return {
+		app: webkit ? "webkit" : "webview2",
 		send,
 		depart: () => {
 			hidden = true;

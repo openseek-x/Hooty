@@ -57,7 +57,7 @@ export function usePhoneNavigation({ rail, row, notice }: PhoneNavigation): void
 
 /**
  * Whether the host requires the desktop title bar above the app even when the app asks to share its row. The host
- * bridge contributes `true` for macOS and Windows, not the Radius shell. True once any contribution is.
+ * bridge contributes `true` for Windows. True once any contribution is.
  */
 export const HostNeedsSeparateBar = chromeWeb.registry<boolean, boolean>("host-needs-separate-bar", { version: 1 });
 

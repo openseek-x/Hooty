@@ -39,7 +39,7 @@
 | `back-in.ts` | 手机远程打开时，浏览器清了数据后自己重新登录、回到原来的页面 |
 | `messages.ts` | 上面这些的中英文 |
 | `theme.module.css` | 颜色、字、圆角和猫头鹰、字标的深浅色切换。字标 `logo-day.svg`、`logo-night.svg` 来自 `branding/Hooty-Logo.svg` 和 `branding/Hooty-Logo-Dark.svg` |
-| `shell.module.css` | 侧边栏、顶上、手机标签和抽屉 |
+| `shell.module.css` | 侧边栏、顶栏、手机标签和抽屉。桌面共享顶栏时，单独的会话名在对话分栏中与输入框居中对齐，长标题省略，给加号和窗口拖动留空。收起侧栏时保留读屏标题和工作状态，只显示一次会话名。标签与顶栏合并时，折叠侧栏顶部与顶栏同色、无分隔线。多个标签仍按原顺序排列 |
 | `chat.module.css` | 新会话、对话、输入框 |
 | `pages.module.css` | 主页和导览字标、编程和指南针图标、Hooty 云标志，以及看文件、设置、菜单、弹窗、按钮和提问卡 |
 

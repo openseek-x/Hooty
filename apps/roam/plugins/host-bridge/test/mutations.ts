@@ -9,6 +9,14 @@ const H = "plugins/host-bridge";
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "Mac sessions share the native toolbar",
+		file: `${H}/web.tsx`,
+		find: 'if (transport.app === "webview2")',
+		replace: "if (transport.app !== undefined)",
+		tests: [`${H}/test/safe-areas.test.ts`],
+		fails: "Mac tabs share the toolbar",
+	},
+	{
 		rule: "appearance changes are reported once in an answered visit",
 		file: `${H}/handshake.ts`,
 		find: "if (this.#appearance === this.#toldAppearance) return;",

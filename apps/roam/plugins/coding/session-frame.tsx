@@ -9,7 +9,7 @@
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
 // coding app's own session screen has not: the rail shows where it is, and while the rail is out of view the window's
 // title bar names the session (`SessionTitle`). Only the app's own screen sets `extendIntoTitleBar`.
-// In native windows the grid always starts below the bar.
+// On Windows the grid always starts below the bar.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import { Me, type SessionId } from "@earendil-works/pi-roam/v1";
