@@ -98,7 +98,7 @@ import Testing
 		#expect(NamedPiLine.gone(name: "dev").words == "dev isn't on this Mac any more.")
 		#expect(NamedPiLine.offline(name: "studio").words == "studio is offline.")
 		#expect(NamedPiLine.waiting(name: "studio").words == "Waiting for studio…")
-		#expect(NamedPiLine.notInAccount(name: "studio").words == "studio isn't in your Radius account.")
+		#expect(NamedPiLine.notInAccount(name: "studio").words == "studio isn't in your Hooty Cloud account.")
 		#expect(
 			NamedPiLine.signedOut(
 				title: "Radius",

@@ -382,6 +382,8 @@ export { SessionAccess } from "./shared/session-access.ts";
 
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {
+	/** The installed Hooty command targeting this instance, absent outside the Mac app. */
+	readonly hootyCommand?: string | undefined;
 	/**
 	 * The config files (target §28): `pi.json`'s state, a declared file's state and follow by its definition, the fence
 	 * and reports by its name, reconciliation, `check` and the reports `pi-roam config` shows.

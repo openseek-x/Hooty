@@ -80,10 +80,10 @@ function landedIn(path: string, label: string): boolean {
 	if (label.endsWith("/")) return false;
 	// A subject's path is full (its schema, checked before a chip is drawn): it always comes apart.
 	const names = pathParts(path)!.names;
-	// The uploads folder's last names (pi-env's `EnvPaths.uploads`): `Pi/uploads` on macOS and Windows, `pi/uploads`
-	// elsewhere.
+	// The uploads folder's last names (pi-env's `EnvPaths.uploads`): `Hooty/uploads` in the Mac app, `Pi/uploads`
+	// on macOS and Windows, `pi/uploads` elsewhere.
 	const at = names.length - 4;
-	return at >= 0 && (names[at] === "Pi" || names[at] === "pi") && names[at + 1] === "uploads";
+	return at >= 0 && (names[at] === "Hooty" || names[at] === "Pi" || names[at] === "pi") && names[at + 1] === "uploads";
 }
 
 /**

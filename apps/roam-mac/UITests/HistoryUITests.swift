@@ -57,7 +57,7 @@ final class HistoryUITests: XCTestCase {
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
 		// The bar's order: the window buttons, Back and Forward, Home, the switcher.
-		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		let switcher = window.descendants(matching: .any)["Switch Hooty Instance"].firstMatch
 		XCTAssertTrue(back.waitForExistence(timeout: 10) && switcher.exists && home.exists)
 		XCTAssertLessThan(window.buttons[XCUIIdentifierCloseWindow].frame.maxX, back.frame.minX)
 		XCTAssertLessThan(back.frame.maxX, forward.frame.maxX)

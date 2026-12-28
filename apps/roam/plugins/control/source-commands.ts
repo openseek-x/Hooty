@@ -25,7 +25,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { type PluginSources, ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { sourceAnswer, sourceRowLines } from "./answer.ts";
+import { restartBy, sourceAnswer, sourceRowLines } from "./answer.ts";
 import { type InstallAnswer, SOURCE_TEXT, type SourceRow, type SourcesChanged } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import { SourcesObject } from "./sources-object.ts";
@@ -48,9 +48,6 @@ const SourceArgs = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) });
 /** An update's arguments: one source, or every source with an update (none given). */
 const UpdateArgs = obj({ source: opt(SOURCE_TEXT), base: opt(SOURCE_TEXT) });
 
-/** What `pi-roam restart` is to a change's lines: what applies a restart it needs. */
-const RESTART_BY = "pi-roam restart";
-
 /** Serves the plugin source commands on `host`, one object per command. */
 export function serveSourceCommands(host: FacetHost<PiRoamPrincipal>): void {
 	command(host, "plugin-look-up", async (sources, args, ctx) => {
@@ -61,7 +58,7 @@ export function serveSourceCommands(host: FacetHost<PiRoamPrincipal>): void {
 		const { ticket } = checked(CancelArgs, args);
 		return json(await sources.cancel({ ticket }, ctx));
 	});
-	command(host, "plugin-install", async (sources, args, ctx) => {
+	command(host, "plugin-install", async (sources, args, ctx, cli) => {
 		const given = checked(InstallArgs, args);
 		const answer =
 			given.kind === "ticket"
@@ -74,23 +71,31 @@ export function serveSourceCommands(host: FacetHost<PiRoamPrincipal>): void {
 						},
 						ctx,
 					);
-		return answered(answer);
+		return answered(cli, answer);
 	});
-	command(host, "plugin-remove", async (sources, args, ctx, request) => {
+	command(host, "plugin-remove", async (sources, args, ctx, cli, request) => {
 		const { source, base } = checked(SourceArgs, args);
-		return answered(await sources.removeSource({ source: await keyOf(sources, request, source, base, ctx) }, ctx));
+		return answered(
+			cli,
+			await sources.removeSource({ source: await keyOf(sources, request, source, base, ctx) }, ctx),
+		);
 	});
-	command(host, "plugin-update", async (sources, args, ctx, request) => {
+	command(host, "plugin-update", async (sources, args, ctx, cli, request) => {
 		const { source, base } = checked(UpdateArgs, args);
-		if (source === undefined) return answered(await sources.update({}, ctx));
-		return answered(await sources.update({ source: await keyOf(sources, request, source, base, ctx) }, ctx));
+		if (source === undefined) return answered(cli, await sources.update({}, ctx));
+		return answered(cli, await sources.update({ source: await keyOf(sources, request, source, base, ctx) }, ctx));
 	});
-	command(host, "plugin-retry", async (sources, args, ctx, request) => {
+	command(host, "plugin-retry", async (sources, args, ctx, cli, request) => {
 		const { source, base } = checked(SourceArgs, args);
-		return answered(await sources.retrySource({ source: await keyOf(sources, request, source, base, ctx) }, ctx));
+		return answered(
+			cli,
+			await sources.retrySource({ source: await keyOf(sources, request, source, base, ctx) }, ctx),
+		);
 	});
-	command(host, "plugin-check-updates", async (sources, _args, ctx) => listed(await sources.checkUpdates({}, ctx)));
-	command(host, "plugin-sources", async (sources, _args, ctx) => listed(await sources.list({}, ctx)));
+	command(host, "plugin-check-updates", async (sources, _args, ctx, cli) =>
+		listed(cli, await sources.checkUpdates({}, ctx)),
+	);
+	command(host, "plugin-sources", async (sources, _args, ctx, cli) => listed(cli, await sources.list({}, ctx)));
 }
 
 /** The sources object as a command holds it. */
@@ -108,13 +113,22 @@ type Request = PluginSources["request"];
 function command(
 	host: FacetHost<PiRoamPrincipal>,
 	name: string,
-	run: (sources: Sources, args: JsonValue | undefined, context: Context, request: Request) => Promise<JsonValue>,
+	run: (
+		sources: Sources,
+		args: JsonValue | undefined,
+		context: Context,
+		cli: string | undefined,
+		request: Request,
+	) => Promise<JsonValue>,
 ): void {
 	contribute(host, controlPlugin.id(name), (self) => {
 		const sources = sourcesOf(self);
 		const runtime = self.registry(ServerRuntime);
 		const request: Request = (text, base) => runtime.value.plugins.sources.request(text, base);
-		self.contribute(ServerCommands, { name, run: (context, args) => run(sources, args, context, request) });
+		self.contribute(ServerCommands, {
+			name,
+			run: (context, args) => run(sources, args, context, runtime.value.hootyCommand, request),
+		});
 	});
 }
 
@@ -145,13 +159,13 @@ function checked<S extends Schema>(schema: S, args: JsonValue | undefined): Stat
 }
 
 /** A change's answer with its lines and whether it failed, as the command prints it. */
-function answered(answer: InstallAnswer | SourcesChanged): JsonValue {
-	return json({ ...answer, ...sourceAnswer(answer, RESTART_BY) });
+function answered(cli: string | undefined, answer: InstallAnswer | SourcesChanged): JsonValue {
+	return json({ ...answer, ...sourceAnswer(answer, restartBy(cli)) });
 }
 
 /** The rows as `pi-roam plugin sources --json` prints them, with the lines it prints otherwise. */
-function listed(rows: readonly SourceRow[]): JsonValue {
-	return json({ v: 1, sources: rows, lines: sourceRowLines(rows) });
+function listed(cli: string | undefined, rows: readonly SourceRow[]): JsonValue {
+	return json({ v: 1, sources: rows, lines: sourceRowLines(rows, cli) });
 }
 
 /** `value` as the socket carries it: the schemas' values are JSON (their optional fields' `undefined` is TypeScript's). */

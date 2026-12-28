@@ -76,6 +76,6 @@ async function foldersOf({ env, home, folder }: Where, context: Context): Promis
 	const join = async (parts: string[]) => answered(await env.joinPath(parts, context));
 	return [
 		{ path: await join([folder, ".pi", "prompts"]), source: "project" },
-		{ path: await join([home, ".config", "pi", "prompts"]), source: "user" },
+		{ path: await join([home, ".config", "hooty", "prompts"]), source: "user" },
 	];
 }

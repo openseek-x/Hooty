@@ -2,16 +2,10 @@
 // 换完意思不对的才单独重写。英文是各插件自带的，不在译文里，所以只把换过的句子盖上去（`override`）。
 
 import type { Translation } from "@earendil-works/pi-roam/v1";
-import { messages as auth } from "@earendil-works/pi-roam/v1/auth";
-import { messages as backup } from "@earendil-works/pi-roam/v1/backup";
-import { messages as home } from "@earendil-works/pi-roam/v1/home";
-import { messages as onboarding } from "@earendil-works/pi-roam/v1/onboarding";
-import { messages as ports } from "@earendil-works/pi-roam/v1/ports";
-import { messages as providers } from "@earendil-works/pi-roam/v1/providers";
-import { messages as radius } from "@earendil-works/pi-roam/v1/radius";
 import type { PluginTextsEntry } from "@earendil-works/pi-roam/v1/web";
 import { renamed, type Words } from "./hooty.ts";
 import type { LanguageTexts } from "./languages.ts";
+import { sources } from "./sources.ts";
 
 const CLOUD = "Hooty Cloud";
 
@@ -20,6 +14,18 @@ const ENGLISH: Words = {
 	path: ["Global → Radius connection", "Settings → Hooty Cloud"],
 	about: "Sign in to Hooty Cloud to open this computer from your phone anywhere, work on other machines from here and let AI publish links to files.",
 	rewritten: {
+		"pi.backup": {
+			notSupervised:
+				"This instance runs in the foreground and cannot restart after a restore. Start it in the background before restoring.",
+		},
+		"pi.chrome": {
+			policyCheck: "Use the config check subcommand for this instance to see details.",
+			ownFolderOff: (origin) => `Device policy (${origin}) prevents your plugin folders from loading.`,
+		},
+		"pi.providers": {
+			keptPending:
+				"This entry in models.json is inactive. Use the config check subcommand for this instance to see why.",
+		},
 		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Allow remote access to Hooty" },
 		"pi.onboarding": {
 			anywhereText:
@@ -52,6 +58,18 @@ const GERMAN: Words = {
 	path: ["Global → Radius-Verbindung", "Einstellungen → Hooty Cloud"],
 	about: "Melde dich bei Hooty Cloud an, um diesen Computer von überall mit dem Handy zu öffnen, von hier aus auf anderen Rechnern zu arbeiten und die KI Links zu Dateien veröffentlichen zu lassen.",
 	rewritten: {
+		"pi.backup": {
+			notSupervised:
+				"Diese Instanz läuft im Vordergrund und kann nach der Wiederherstellung nicht neu starten. Starte sie zuerst im Hintergrund.",
+		},
+		"pi.chrome": {
+			policyCheck: "Details zeigt der Unterbefehl config check für diese Instanz.",
+			ownFolderOff: (origin) => `Die Geräterichtlinie (${origin}) verhindert das Laden deiner Plugin-Ordner.`,
+		},
+		"pi.providers": {
+			keptPending:
+				"Dieser Eintrag in models.json ist nicht aktiv. Der Unterbefehl config check für diese Instanz zeigt den Grund.",
+		},
 		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Fernzugriff auf Hooty erlauben" },
 		"pi.onboarding": {
 			anywhereText:
@@ -82,6 +100,19 @@ const JAPANESE: Words = {
 	path: ["グローバル → Radius接続", "設定 → Hooty Cloud"],
 	about: "Hooty Cloudにサインインすると、スマートフォンでどこからでもこのコンピューターを開いたり、ここから別のマシンで作業したり、AIにファイルのリンクを公開させたりできます。",
 	rewritten: {
+		"pi.backup": {
+			notSupervised:
+				"このインスタンスはフォアグラウンドで実行中のため、復元後に自動で再起動できません。バックグラウンドで起動してから復元してください。",
+		},
+		"pi.chrome": {
+			policyCheck: "このインスタンスの config check サブコマンドで詳細を確認できます。",
+			ownFolderOff: (origin) =>
+				`デバイスポリシー（${origin}）により、自分のプラグインフォルダーは読み込まれません。`,
+		},
+		"pi.providers": {
+			keptPending:
+				"models.json のこの項目は有効になっていません。このインスタンスの config check サブコマンドで原因を確認してください。",
+		},
 		"pi.home": { heroLabel: (line) => `Hooty：${line}`, openAnywhere: "Hooty へのリモートアクセスを許可" },
 		"pi.onboarding": {
 			anywhereText:
@@ -112,6 +143,18 @@ const KOREAN: Words = {
 	path: ["전역 → Radius 연결", "설정 → Hooty Cloud"],
 	about: "Hooty Cloud에 로그인하면 어디서든 휴대폰으로 이 컴퓨터를 열고, 여기서 다른 머신으로 작업하고, AI가 파일 링크를 게시하게 할 수 있습니다.",
 	rewritten: {
+		"pi.backup": {
+			notSupervised:
+				"이 인스턴스는 포그라운드에서 실행 중이므로 복원 후 자동으로 다시 시작할 수 없습니다. 백그라운드에서 시작한 뒤 복원하세요.",
+		},
+		"pi.chrome": {
+			policyCheck: "이 인스턴스의 config check 하위 명령으로 자세한 내용을 확인하세요.",
+			ownFolderOff: (origin) => `기기 정책(${origin})에 따라 내 플러그인 폴더를 불러오지 않습니다.`,
+		},
+		"pi.providers": {
+			keptPending:
+				"models.json의 이 항목은 적용되지 않았습니다. 이 인스턴스의 config check 하위 명령으로 원인을 확인하세요.",
+		},
 		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Hooty 원격 접근 허용" },
 		"pi.onboarding": {
 			// “Pi Roam”以辅音结尾，“Hooty”以元音结尾，助词要跟着变。
@@ -142,6 +185,19 @@ const SPANISH: Words = {
 	path: ["Global → Conexión con Radius", "Ajustes → Hooty Cloud"],
 	about: "Inicia sesión en Hooty Cloud para abrir este equipo desde el teléfono en cualquier lugar, trabajar aquí con otros equipos y dejar que la IA publique enlaces a archivos.",
 	rewritten: {
+		"pi.backup": {
+			notSupervised:
+				"Esta instancia se ejecuta en primer plano y no podrá reiniciarse tras la restauración. Iníciala en segundo plano antes de restaurar.",
+		},
+		"pi.chrome": {
+			policyCheck: "Consulta los detalles con el subcomando config check de esta instancia.",
+			ownFolderOff: (origin) =>
+				`La política del dispositivo (${origin}) impide cargar tus carpetas de complementos.`,
+		},
+		"pi.providers": {
+			keptPending:
+				"Esta entrada de models.json no está activa. Usa el subcomando config check de esta instancia para ver el motivo.",
+		},
 		"pi.home": { heroLabel: (line) => `Hooty: ${line}`, openAnywhere: "Permitir el acceso remoto a Hooty" },
 		"pi.onboarding": {
 			anywhereText:
@@ -172,6 +228,19 @@ const FRENCH: Words = {
 	path: ["Global → Connexion Radius", "Paramètres → Hooty Cloud"],
 	about: "Connectez-vous à Hooty Cloud pour ouvrir cet ordinateur depuis votre téléphone où que vous soyez, travailler ici sur d’autres machines et laisser l’IA publier des liens vers des fichiers.",
 	rewritten: {
+		"pi.backup": {
+			notSupervised:
+				"Cette instance fonctionne au premier plan et ne pourra pas redémarrer après la restauration. Lancez-la en arrière-plan avant de restaurer.",
+		},
+		"pi.chrome": {
+			policyCheck: "Utilisez la sous-commande config check de cette instance pour en savoir plus.",
+			ownFolderOff: (origin) =>
+				`La stratégie de l’appareil (${origin}) empêche le chargement de vos dossiers de plugins.`,
+		},
+		"pi.providers": {
+			keptPending:
+				"Cette entrée de models.json est inactive. Utilisez la sous-commande config check de cette instance pour savoir pourquoi.",
+		},
 		"pi.home": { heroLabel: (line) => `Hooty\u00a0: ${line}`, openAnywhere: "Autoriser l’accès à distance à Hooty" },
 		"pi.onboarding": {
 			anywhereText:
@@ -203,13 +272,10 @@ export const hootyKorean = (texts: LanguageTexts) => renamed(texts, KOREAN);
 export const hootySpanish = (texts: LanguageTexts) => renamed(texts, SPANISH);
 export const hootyFrench = (texts: LanguageTexts) => renamed(texts, FRENCH);
 
-/** 写着 Radius 的英文目录，和要换名字的登录句子。漏了哪个，`test/hooty.test.ts` 会报出来。 */
-const BRANDED = [auth, backup, home, onboarding, ports, providers, radius];
-
 /** 英文里换过的句子和插件介绍。没换的不写，页面照用插件自带的。 */
 export const hootyEnglish: { readonly catalogs: readonly Translation[]; readonly pluginTexts: PluginTextsEntry } =
 	(() => {
-		const own = BRANDED.map((messages): Translation => {
+		const own = sources.map(({ messages }): Translation => {
 			const { namespace, locale, messages: texts } = messages.translations[0]!;
 			return { namespace, locale, messages: texts };
 		});

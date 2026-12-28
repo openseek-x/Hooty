@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import {
 	type ExecutionEnv,
+	envPathsOn,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	OneThing,
@@ -38,8 +39,8 @@ import {
 	scratchRootOf,
 } from "../contract.server.ts";
 import { Machine, type MachineId, ThisDevice } from "../contract.ts";
+import { deviceUploads } from "../local-mode.ts";
 import environmentsServer from "../server.ts";
-import { deviceUploads } from "../this-device.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -120,12 +121,23 @@ async function parentOf(env: ExecutionEnv): Promise<number> {
 }
 
 describe("This device's host", () => {
+	it("keeps the installed app's uploads and scratch separate from Pi and outside each instance", () => {
+		const home = "/Users/test";
+		const root = `${home}/Library/Application Support`;
+		assert.equal(deviceUploads(envPathsOn, "darwin", {}, home, home), `${root}/Pi/uploads`);
+		for (const cli of ["hooty", "hooty --instance work"]) {
+			const uploads = deviceUploads(envPathsOn, "darwin", {}, home, home, cli);
+			assert.equal(uploads, `${root}/Hooty/uploads`);
+			assert.equal(scratchRootOf({ uploads }), `${root}/Hooty/scratch`);
+		}
+	});
+
 	it("keeps scratch in a substituted Windows home even when the profile sets LOCALAPPDATA", () => {
 		const profile = "C:\\Users\\Ann";
 		const env = { LOCALAPPDATA: "D:\\Local" };
-		const uploads = deviceUploads("win32", env, "C:\\test\\home", profile);
+		const uploads = deviceUploads(envPathsOn, "win32", env, "C:\\test\\home", profile);
 		assert.equal(scratchRootOf({ uploads }), "C:\\test\\home\\AppData\\Local\\Pi\\scratch");
-		assert.equal(deviceUploads("win32", env, profile, profile), "D:\\Local\\Pi\\uploads");
+		assert.equal(deviceUploads(envPathsOn, "win32", env, profile, profile), "D:\\Local\\Pi\\uploads");
 	});
 
 	it("hides Pi's data and state folders as This device spells them: a link to one, its target", async () => {

@@ -7,7 +7,7 @@
 import { contribute, defineFacet, SwitchRequest } from "@earendil-works/pi-roam/v1";
 import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { serveAgentPlugins } from "./agent-plugins.ts";
-import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./answer.ts";
+import { applyAnswer, configAnswer, restartBy, type SwitchHints, switchAnswer } from "./answer.ts";
 import { serveNewPluginCommand } from "./new-plugin.ts";
 import { controlPlugin } from "./plugin.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
@@ -22,10 +22,9 @@ import { serveSourcesStore } from "./sources-store.ts";
  * What `pi-roam plugin on|off` says to change in the command a refusal answered: the names to add, or `--only`; never a
  * whole command, which would lose the caller's `--pi` or `--dir`. And what restarts.
  */
-const COMMAND_HINTS: Omit<SwitchHints, "named"> = {
+const COMMAND_HINTS: Omit<SwitchHints, "named" | "restartBy"> = {
 	also: (_named, more) => `add ${more.join(" ")} to the command`,
 	alone: "add --only to the command",
-	restartBy: "pi-roam restart",
 };
 
 export default defineFacet((host) => {
@@ -50,7 +49,11 @@ export default defineFacet((host) => {
 			run: async (ctx) => {
 				const before = runtime.value.plugins.rows();
 				const { record } = await runtime.value.apply(ctx);
-				return applyAnswer(record, "pi-roam restart", namedBy(runtime.value.plugins.rows(), before));
+				return applyAnswer(
+					record,
+					restartBy(runtime.value.hootyCommand),
+					namedBy(runtime.value.plugins.rows(), before),
+				);
 			},
 		});
 	});
@@ -84,7 +87,11 @@ export default defineFacet((host) => {
 				const before = runtime.value.plugins.rows();
 				const answer = await runtime.value.plugins.change({ kind: "switch", request }, ctx);
 				const named = namedBy(runtime.value.plugins.rows(), before);
-				return switchAnswer(request, await switchedAnswer(runtime.value, answer, ctx), { ...COMMAND_HINTS, named });
+				return switchAnswer(request, await switchedAnswer(runtime.value, answer, ctx), {
+					...COMMAND_HINTS,
+					named,
+					restartBy: restartBy(runtime.value.hootyCommand),
+				});
 			},
 		});
 	});

@@ -115,18 +115,18 @@ export default defineFacet((host, self) => {
 		seed: "Plugin tools",
 	});
 	contribute(host, controlPlugin.id("agent"), (self) => {
-		const session = self.registry(WorkerRuntime).value.session;
+		const { session, hootyCommand: cli = "pi-roam" } = self.registry(WorkerRuntime).value;
 		switchedTools(
 			self,
 			PluginToolsKind,
 			[
-				applyTool(session),
-				restartTool(session),
-				configTool(session),
+				applyTool(session, cli),
+				restartTool(session, cli),
+				configTool(session, cli),
 				errorsTool(session),
-				listTool(session),
-				switchTool(session),
-				...sourceTools(session),
+				listTool(session, cli),
+				switchTool(session, cli),
+				...sourceTools(session, cli),
 				newTool(session),
 			],
 			{
@@ -140,12 +140,12 @@ export default defineFacet((host, self) => {
 });
 
 /** `apply`: the base's one apply path, as `pi-roam apply` runs it; the record as the answer. */
-function applyTool(session: SessionId) {
+function applyTool(session: SessionId, cli: string) {
 	return defineTool({
 		name: APPLY_TOOL,
 		description:
 			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
-			"one too), as `pi-roam apply` does; the pages get the new web scripts published and load them after this call " +
+			`one too), as \`${cli} apply\` does; the pages get the new web scripts published and load them after this call ` +
 			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
 			"the Plugins page and in the server log); errors a page hits later while it runs (a view throwing, a " +
 			`handler, a promise) are not in this answer: read them with ${ERRORS_TOOL} after a change to page code. ` +
@@ -197,7 +197,7 @@ function applyTool(session: SessionId) {
  * answered at once would let the run go on into the closing server (a model request failing on its closed link)
  * instead of after the restart. Refused at the ask where the checkout would not start (`restartSupervised`).
  */
-function restartTool(session: SessionId) {
+function restartTool(session: SessionId, cli: string) {
 	return defineTool({
 		name: RESTART_TOOL,
 		description:
@@ -211,7 +211,7 @@ function restartTool(session: SessionId) {
 			"server stops and starts again at once, this session's worker with it; your run continues after the " +
 			"restart, and this call answers then (`{ restarted: true }`). Should a start still die before it serves, " +
 			"its supervisor starts it again a few times (about 30 s); the answer then says how many starts failed and " +
-			"where the log is. Only where a supervisor runs the server (`pi-roam start`): refused otherwise, with why. " +
+			`where the log is. Only where a supervisor runs the server (\`${cli} start\`): refused otherwise, with why. ` +
 			"Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ restarted: lit(true) }),
@@ -246,12 +246,12 @@ function restartTool(session: SessionId) {
  * Pi's own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and
  * the owners' reports waited for. Nothing of a credential is in it.
  */
-function configTool(session: SessionId) {
+function configTool(session: SessionId, cli: string) {
 	return defineTool({
 		name: CONFIG_TOOL,
 		description:
 			"Reads the server's config files (pi.json, mcp.json, models.json, keybindings.json and the plugins' own), as " +
-			"`pi-roam config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
+			`\`${cli} config\` prints them: per file its layers (device policy, this Pi), where each source's chain of links ` +
 			"ends, the values its file lets show (others as `(set)`), its problems (a file that doesn't parse, an owner " +
 			"or mode refused), and each owner's entries (applied, not applied, waiting, held, next start) with why. " +
 			"Answers why a setting is what it is (for example why `bash` is off: the coding tools' entry says). `check: " +
@@ -310,11 +310,11 @@ function errorsTool(session: SessionId) {
 }
 
 /** `list`: every listed plugin as `pi-roam plugin list --json` prints it. */
-function listTool(session: SessionId) {
+function listTool(session: SessionId, cli: string) {
 	return defineTool({
 		name: LIST_TOOL,
 		description:
-			"Lists Pi's plugins as `pi-roam plugin list --json` prints them: per plugin its `name`, `title`, `description`, " +
+			`Lists Pi's plugins as \`${cli} plugin list --json\` prints them: per plugin its \`name\`, \`title\`, \`description\`, ` +
 			"`origin` (earendil, installed, yours), its `switch` (`required`; `free` with `on` and whether the app or the " +
 			"manifest's default set it; `locked` with `on` and what locks it: pi.json, the device policy, or the base; " +
 			"`null` for a refused or shadowed folder), its `state` (off, off_pending: off but not removed everywhere " +
@@ -343,11 +343,11 @@ const TOOL_HINTS: SwitchHints = {
  * refusal (nothing written) and a switch not delivered everywhere yet are error results, the answer still their value;
  * the text says what to send instead (the plugins it needs, or `others: "leave"`).
  */
-function switchTool(session: SessionId) {
+function switchTool(session: SessionId, cli: string) {
 	return defineTool({
 		name: SWITCH_TOOL,
 		description:
-			"Turns plugins on or off (`on`), as the Plugins page's switch and `pi-roam plugin on|off` do: written, then " +
+			`Turns plugins on or off (\`on\`), as the Plugins page's switch and \`${cli} plugin on|off\` do: written, then ` +
 			"rolled out to the server, every session's worker and the pages. The switch is checked whole first: a " +
 			"plugin required, locked (pi.json, the device policy, the base) or unknown refuses it, and so does a " +
 			"plugin other plugins need (turning off) or one needing plugins that are off (turning on): name them too, " +
@@ -378,7 +378,7 @@ function switchTool(session: SessionId) {
 }
 
 /** The plugin sources' tools: two that read (replay safe) and four that change what runs (not). */
-function sourceTools(session: SessionId) {
+function sourceTools(session: SessionId, cli: string) {
 	/** Runs `call` on the session's `pi.control.agent-plugins` in `context`. */
 	const agents = <T>(
 		call: (ref: Reference<typeof AgentPlugins>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
@@ -387,7 +387,7 @@ function sourceTools(session: SessionId) {
 	/** The rows as a tool answers them: whole, with their lines as the text. */
 	const listed = (rows: readonly SourceRow[]) => ({
 		structuredOutput: { sources: rows } as { sources: SourceRow[] } & { [key: string]: JsonValue },
-		output: [{ type: "text" as const, text: sourceRowLines(rows).join("\n") || "No plugin sources." }],
+		output: [{ type: "text" as const, text: sourceRowLines(rows, cli).join("\n") || "No plugin sources." }],
 	});
 	/** A change as a tool answers it: the answer whole, its lines as the text, an error result when it failed. */
 	const changed = <T extends InstallAnswer | SourcesChanged>(answer: T) => {

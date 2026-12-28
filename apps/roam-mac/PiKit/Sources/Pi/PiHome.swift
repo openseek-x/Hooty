@@ -8,10 +8,21 @@ struct PiHome {
 
 	private static let devFolder = ".hooty-dev"
 	private let isolated: Bool
+	let production: Bool
+
+	var instances: String {
+		production ? "Library/Application Support/Hooty/instances" : "Library/Application Support/Pi/pis"
+	}
+	var runtime: URL {
+		directory.appending(
+			path: production ? "Library/Application Support/Hooty/runtime" : "Library/Application Support/Pi/runtime",
+			directoryHint: .isDirectory)
+	}
 	let directory: URL
 
 	/// 预览和 UI 测试已经指定了独立目录，必须能找到测试先启动的 Pi。
 	init(home: URL, bundleID: String?, fixedHome: String?) {
+		production = bundleID == "com.hooty.app" || bundleID == "com.hooty.app.local"
 		isolated = bundleID == "com.hooty.app.dev" && fixedHome?.isEmpty != false
 		directory = isolated ? home.appending(path: Self.devFolder, directoryHint: .isDirectory) : home
 	}
@@ -23,6 +34,7 @@ struct PiHome {
 
 	/// 复制给终端的命令也要指向开发环境，只拼入固定的目录名。
 	var command: String {
-		isolated ? "HOME=\"$HOME/\(Self.devFolder)\" pi-roam" : "pi-roam"
+		if production { return "hooty" }
+		return isolated ? "HOME=\"$HOME/\(Self.devFolder)\" pi-roam" : "pi-roam"
 	}
 }

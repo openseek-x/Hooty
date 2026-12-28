@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { NewPluginAnswer } from "./agent-contract.ts";
-import { sourceAnswer } from "./answer.ts";
+import { restartBy, sourceAnswer } from "./answer.ts";
 import { controlPlugin } from "./plugin.ts";
 import { SourcesObject } from "./sources-object.ts";
 
@@ -63,9 +63,6 @@ export async function makeAndInstall(
 	};
 }
 
-/** What `pi-roam plugin new` names as what applies a restart. */
-const RESTART_BY = "pi-roam restart";
-
 /**
  * Serves the command `plugin-new` (`pi-roam plugin new` with a Pi running): its arguments checked, the answer whole.
  */
@@ -80,7 +77,13 @@ export function serveNewPluginCommand(host: FacetHost<PiRoamPrincipal>): void {
 				const wrong = checkValue(NewPluginArgs, args);
 				if (wrong !== undefined) throw invalid("args", `control: ${wrong}`);
 				// Checked against `NewPluginArgs` just now.
-				const answer = await makeAndInstall(args as NewPluginArgs, runtime.value, sources, RESTART_BY, ctx);
+				const answer = await makeAndInstall(
+					args as NewPluginArgs,
+					runtime.value,
+					sources,
+					restartBy(runtime.value.hootyCommand),
+					ctx,
+				);
 				// An answer is JSON by its schema; its optional fields' `undefined` is TypeScript's alone.
 				return answer as unknown as JsonValue;
 			},

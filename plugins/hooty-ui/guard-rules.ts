@@ -108,6 +108,11 @@ const RULES: Readonly<Record<string, Rule>> = {
 	terraform: when("send", has("apply", "destroy")),
 	kubectl: when("send", has("delete", "apply", "scale", "drain", "replace", "patch")),
 	osascript: "app",
+	hooty: when("self", (args) => {
+		// 裸命令会启动服务。实例名可以叫 status，不能把它当成只读子命令。
+		const at = args[0] === "--instance" || args[0] === "--pi" ? 2 : /^--(?:instance|pi)=/.test(args[0] ?? "") ? 1 : 0;
+		return !["--help", "--version", "status", "list", "paths", "config"].includes(args[at] ?? "start");
+	}),
 	"pi-roam": when("self", (args) => !["status", "list", "paths", "config"].includes(verb(args) ?? "status")),
 	find: (args) => {
 		if (args.includes("-delete")) return "delete";

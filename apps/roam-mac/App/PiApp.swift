@@ -19,8 +19,9 @@ import SwiftUI
 enum Main {
 	static func main() {
 		#if HOOTY_LOCAL_PREVIEW
-		PreviewSession.prepare()
+			PreviewSession.prepare()
 		#endif
+		HootyCLI.execIfAsked()
 		PiEnvAgent.execIfAsked()
 		PiApp.main()
 	}

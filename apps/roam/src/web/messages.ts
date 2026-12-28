@@ -8,12 +8,12 @@ import { defineMessages } from "@earendil-works/chord";
 export const messages = defineMessages("pi.page", {
 	en: {
 		signedOut: "Signed out",
-		signInHere: "Open a sign-in link to use Pi here.",
-		ownerLink: "On the computer Pi runs on, the command pi-roam login makes a new sign-in link.",
-		tooOld: "This browser is too old for Pi Roam",
-		updateBrowser: "Open Pi Roam in a current Chrome, Safari or Firefox, or update this browser.",
-		noRoot: "Pi's page couldn't load its frame",
+		signInHere: "Open a sign-in link to use Hooty here.",
+		ownerLink: "On the computer running this instance, use its login command to make a new sign-in link.",
+		tooOld: "This browser is too old for Hooty",
+		updateBrowser: "Open Hooty in a current Chrome, Safari or Firefox, or update this browser.",
+		noRoot: "Hooty couldn't load the page",
 		noRootRepair:
-			"On the computer Pi runs on, pi-roam status and the server's log say what failed. Fix it, run pi-roam apply, then reload this page.",
+			"Check this instance's status and server log on the computer running Hooty. Fix the problem, apply the changes and reload this page.",
 	},
 });

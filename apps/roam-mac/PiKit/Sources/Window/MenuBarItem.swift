@@ -208,7 +208,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		let radius = models.radius
 		let header = NSMenuItem.sectionHeader(title: source.title)
 		guard case .signedIn(let organization) = radius.account else {
-			let signIn = ActionItem(String(localized: "Sign In to Radius…", bundle: .module)) { [signIn] in
+			let signIn = ActionItem(String(localized: "Sign In to Hooty Cloud…", bundle: .module)) { [signIn] in
 				signIn(radius.signIn)
 			}
 			signIn.isEnabled = radius.account == .signedOut
@@ -216,10 +216,10 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		}
 		// The organization alone, not the person.
 		let account = NSMenuItem(
-			title: String(localized: "Signed in to Radius · \(organization)", bundle: .module), action: nil,
+			title: String(localized: "Signed in to Hooty Cloud · \(organization)", bundle: .module), action: nil,
 			keyEquivalent: "")
 		account.isEnabled = false
-		let signOut = ActionItem(String(localized: "Sign Out of Radius", bundle: .module)) { radius.signOut() }
+		let signOut = ActionItem(String(localized: "Sign Out of Hooty Cloud", bundle: .module)) { radius.signOut() }
 		return [header, account] + listed(source) + [signOut]
 	}
 
@@ -229,8 +229,8 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		var items: [NSMenuItem] = []
 		let line: String? =
 			switch source.listing {
-			case .loading: String(localized: "Looking for Pis…", bundle: .module)
-			case .failed: String(localized: "Couldn't list the Pis.", bundle: .module)
+			case .loading: String(localized: "Looking for Hooty instances…", bundle: .module)
+			case .failed: String(localized: "Couldn't list Hooty instances.", bundle: .module)
 			case .loaded, .signedOut, .notEnabled, .unavailable: nil
 			}
 		if let line {

@@ -94,7 +94,7 @@ describe("the skills a place's Settings list, on the page", () => {
 		const name = "x".repeat(201);
 		const named = `---\nname: ${name}\ndescription: Reviews\n---\nDo it.\n`;
 		const entry = `${WORK}/.agents/skills/skill-0/SKILL.md`;
-		const duplicate = ".config/pi/skills/review/SKILL.md";
+		const duplicate = ".config/hooty/skills/review/SKILL.md";
 		const { page, full } = await open("session", { [entry]: named, [duplicate]: named });
 		await page.screen.findByText("No skills apply here.");
 		assert.equal(page.screen.getByRole("heading").textContent, "Skipped skills");
@@ -123,7 +123,7 @@ describe("the skills a place's Settings list, on the page", () => {
 /** The working folder's project skill and a file left out, the user's. */
 const REVIEW = `${WORK}/.pi/skills/review/SKILL.md`;
 const BARE = `${WORK}/.pi/skills/bare/SKILL.md`;
-const COMMIT = ".config/pi/skills/commit/SKILL.md";
+const COMMIT = ".config/hooty/skills/commit/SKILL.md";
 const FILES = { [REVIEW]: skill("Reviews code."), [BARE]: skill(), [COMMIT]: skill("Writes commits.") };
 
 // The browser's `skills-form.test.ts` keeps the session's list on a phone.

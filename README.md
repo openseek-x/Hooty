@@ -51,6 +51,27 @@
 
 </details>
 
+## Mac 命令行
+
+带有命令行安装菜单的正式版可从「Hooty → 安装 hooty 命令行工具…」安装。它使用应用自带的 Node，在 `~/.local/bin/hooty` 创建链接。重复安装会保留已有链接，也不会覆盖其他同名程序或修改 Shell 配置。终端找不到命令时，先运行 `export PATH="$HOME/.local/bin:$PATH"`。
+
+```bash
+hooty --version
+hooty                    # 启动或连接默认实例，输出私人登录链接
+hooty list               # 查看本机的 Hooty 实例
+hooty paths              # 查看默认实例的配置、数据、日志和缓存目录
+hooty --instance work paths  # 查看 work 的目录，后续操作同样要指定实例
+hooty start --instance work
+hooty status --instance work
+hooty plugin list
+hooty config check
+hooty --help
+```
+
+首次启动创建全新的 Hooty 环境，自动分配并记住本机端口。应用和终端共用同一实例。新版不导入旧环境的会话、密钥和配置，也不会停止旧服务。旧服务的定时任务可能仍在运行，重新设置同一任务前请先核对。
+
+默认实例的配置文件是 `~/.config/hooty/server/default/pi.json`。各实例共用 `~/.config/hooty/plugins/`、`skills/`、`prompts/`、`AGENTS.md` 和 `mcp.json`。本机附件和会话临时文件分别存放在 `~/Library/Application Support/Hooty/` 下的 `uploads/` 和 `scratch/`。项目内的 `.pi/` 与通用 `.agents/skills/` 仍会按原规则生效。
+
 ## 数据和权限
 
 - **本机使用**无需登录 Hooty 云。项目文件和会话保存在你的电脑上。使用在线模型时，对话和任务涉及的文件内容会发送给所选模型服务。
@@ -95,6 +116,19 @@ npm run dev
 | `PiKit/Sources/Window/` 下的 `PiPage.swift`、`PiWindow.swift`、`WindowCover.swift`、`LaunchScreen.swift` | 本机窗口首次加载时显示晨光动画，页面就绪后退场 | 启动时网页插件尚未加载，窗口负责呈现等待与恢复操作 |
 | `PiKit/Package.swift`、`PiKit/Sources/Resources/` | 随包提供字标字体子集和许可 | 首帧需要直接读取本地字形 |
 | `PiKit/Tests/Window/LaunchScreenTests.swift`、`UITests/Support/PiRoam.swift` | 验证启动状态和实际绘制，按当前命令行输出识别测试服务 | 网页测试覆盖不到 SwiftUI 和 Mac 启动流程 |
+| `App/PiApp.swift`、`PiKit/Sources/Pi/` 下的 `HootyCLI.swift`、`PiHome.swift`、`Pi.swift`、`PiRoamCommand.swift`、`RuntimeCopies.swift`、`LocalPis.swift`、`ThisMacSource.swift` | 安装和执行命令，隔离正式版的运行包、实例和开关 | 启动和运行包选择发生在插件加载之前 |
+| `PiKit/Sources/` 下的 `Background.swift`、`Installation/ServerUpdate.swift`、`Pi/{LocalPiState,RadiusSource}.swift`、`Window/{AppCommands,BrowserSignIn,MenuBarItem,PiMenuContent,PiMenuRow,PiSwitcher,SignOutAlert,WindowCover}.swift`、`Resources/Localizable.xcstrings` | 命令安装菜单与本机登录、切换、升级提示 | 由原生菜单和窗口呈现 |
+| `PiKit/Tests/` 对应的服务与窗口测试、`AppTests/Support/PackagedApp.swift`、`UITests/{Downloads,History,Pi}UITests.swift` | 检查安装冲突、路径、启动以及提示文案 | 涉及应用包、系统菜单及进程 |
+
+| 服务及内置插件文件（相对 `apps/roam/`） | 改动 | 原因 |
+| --- | --- | --- |
+| `src/{bin,files,login-command}.ts`、`src/plugin-kit/{commands,scaffold}.ts`、`test/{files.test,hooty-cli.test,mutations}.ts` | 命令、配置目录、独立端口与测试 | 服务启动前需要确定实例和加载路径 |
+| `src/{server,worker}.ts`、`src/api/v1/{server,worker,shared/control}.ts`、`plugins/runner/{local-runner,worker-process}.ts` | 传递可选的当前实例命令 | 用户启动的子进程不应继承正式版标记 |
+| `plugins/environments/{local-mode,this-device,worker,test/this-device.test}.ts`、`plugins/files/{file-chip,test/file-chip.test}.tsx` | 本机附件和临时目录、附件标识 | 两端需要使用同一位置，保留远端路径规则 |
+| `plugins/control/{agent-plugins,answer,new-plugin,server,source-commands,worker,test/answer.test}.ts`、`plugins/docs/{identity-section,worker,test/identity-section.test}.ts`、`src/{config/config-reader,web/messages}.ts` | 命令提示保留当前实例，通用页面不指定启动器 | 内置工具和基础页面会直接生成操作说明 |
+| `docs/{pi-roam,plugins,writing-plugins,target-api}.md`、`README.md` | 说明正式版的命令、用户配置和插件路径 | 区分正式版与源码示例 |
+| `plugins/prompt/{agent-tools,contract,project-context,skills-found,templates-found}.ts`、`plugins/mcp/{file-config,file-servers,files-agent-tools,files-kind}.ts`、`plugins/mcp/files-settings.tsx`、两者的 `README.md` 和 `test/` | 用户配置、监听、界面与测试改用 `~/.config/hooty/` | 这些插件自行读取本机和远端工作机文件 |
+| `plugins/translations/{hooty,hooty-abroad}.ts`、`plugins/translations/test/hooty.test.ts` | 统一命令和路径的多语言提示 | 在已有翻译层处理固定文案，保留用户输入 |
 
 </details>
 

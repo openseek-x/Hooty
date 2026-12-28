@@ -43,12 +43,16 @@ final class PackagedApp {
 		self.url = url
 		self.executable = executable
 		self.id = id
+		production = id == "com.hooty.app" || id == "com.hooty.app.local"
+		choicesKey = production ? "hooty.pisSwitchedOn" : "pisSwitchedOn"
 		CFPreferencesAppSynchronize(id as CFString)
-		choices = CFPreferencesCopyAppValue(Self.choicesKey as CFString, id as CFString)
+		choices = CFPreferencesCopyAppValue(choicesKey as CFString, id as CFString)
 	}
 
 	/// The app's user default of the Pis switched on.
-	private static let choicesKey = "pisSwitchedOn"
+	private let choicesKey: String
+	private let production: Bool
+	private var instances: String { production ? "Hooty/instances" : "Pi/pis" }
 
 	/// A new root (private to this user, as `mkdtemp` makes it), and the wrapper that removes it.
 	///
@@ -96,6 +100,10 @@ final class PackagedApp {
 		let packaged = PackagedApp(
 			root: root, wrapper: wrapper, input: input, url: url, executable: executable, id: id)
 		do {
+			if packaged.production {
+				try FileManager.default.createSymbolicLink(
+					at: root.appending(path: "hooty"), withDestinationURL: executable)
+			}
 			try packaged.keepFreePort()
 		} catch {
 			_ = packaged.end()
@@ -185,7 +193,7 @@ final class PackagedApp {
 	/// port of its own in it.
 	func stoppedPi(_ name: String) throws {
 		let data = root.appending(
-			path: "Library/Application Support/Pi/pis/\(name)/server", directoryHint: .isDirectory)
+			path: "Library/Application Support/\(instances)/\(name)/server", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(
 			at: data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		try keepFreePort(of: name)
@@ -194,7 +202,8 @@ final class PackagedApp {
 	/// Writes the config of the Pi `name` (the default Pi unless given) in the root with a free port of 127.0.0.1:
 	/// else the default Pi would keep Pi Roam's 8799, the person's own default Pi's.
 	private func keepFreePort(of name: String = "default") throws {
-		let config = root.appending(path: ".config/pi/server/\(name)", directoryHint: .isDirectory)
+		let config = root.appending(
+			path: ".config/\(production ? "hooty" : "pi")/server/\(name)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(
 			at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		// Private, as Pi Roam writes it.
@@ -266,7 +275,8 @@ final class PackagedApp {
 	/// - Throws: `Failure` when there is no copy, `pi-roam status` fails or names no supervisor, or one of them runs
 	///   another executable; `Process.run()`'s error when the copy's Node does not start.
 	func server(of name: String = "default") throws -> pid_t {
-		let runtime = root.appending(path: "Library/Application Support/Pi/runtime", directoryHint: .isDirectory)
+		let runtime = root.appending(
+			path: "Library/Application Support/\(production ? "Hooty" : "Pi")/runtime", directoryHint: .isDirectory)
 		let keys = (try? FileManager.default.contentsOfDirectory(atPath: runtime.path)) ?? []
 		guard let key = keys.first(where: { !$0.hasPrefix(".") }) else {
 			throw Failure("no runtime copy in \(root.path)")
@@ -274,12 +284,19 @@ final class PackagedApp {
 		let copy = runtime.appending(path: key, directoryHint: .isDirectory)
 		let node = copy.appending(path: "node/bin/node")
 		let status = Process()
-		status.executableURL = node
-		// The root's Pi, as the app's Pi Roam finds it.
-		status.arguments =
-			[copy.appending(path: "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js").path, "status"]
-			+ (name == "default" ? [] : ["--pi", name])
-		status.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+		// 正式版经用户命令的符号链接启动，直接调用 Node 会漏掉应用资源定位失败的问题。
+		if production {
+			status.executableURL = root.appending(path: "hooty")
+			status.arguments = ["status"] + (name == "default" ? [] : ["--instance", name])
+		} else {
+			status.executableURL = node
+			status.arguments =
+				[copy.appending(path: "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js").path, "status"]
+				+ (name == "default" ? [] : ["--pi", name])
+		}
+		status.environment = [
+			"HOME": root.path, "CFFIXED_USER_HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+		]
 		let pipe = Pipe()
 		status.standardOutput = pipe
 		status.standardError = pipe
@@ -305,7 +322,8 @@ final class PackagedApp {
 
 	/// The Pi's server log, if it wrote one.
 	var serverLog: String? {
-		try? String(contentsOf: root.appending(path: "Library/Logs/Pi/pis/default/logs/server.log"), encoding: .utf8)
+		try? String(
+			contentsOf: root.appending(path: "Library/Logs/\(instances)/default/logs/server.log"), encoding: .utf8)
 	}
 
 	/// Ends every process of the root and returns once the wrapper removed it, the person's choices put back; what is
@@ -314,7 +332,7 @@ final class PackagedApp {
 		try? input.fileHandleForWriting.close()
 		wrapper.waitUntilExit()
 		// Once the app is gone: it writes no more.
-		CFPreferencesSetAppValue(Self.choicesKey as CFString, choices, id as CFString)
+		CFPreferencesSetAppValue(choicesKey as CFString, choices, id as CFString)
 		CFPreferencesAppSynchronize(id as CFString)
 		switch wrapper.terminationStatus {
 		case 0: return nil

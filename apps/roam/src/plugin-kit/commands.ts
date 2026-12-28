@@ -15,7 +15,7 @@ import {
 	type JsonValue,
 	NewPluginArgs,
 } from "@earendil-works/pi-roam/v1";
-import type { PiDirs } from "../files.ts";
+import { hootyCommand, type PiDirs } from "../files.ts";
 import type { Reply, ServerAnswer, ServerRequest } from "../local-socket.ts";
 import type { PluginPolicy } from "../plugin-policy.ts";
 import { type CheckFinding, checkPluginRepository } from "./check.ts";
@@ -167,10 +167,11 @@ async function offline(
 	});
 	if (typeof made === "string") return failed(made);
 	const dashed = dashedNameWarning(request.name);
+	const cli = hootyCommand(pi.dirs);
 	const lines = [
 		`made ${made.folder}`,
 		...(dashed === undefined ? [] : [`warning: ${dashed}`]),
-		`start the Pi, then: pi-roam plugin install ${made.folder}`,
+		`start ${cli ? "Hooty" : "the Pi"}, then: ${cli ?? "pi-roam"} plugin install ${made.folder}`,
 	];
 	return { output: lines.map((line) => `${line}\n`).join(""), code: 0 };
 }

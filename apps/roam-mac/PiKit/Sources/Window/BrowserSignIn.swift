@@ -43,7 +43,7 @@ struct BrowserSignIn {
 	/// The alert for a sign-in that could not start with `error`.
 	static func alert(for error: any Error) -> NSAlert {
 		let alert = NSAlert()
-		alert.messageText = String(localized: "Couldn't Sign In to Radius", bundle: .module)
+		alert.messageText = String(localized: "Couldn't Sign In to Hooty Cloud", bundle: .module)
 		alert.informativeText = words(for: error)
 		return alert
 	}
@@ -52,12 +52,12 @@ struct BrowserSignIn {
 	static func words(for error: any Error) -> String {
 		switch error {
 		case CommandChannelError.noPi, CommandChannelError.silent:
-			String(localized: "Pi isn't running. Start it, then try again.", bundle: .module)
+			String(localized: "Hooty isn't running. Start it, then try again.", bundle: .module)
 		case CommandChannelError.starting:
-			String(localized: "Pi is starting. Try again in a moment.", bundle: .module)
+			String(localized: "Hooty is starting. Try again in a moment.", bundle: .module)
 		default:
 			String(
-				localized: "This Pi can't sign in to Radius in the browser. Update it, then try again.", bundle: .module
+				localized: "Update Hooty to sign in to Hooty Cloud in your browser.", bundle: .module
 			)
 		}
 	}

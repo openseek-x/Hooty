@@ -42,7 +42,7 @@ import Testing
 		defer { pi.close() }
 		let source = Self.source(pi)
 		#expect(source.listing == .loading)
-		#expect(source.title == "Radius")
+		#expect(source.title == "Hooty Cloud")
 	}
 
 	@Test func signedInItListsTheAccountsPisTitledByItsOrganization() async throws {
@@ -123,7 +123,7 @@ import Testing
 			source.listing == .signedOut(signIn: RadiusSignIn(channel: CommandChannel(dataDirectory: pi.dataDirectory)))
 		)
 		#expect(!pi.channel.requests.contains { $0.contains("radius-status") }, "nothing more asked")
-		#expect(source.title == "Radius")
+		#expect(source.title == "Hooty Cloud")
 	}
 
 	@Test func notEnabledIsAListingOfItsOwn() async throws {
@@ -133,7 +133,7 @@ import Testing
 		let source = Self.source(pi)
 		await source.refresh()
 		#expect(source.listing == .notEnabled)
-		#expect(source.title == "Radius")
+		#expect(source.title == "Hooty Cloud")
 	}
 
 	@Test func whileTheDefaultPiStartsOrDoesNotRunASourceThatNeverAnsweredKeepsLoading() async throws {
@@ -183,7 +183,7 @@ import Testing
 		pi.answer("radius-pis", with: nil)
 		await source.refresh()
 		#expect(source.listing == .unavailable)
-		#expect(source.title == "Radius")
+		#expect(source.title == "Hooty Cloud")
 	}
 
 	@Test func aSourceThatNeverAnsweredFailsOnAnAnswerItDoesNotRead() async throws {

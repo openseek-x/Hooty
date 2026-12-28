@@ -5,7 +5,7 @@
 // (`api("pi__docs__tools")`).
 
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
+import { defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, HeldThings, switchedTools, switchesTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { DOCS_SWITCHES, DocsToolsKind } from "./contract.ts";
 import { DOCS_DESCRIPTION, DOCS_INSTRUCTIONS, docsTools } from "./docs-tools.ts";
@@ -18,7 +18,10 @@ export default defineFacet((host, self) => {
 	contribute(host, docsPlugin.id("identity"), (part) => {
 		const held = part.registry(HeldThings);
 		part.contribute(HarnessPlugins, [
-			defineExtension({ name: docsPlugin.id("agent"), sections: [identitySection(held)] }),
+			defineExtension({
+				name: docsPlugin.id("agent"),
+				sections: [identitySection(held, part.registry(WorkerRuntime).value.hootyCommand)],
+			}),
 		]);
 	});
 	switchedTools(self, DocsToolsKind, docsTools());

@@ -30,15 +30,23 @@ async function rendered(
 	held: Holding | undefined | null,
 	docs: boolean,
 	shown: Record<string, string> = {},
+	hootyCommand?: string,
 ): Promise<string | undefined> {
 	const tools = docs ? [{ name: CODEMODE_TOOL_NAME }] : [];
 	const callable = docs ? [{ name: DOCS_READ }] : [];
 	// The fields the section reads, of Durable's request input.
 	const input = { agent: { tools, callable }, shown } as never;
-	return identitySection({ value: held }).render(input, context);
+	return identitySection({ value: held }, hootyCommand).render(input, context);
 }
 
 describe("the identity section", () => {
+	it("only suggests an installed command when it targets this instance", async () => {
+		const held = holding(undefined);
+		assert.doesNotMatch((await rendered(held, true))!, /hooty paths/);
+		assert.match((await rendered(held, false, {}, "hooty"))!, /Run hooty paths/);
+		assert.match((await rendered(held, true, {}, "hooty --instance work"))!, /Run hooty --instance work paths/);
+	});
+
 	it("names the docs only while code mode and the docs' read are given", async () => {
 		assert.equal(await rendered(holding(undefined), true), IDENTITY_TEXT);
 		assert.equal(await rendered(holding(undefined), false), IDENTITY_BASE);

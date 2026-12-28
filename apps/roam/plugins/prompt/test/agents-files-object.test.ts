@@ -65,8 +65,8 @@ beforeEach(async () => {
 	home = process.env.HOME;
 	// The server's machine's global file is found through Node's home folder, which reads `HOME`.
 	process.env.HOME = join(folder, "home");
-	await mkdir(join(folder, "home/.config/pi"), { recursive: true });
-	await writeFile(join(folder, "home/.config/pi/AGENTS.md"), "Answer briefly.");
+	await mkdir(join(folder, "home/.config/hooty"), { recursive: true });
+	await writeFile(join(folder, "home/.config/hooty/AGENTS.md"), "Answer briefly.");
 	const work = join(folder, "work");
 	await mkdir(work);
 	await writeFile(join(work, "AGENTS.md"), "Use npm.");
@@ -129,7 +129,7 @@ function filesOf(files: readonly FoundFile[]): Listed {
 
 /** The server's global file's full path. */
 function global(): string {
-	return join(w!.folder, "home/.config/pi/AGENTS.md");
+	return join(w!.folder, "home/.config/hooty/AGENTS.md");
 }
 
 /** Whether `files` lists `path`. */

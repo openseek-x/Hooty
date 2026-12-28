@@ -14,12 +14,15 @@
 // test can run it on any machine without SSH. Decided once per facet load, in its setup: a required daemon that is
 // missing throws there, so the server refuses to start rather than quietly falling back to Node.
 //
-// Both facets import this module, so it imports neither API's values, only types (which load nothing).
+// Only imports shared values: each facet supplies its own environment API.
+
+import { appendedPath } from "@earendil-works/pi-roam/v1";
 
 import type {
 	Connection,
 	DaemonCommandsExecutionEnv,
 	ExecutionEnv,
+	envPathsOn,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
@@ -27,6 +30,20 @@ import type {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { MachineProcess, MachineProcessOptions } from "./contract.worker.ts";
 import { NodeProcesses } from "./node-process.ts";
+
+/** Uploads and their sibling scratch root are shared by the installed app's instances, outside their hidden data. */
+export function deviceUploads(
+	pathsOn: typeof envPathsOn,
+	platform: NodeJS.Platform,
+	env: NodeJS.ProcessEnv,
+	home: string,
+	profile: string,
+	hootyCommand?: string,
+): string {
+	if (platform === "darwin" && hootyCommand !== undefined)
+		return appendedPath(home, "Library/Application Support/Hooty/uploads")!;
+	return pathsOn(platform, home === profile ? env : {}, home).uploads;
+}
 
 /** How This device runs (the table above). */
 export type LocalMode =

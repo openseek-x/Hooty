@@ -81,6 +81,13 @@ describe("a file mention's chip", () => {
 					where={session}
 				/>
 				<Case
+					label="crash.log"
+					name="hooty"
+					path={`/Users/anna/Library/Application Support/Hooty/uploads/${SESSION}/3fa9c21b-crash.log`}
+					machine={machine}
+					where={session}
+				/>
+				<Case
 					label={`~/.local/share/pi/uploads/${SESSION}/`}
 					name="folder"
 					path={UPLOADS}
@@ -106,7 +113,7 @@ describe("a file mention's chip", () => {
 			</>,
 		);
 		await waitFor(() => assert.equal(placeOf("upload"), "Upload", "a landed upload's place"));
-		for (const name of ["windows", "macos", "other", "outside"])
+		for (const name of ["windows", "macos", "hooty", "other", "outside"])
 			assert.equal(placeOf(name), "Upload", `${name}: an upload`);
 		for (const name of ["folder", "inner", "deeper"]) assert.equal(placeOf(name), undefined, `${name}: no place`);
 		assert.deepEqual(

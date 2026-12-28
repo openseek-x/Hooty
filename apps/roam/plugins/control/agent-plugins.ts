@@ -37,8 +37,7 @@ const NO_WORK =
 
 /** What a restart on a server no supervisor runs says. */
 const NO_SUPERVISOR =
-	"control: this server runs without a supervisor (`pi-roam server`), so a restart would only stop it: ask a person to " +
-	"restart it";
+	"control: this server runs without a supervisor, so a restart would only stop it: ask a person to " + "restart it";
 
 /** Serves `pi.control.agent-plugins` on `host`. */
 export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {

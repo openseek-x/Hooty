@@ -26,6 +26,9 @@ public struct AppCommands: Commands {
 			Button(LocalizedStringResource("About \(AppName.display)", bundle: #bundle)) { AboutPanel.show() }
 		}
 		CommandGroup(after: .appSettings) {
+			if PiHome.current.production && RuntimeCopies.payload(in: .main) != nil {
+				Button(HootyCLI.installTitle) { HootyCLI.installFromMenu() }
+			}
 			if background.loginItemNeedsApproval {
 				Button(LocalizedStringResource("Allow \(AppName.display) to Open at Login…", bundle: #bundle)) {
 					background.openLoginItemsSettings()

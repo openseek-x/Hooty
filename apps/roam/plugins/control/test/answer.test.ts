@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ApplyRecord, ChangeAnswer, PluginSourceKey, SourceOutcome } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { applyAnswer, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
+import { applyAnswer, restartBy, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
 import {
 	type InstallAnswer,
 	outcomeUnsettled,
@@ -315,13 +315,19 @@ describe("the sources' lines", () => {
 			...fields,
 		});
 		const v = (version: string) => ({ kind: "npm", name: "@acme/polls", version }) as const;
+		const cli = "hooty --instance work";
+		assert.equal(restartBy(cli), "hooty --instance work restart");
+		const failed = row("git:github.com/acme/tools", {
+			state: { kind: "failed", why: "offline", at: ids.epochMs(1) },
+		});
+		assert.match(sourceRowLines([failed], cli)[0]!, /hooty --instance work plugin retry git:github/);
 		assert.deepEqual(
 			sourceRowLines([
 				row("npm:@acme/polls", {
 					running: v("1.2.0"),
 					update: { checkedAt: ids.epochMs(1), result: { kind: "available", to: v("1.3.0"), blocked: null } },
 				}),
-				row("git:github.com/acme/tools", { state: { kind: "failed", why: "offline", at: ids.epochMs(1) } }),
+				failed,
 				row("npm:@acme/pinned", { running: v("2.0.0"), pinned: true }),
 			]),
 			[

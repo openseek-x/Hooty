@@ -93,7 +93,7 @@ final class PiRoamCommand {
 			let copy = try await copies.copy(of: payload)
 			return (
 				copy.node, [copy.roam.path(percentEncoded: false)],
-				piRoamEnvironment(ProcessInfo.processInfo.environment, home: home)
+				piRoamEnvironment(ComputerLaunch.environment(ProcessInfo.processInfo.environment), home: home)
 			)
 		case .checkout(let checkout):
 			// Debug 没有运行包复制步骤，首次列举前需有可用的工作目录。
@@ -155,5 +155,10 @@ func piRoamEnvironment(_ environment: [String: String], home: URL = PiHome.curre
 	while path.count > 1, path.hasSuffix("/") { path.removeLast() }
 	var environment = environment
 	environment["HOME"] = path
+	// 入口决定正式版身份，登录 Shell 中残留的变量不能改变开发版的实例目录。
+	environment["HOOTY_APP_VERSION"] = PiHome.current.production ? HootyCLI.version : nil
+	for suffix in ["RADIUS_GATEWAY", "RADIUS_SHELL", "MODEL_CATALOG", "LOCAL_PI_ENV", "PI_ENV_DAEMONS"] {
+		if let value = environment["HOOTY_" + suffix] { environment["PI_ROAM_" + suffix] = value }
+	}
 	return environment
 }

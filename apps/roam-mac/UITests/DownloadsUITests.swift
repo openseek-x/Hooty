@@ -50,7 +50,8 @@ final class DownloadsUITests: XCTestCase {
 	func testAnExportIsSavedIntoDownloadsAndTheBarsButtonAndViewShowDownloadsOpenItsList() throws {
 		try export()
 		// The bar's trailing end: after everything else in the bar.
-		XCTAssertLessThan(window.descendants(matching: .any)["Switch Pi"].firstMatch.frame.maxX, downloads.frame.minX)
+		XCTAssertLessThan(
+			window.descendants(matching: .any)["Switch Hooty Instance"].firstMatch.frame.maxX, downloads.frame.minX)
 		downloads.click()
 		wait(until: "the list open") { self.list.exists }
 		XCTAssertTrue(list.staticTexts["pi-keys.json"].exists, "the export in the list")

@@ -107,7 +107,7 @@ export async function newTarget(
 		throw invalid(
 			"args",
 			`${target} is in or holds the plugin root ${root}: new makes a plugin as a source in a folder of its own, so ` +
-				"pick a folder outside the plugin roots (a folder you put in ~/.config/pi/plugins yourself is loaded by Apply)",
+				"pick a folder outside the plugin roots (a folder you put in a plugin root yourself is loaded by Apply)",
 		);
 	const minted = mintedFolder(target);
 	const source = parseSource(`dir:${target}`, undefined);

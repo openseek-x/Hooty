@@ -29,8 +29,7 @@ final class RuntimeCopies {
 
 	/// 只比较当前环境下的运行包，不能用开发包重启正式版的 Pi。
 	static func forApp(home: PiHome = .current) -> RuntimeCopies {
-		RuntimeCopies(
-			root: home.directory.appending(path: "Library/Application Support/Pi/runtime", directoryHint: .isDirectory))
+		RuntimeCopies(root: home.runtime)
 	}
 
 	/// The payload the bundle carries (`Contents/Resources/runtime/` with its `MANIFEST`), if any: a Release build

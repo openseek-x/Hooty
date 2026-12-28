@@ -106,13 +106,13 @@ extension LocalPiFailure {
 	/// Why the start failed, as the cover says it: the app's own reasons in its words, Pi Roam's as Pi Roam said it.
 	var reason: String {
 		switch self {
-		case .copy: String(localized: "Pi's files couldn't be set up.", bundle: .module)
-		case .node: String(localized: "Pi's Node couldn't run.", bundle: .module)
-		case .notSpawned: String(localized: "Pi's start command couldn't be run.", bundle: .module)
-		case .timedOut: String(localized: "Pi took too long to start.", bundle: .module)
-		case .notAnswering: String(localized: "Pi isn't answering.", bundle: .module)
+		case .copy: String(localized: "Hooty's files couldn't be set up.", bundle: .module)
+		case .node: String(localized: "Hooty's Node couldn't run.", bundle: .module)
+		case .notSpawned: String(localized: "Hooty's start command couldn't be run.", bundle: .module)
+		case .timedOut: String(localized: "Hooty took too long to start.", bundle: .module)
+		case .notAnswering: String(localized: "Hooty isn't answering.", bundle: .module)
 		case .roam(let line?, _): line
-		case .roam(nil, _): String(localized: "Pi stopped while starting, without saying why.", bundle: .module)
+		case .roam(nil, _): String(localized: "Hooty stopped while starting, without saying why.", bundle: .module)
 		}
 	}
 }

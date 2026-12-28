@@ -23,10 +23,10 @@ import {
 import type { MachineConnection, MachineConnector, MachineHost } from "./contract.server.ts";
 import { plainFetch, ThisDevice } from "./contract.ts";
 import { keptTerminals } from "./kept-terminals.ts";
-import { type LocalMode, thisDeviceEnvs } from "./local-mode.ts";
+import { deviceUploads, type LocalMode, thisDeviceEnvs } from "./local-mode.ts";
 
 /** The server's values This device's host takes: Pi's data and state directories (hidden) and the home folder. */
-type DevicePaths = Pick<ServerRuntime, "dataDir" | "stateDir" | "home">;
+type DevicePaths = Pick<ServerRuntime, "dataDir" | "stateDir" | "home" | "hootyCommand">;
 
 /**
  * This device's connector in `mode`, its data and state directories hidden and its home given by `paths()`, read at
@@ -45,7 +45,7 @@ const PLATFORM = process.platform === "win32" ? "windows" : "posix";
 /** This device's connection in `mode`: its host, ready to use, and the end of its daemon if it has one. */
 async function connectThisDevice(
 	mode: LocalMode,
-	{ dataDir, stateDir, home }: DevicePaths,
+	{ dataDir, stateDir, home, hootyCommand }: DevicePaths,
 	context: Context,
 ): Promise<MachineConnection> {
 	// ServerRuntime gives the resolved home, not whether the server substituted one. Resolve the Windows profile
@@ -80,22 +80,12 @@ async function connectThisDevice(
 		home,
 		hidden,
 		platform: PLATFORM,
-		uploads: deviceUploads(process.platform, process.env, home, profile),
+		uploads: deviceUploads(envPathsOn, process.platform, process.env, home, profile, hootyCommand),
 		// The server runs on This device: its requests already leave from it.
 		fetch: plainFetch,
 		...(connection === undefined ? {} : { terminals: keptTerminals(connection) }),
 	};
 	return { host, close: () => envs.close() };
-}
-
-/** This device's uploads folder, with the scratch root beside it. */
-export function deviceUploads(
-	platform: NodeJS.Platform,
-	env: NodeJS.ProcessEnv,
-	home: string,
-	profile: string,
-): string {
-	return envPathsOn(platform, home === profile ? env : {}, home).uploads;
 }
 
 /**

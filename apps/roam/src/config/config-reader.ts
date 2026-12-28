@@ -298,7 +298,7 @@ export class ConfigReader implements ServerConfig {
 						layer: "pi",
 						source: { kind: "file", path: places.configDir },
 						kind: "watching",
-						text: "watching stopped: changes show at the next apply, `pi-roam config check` or start",
+						text: "watching stopped: changes show at the next apply, config check or start of this instance",
 						applied: "held",
 					},
 				];

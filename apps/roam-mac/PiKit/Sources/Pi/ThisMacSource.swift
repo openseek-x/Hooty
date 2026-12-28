@@ -83,7 +83,7 @@ final class ThisMacSource: PiSource {
 	}
 
 	/// The user default that keeps the Pis' Radius server ids, by their data directories' paths.
-	static let radiusServersKey = "radiusServers"
+	static let radiusServersKey = PiHome.current.production ? "hooty.radiusServers" : "radiusServers"
 
 	/// Asks each running Pi of `pis` its Radius server id and name, all at once, and keeps the answers: an id kept,
 	/// none forgotten, a Pi that could not say keeping what was kept; the names of the running Pis alone.

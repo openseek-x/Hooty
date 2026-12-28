@@ -83,17 +83,18 @@ extension OnScreen {
 			postNotification(NSMenu.didBeginTrackingNotification, object: menu).end()
 			try await until("the sign-in enabled") {
 				item.menuNeedsUpdate(menu)
-				return menu.items.first { $0.title == "Sign In to Radius…" }?.isEnabled == true
+				return menu.items.first { $0.title == "Sign In to Hooty Cloud…" }?.isEnabled == true
 			}
 			#expect(
 				Self.titles(menu) == [
-					"This Mac", "default", "dev", "—", "Radius", "Sign In to Radius…", "—", "Quit \(AppName.display)",
+					"This Mac", "default", "dev", "—", "Radius", "Sign In to Hooty Cloud…", "—",
+					"Quit \(AppName.display)",
 				])
 			#expect(menu.items[0].isSectionHeader)
 			#expect(menu.items[1].view != nil && menu.items[2].view != nil, "the Pis are rows")
 			let quit = try #require(menu.items.last)
 			#expect(quit.keyEquivalent == "q" && quit.keyEquivalentModifierMask == .command)
-			menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title == "Sign In to Radius…" }))
+			menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title == "Sign In to Hooty Cloud…" }))
 			#expect(opened.signIns == [RadiusSignIn(channel: channel)], "the default Pi's, in the browser")
 		}
 
@@ -124,18 +125,19 @@ extension OnScreen {
 			postNotification(NSMenu.didBeginTrackingNotification, object: menu).end()
 			try await until("signed in") {
 				item.menuNeedsUpdate(menu)
-				return menu.items.contains { $0.title == "Signed in to Radius · Earendil" }
+				return menu.items.contains { $0.title == "Signed in to Hooty Cloud · Earendil" }
 			}
 			#expect(
 				Self.titles(menu) == [
-					"This Mac", "default", "—", "Radius", "Signed in to Radius · Earendil", "studio", "away", "old",
-					"Shared with you", "saratoga · Beta", "far · Beta", "Sign Out of Radius", "—",
+					"This Mac", "default", "—", "Radius", "Signed in to Hooty Cloud · Earendil", "studio", "away",
+					"old",
+					"Shared with you", "saratoga · Beta", "far · Beta", "Sign Out of Hooty Cloud", "—",
 					"Quit \(AppName.display)",
 				])
 			#expect(menu.items.first { $0.title == "Shared with you" }?.isSectionHeader == true)
 			#expect(menu.items.first { $0.title == "saratoga · Beta" }?.isEnabled == true)
 			#expect(menu.items.first { $0.title == "far · Beta" }?.isEnabled == false, "offline, as an own one")
-			#expect(menu.items.first { $0.title == "Signed in to Radius · Earendil" }?.isEnabled == false)
+			#expect(menu.items.first { $0.title == "Signed in to Hooty Cloud · Earendil" }?.isEnabled == false)
 			#expect(menu.items.first { $0.title == "studio" }?.isEnabled == true)
 			#expect(menu.items.first { $0.title == "old" }?.isEnabled == false, "the app cannot show it")
 			// Offline: it opens nowhere, highlighted by no one.
@@ -254,7 +256,7 @@ extension OnScreen {
 			postNotification(NSMenu.didBeginTrackingNotification, object: menu).end()
 			try await until("signed in") {
 				item.menuNeedsUpdate(menu)
-				return menu.items.contains { $0.title == "Signed in to Radius · Earendil" }
+				return menu.items.contains { $0.title == "Signed in to Hooty Cloud · Earendil" }
 			}
 			let rows = [("Studio", ["Studio", "Studio"]), ("Christian’s MacBook Air", ["Christian’s MacBook Air"])]
 			for (title, said) in rows {

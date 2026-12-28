@@ -159,6 +159,8 @@ import { workerContracts } from "./worker-contracts.ts";
 
 /** What the server's start takes. */
 export type ServerOptions = {
+	/** The installed Hooty command targeting this instance, absent outside the Mac app. */
+	readonly hootyCommand?: string | undefined;
 	/** The Pi's directories (`files.ts`): each opened private at the start; the server's own files in `data`. */
 	readonly dirs: PiDirs;
 	/** This device's home folder (`~` there): `os.homedir()` unless given. */
@@ -733,6 +735,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		});
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
+			hootyCommand: options.hootyCommand,
 			config: reader,
 			dataDir,
 			stateDir: dirs.state,

@@ -24,6 +24,7 @@ export {
 export type ToWorker =
 	| {
 			readonly kind: "start";
+			readonly hootyCommand?: string | undefined;
 			readonly session: SessionId;
 			/** The worker's private directory: its store lives in it. */
 			readonly dir: string;

@@ -67,7 +67,8 @@ import Testing
 
 	@Test func eachSourceIsItsHeaderThenItsLineThenItsPisASeparatorOnlyBetweenSourcesInEveryMenu() async throws {
 		let expected = [
-			"This Mac", "default", "dev", "—", "Loading", "Looking for Pis…", "—", "Failed", "Couldn't list the Pis.",
+			"This Mac", "default", "dev", "—", "Loading", "Looking for Hooty instances…", "—", "Failed",
+			"Couldn't list Hooty instances.",
 			"old",
 		]
 		for (pick, menu) in Self.menus(windowPi: .local(name: "none")) {
@@ -89,18 +90,20 @@ import Testing
 		let directory = PiDirectory(sources: [
 			Self.source("This Mac", .loaded([.standIn("default"), .standIn("dev")])),
 			Self.source(
-				"Radius",
+				"Hooty Cloud",
 				.signedOut(signIn: RadiusSignIn(channel: CommandChannel(dataDirectory: URL(filePath: "/pis/default"))))),
 			Self.source("Elsewhere", .notEnabled),
 			Self.source("Older", .unavailable),
 		])
 		for (pick, menu) in Self.menus(windowPi: .local(name: "none")) {
 			let drawn = try await Self.drawn(directory, pick, menu, filled: "dev")
-			try await until("the sign-in shown") { drawn.items.contains { $0.title == "Sign In to Radius…" } }
+			try await until("the sign-in shown") { drawn.items.contains { $0.title == "Sign In to Hooty Cloud…" } }
 			#expect(
-				Self.titles(drawn.items) == ["This Mac", "default", "dev", "—", "Radius", "Sign In to Radius…"],
+				Self.titles(drawn.items) == [
+					"This Mac", "default", "dev", "—", "Hooty Cloud", "Sign In to Hooty Cloud…",
+				],
 				"\(menu)")
-			#expect(drawn.items.first { $0.title == "Sign In to Radius…" }?.isEnabled == true)
+			#expect(drawn.items.first { $0.title == "Sign In to Hooty Cloud…" }?.isEnabled == true)
 		}
 	}
 
@@ -135,7 +138,7 @@ import Testing
 				], "\(menu)")
 			let old = try #require(drawn.items.first { $0.title == "old" })
 			#expect(!old.isEnabled, "\(menu)")
-			#expect(old.subtitle == "This app can't show this Pi.", "\(menu)")
+			#expect(old.subtitle == "This app can't show this Hooty instance.", "\(menu)")
 			#expect(drawn.items.first { $0.title == "dev" }?.isEnabled == true, "\(menu)")
 		}
 	}

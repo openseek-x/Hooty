@@ -37,7 +37,7 @@ export async function write(files: Readonly<Record<string, string | null>>): Pro
 
 /** Writes `text` as the AGENTS.md of the home the server runs in; `null` removes it. */
 export async function writeServersOwn(text: string | null): Promise<string> {
-	const path = join(homedir(), ".config/pi/AGENTS.md");
+	const path = join(homedir(), ".config/hooty/AGENTS.md");
 	await put(path, text);
 	return path;
 }

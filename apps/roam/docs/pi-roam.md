@@ -1,5 +1,12 @@
 # Pi Roam
 
+For the installed Hooty Mac app, use `hooty` in place of `pi-roam` and `--instance NAME` in place of `--pi NAME`.
+Install the command from the Hooty menu. Use `hooty paths` for the default instance or `hooty --instance work paths`
+for an instance called `work`. Keep the same selector for every command. The first launch creates an
+independent instance with a free port. Development builds and browser previews have their own launchers and folders.
+Keep using those to manage them. The installed command targets the Mac app only.
+User instructions, skills, prompts and MCP configuration live under `~/.config/hooty/`.
+
 What Pi and Pi Roam are and how they fit together: a Pi, its places and things, roles, sessions and their agents,
 apps, and plugins. Start here for any question about Pi or Pi Roam itself.
 
@@ -45,8 +52,8 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
 - Their prompt carries the instructions, AGENTS.md files and skills in effect at the session. Most tools sit behind
   code mode: `api("<namespace>")` describes a namespace's tools; `pi__things__workspace__things` and `__workspaces`
   find things and places.
-- The agents' own files on a machine: `~/.config/pi/AGENTS.md`, `~/.config/pi/mcp.json`, `~/.config/pi/skills/` and
-  `~/.config/pi/prompts/` for every folder, and `AGENTS.md`, `.pi/mcp.json`, `.pi/skills/` and `.pi/prompts/` in a
+- The agents' own files on a machine: `~/.config/hooty/AGENTS.md`, `~/.config/hooty/mcp.json`, `~/.config/hooty/skills/` and
+  `~/.config/hooty/prompts/` for every folder, and `AGENTS.md`, `.pi/mcp.json`, `.pi/skills/` and `.pi/prompts/` in a
   project's folder.
 - People talk to the agents in the session's composer, name things, files and people with `@`, and watch files and
   terminals in panes beside the chat.
@@ -61,9 +68,9 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
 - A plugin is a folder with a `plugin.json` (its name, title, description) and its code. The shipped plugins come
   with Pi Roam; their names start with `pi.`, reserved for them. Others come from sources the owner adds
   (an npm package, a git repository, a folder: `pi-roam plugin install <source>`, or Add plugin on the Plugins page) and
-  from the owner's plugin folders on This device: the Pi's own
-  `~/.config/pi/server/<name>/plugins/` and the family folder's `~/.config/pi/plugins/`, which every Pi of the machine
-  loads (one folder per plugin). Of two plugins with one name there, the Pi's own wins.
+  from the owner's plugin folders on This device. In the installed Hooty Mac app these are the instance folder
+  `~/.config/hooty/server/<name>/plugins/` and the shared folder `~/.config/hooty/plugins/`. The instance's copy
+  wins. For other launchers, see the `plugins` entry in the current instance's `paths` output.
 - With Work on This device, agents can edit plugins and load the changes with `pi__control__plugins__apply`. A new
   plugin is made with `pi__control__plugins__new`; the built-in
   `pi.markdown-documents` is a model to read; `pi:writing-plugins` is the path from nothing to a shared plugin, `pi:plugins` and

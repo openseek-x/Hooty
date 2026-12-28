@@ -118,6 +118,8 @@ export {
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {
+	/** The installed Hooty command targeting this instance, absent outside the Mac app. */
+	readonly hootyCommand?: string | undefined;
 	/** The session's id. */
 	readonly session: SessionId;
 	readonly host: Host<PiRoamPrincipal>;

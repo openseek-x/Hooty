@@ -236,6 +236,7 @@ async function open(
 	// Node keeps each of its versions a folder in the one it was given.
 	const cache = getCompileCacheDir();
 	return workerRuntime({
+		hootyCommand: message.hootyCommand,
 		session: message.session,
 		host,
 		store,

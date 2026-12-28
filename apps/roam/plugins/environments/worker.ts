@@ -34,6 +34,7 @@ import {
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	type HarnessLocation,
@@ -56,7 +57,7 @@ import {
 	type MachineUploader,
 	MachineUploads,
 } from "./contract.worker.ts";
-import { localMode, thisDeviceEnvs } from "./local-mode.ts";
+import { deviceUploads, localMode, thisDeviceEnvs } from "./local-mode.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** A machine the agent holds, of any kind. */
@@ -71,6 +72,7 @@ export default defineFacet((host, self) => {
 	thingHarness(self, ThisDevice);
 	// This device's entry comes from an object of its own, which owns the worker's daemon connection.
 	contribute(host, environmentsPlugin.id("this-device-env"), (part) => {
+		const runtime = part.registry(WorkerRuntime);
 		const envs = part.open(
 			async () =>
 				thisDeviceEnvs(mode, {
@@ -94,7 +96,14 @@ export default defineFacet((host, self) => {
 				uploads: async (_thing, _workspace, context) => {
 					const home = await envs.value.at(ROOT).absolutePath("~", context);
 					if (!home.ok) throw home.error;
-					return envPathsOn(process.platform, process.env, home.value).uploads;
+					return deviceUploads(
+						envPathsOn,
+						process.platform,
+						process.env,
+						home.value,
+						home.value,
+						runtime.value.hootyCommand,
+					);
 				},
 			},
 		]);

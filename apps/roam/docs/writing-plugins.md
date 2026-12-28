@@ -147,9 +147,9 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
 ## 9. Where it lives
 
 `new` makes a source of this Pi in a folder of its own, outside the plugin roots. A folder you put by hand into
-the Pi's own root `~/.config/pi/server/<name>/plugins/` or the family root `~/.config/pi/plugins/` (every Pi of the
-machine loads it; the Pi's own copy of a name wins) is loaded by Apply, which delivers every pending edit, not only
-yours.
+either plugin root listed by `paths` for this instance is loaded by Apply, which delivers all pending edits.
+In the installed Hooty Mac app the instance root `~/.config/hooty/server/<name>/plugins/` takes priority over the
+shared root `~/.config/hooty/plugins/`.
 
 ## 10. Against a checkout
 

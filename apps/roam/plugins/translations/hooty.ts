@@ -3,16 +3,23 @@
 // 别的语言用同一套办法，说法在 `hooty-abroad.ts`。
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { messages as backup } from "@earendil-works/pi-roam/v1/backup";
 import type { messages as home } from "@earendil-works/pi-roam/v1/home";
 import type { messages as onboarding } from "@earendil-works/pi-roam/v1/onboarding";
+import type { messages as providers } from "@earendil-works/pi-roam/v1/providers";
 import type { messages as radius } from "@earendil-works/pi-roam/v1/radius";
 import type { messages as page } from "@earendil-works/pi-roam/v1/things";
+import type { messages as chrome } from "@earendil-works/pi-roam/v1/web/chrome";
 import type { LanguageTexts } from "./languages.ts";
 
 const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** 单独重写的句子，按命名空间分。带数字、名字的句子换不了字，也写在这里。 */
 type Rewritten = {
+	// 页面也用于开发版和浏览器预览，不能假定终端里的 hooty 指向当前实例。
+	readonly "pi.backup": Partial<MessagesOf<typeof backup>>;
+	readonly "pi.chrome": Partial<MessagesOf<typeof chrome>>;
+	readonly "pi.providers": Partial<MessagesOf<typeof providers>>;
 	readonly "pi.home": Partial<MessagesOf<typeof home>>;
 	readonly "pi.onboarding": Partial<MessagesOf<typeof onboarding>>;
 	readonly "pi.radius": Partial<MessagesOf<typeof radius>>;
@@ -35,6 +42,14 @@ const SIMPLIFIED: Words = {
 	path: ["全局 → Radius 连接", "设置 → Hooty 云"],
 	about: "登录 Hooty 云后，可以用手机从任何地方打开这台电脑，在这里操作别的机器，也可以让 AI 发布文件链接。",
 	rewritten: {
+		"pi.backup": { notSupervised: "当前实例在前台运行，恢复后无法自动重启。请先用后台模式启动该实例，再恢复。" },
+		"pi.chrome": {
+			policyCheck: "使用当前实例的 config check 子命令查看详情。",
+			ownFolderOff: (origin) => `设备策略（${origin}）已禁止加载你的插件文件夹。`,
+		},
+		"pi.providers": {
+			keptPending: "models.json 中的这条配置尚未生效。请使用当前实例的 config check 子命令查看原因。",
+		},
 		"pi.home": {
 			openAnywhere: "允许远程访问 Hooty",
 			openAnywhereHint: "通过 Hooty 云，可在其他设备的浏览器里继续会话。你可以随时关闭。",
@@ -120,6 +135,14 @@ const TRADITIONAL: Words = {
 	path: ["全域 → Radius 連線", "設定 → Hooty 雲"],
 	about: "登入 Hooty 雲後，可以用手機從任何地方開啟這部電腦，在這裡操作別的機器，也可以讓 AI 發布檔案連結。",
 	rewritten: {
+		"pi.backup": { notSupervised: "目前的執行個體在前景執行，還原後無法自動重新啟動。請先在背景啟動它，再還原。" },
+		"pi.chrome": {
+			policyCheck: "使用目前執行個體的 config check 子命令查看詳細資訊。",
+			ownFolderOff: (origin) => `裝置原則（${origin}）已禁止載入您的外掛程式資料夾。`,
+		},
+		"pi.providers": {
+			keptPending: "models.json 中的這筆設定尚未生效。請使用目前執行個體的 config check 子命令查看原因。",
+		},
 		"pi.home": {
 			openAnywhere: "允許遠端存取 Hooty",
 			openAnywhereHint: "透過 Hooty 雲，可在其他裝置的瀏覽器中繼續對話。你可以隨時關閉。",
@@ -209,6 +232,12 @@ export const hootyTraditional = (texts: LanguageTexts) => renamed(texts, TRADITI
  */
 const WITH_VALUES: Readonly<Record<string, readonly string[]>> = {
 	"pi.home": ["fromRadius"],
+	"pi.chrome": ["shadowedBy", "sourceDepsChangedRestart", "applyInstallsRestart"],
+	"pi.commands": ["editorPiProblem"],
+	"pi.backup": ["noAccess"],
+	"pi.vcs": ["noRepository"],
+	"pi.things": ["keptStaysPi"],
+	"pi.things.page": ["keptPi"],
 	"pi.radius": ["removeNamed", "deviceOther", "deviceOtherNamed"],
 };
 
@@ -220,6 +249,8 @@ export function renamed(
 	const say = (text: string) =>
 		text
 			.replaceAll(...path)
+			.replaceAll("~/.config/pi", "~/.config/hooty")
+			.replace(/\bPi(?: Roam)?\b/g, "Hooty")
 			.replace(/Radius(?=-\p{L})/gu, compound)
 			.replace(RADIUS, cloud);
 	const { plugins } = texts.pluginTexts;
@@ -229,11 +260,8 @@ export function renamed(
 			const { namespace } = catalog;
 			const own = Object.hasOwn(rewritten, namespace) ? rewritten[namespace as keyof Rewritten] : {};
 			const messages = Object.entries(catalog.messages).map(([key, value]) => {
-				// 只替换主页和导览固定文案中的产品名，保留用户起的名字、上游版本和文档名称。
-				if (typeof value === "string") {
-					const product = namespace === "pi.home" || namespace === "pi.onboarding";
-					return [key, say(product ? value.replace(/\bPi(?: Roam)?\b/g, "Hooty") : value)];
-				}
+				// Product copy only. Interpolated user data must retain its original spelling.
+				if (typeof value === "string") return [key, say(value)];
 				// 登录的句子由登录那边把名字传进来（“登录 Radius 失败。”），名字正好是它时换掉。
 				const render = value as (...args: readonly unknown[]) => string;
 				if (WITH_VALUES[namespace]?.includes(key))

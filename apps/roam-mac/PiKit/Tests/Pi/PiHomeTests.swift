@@ -11,6 +11,11 @@ import Testing
 		let dev = PiHome(home: home, bundleID: "com.hooty.app.dev", fixedHome: nil)
 		let stable = PiHome(home: home, bundleID: "com.hooty.app", fixedHome: nil)
 		#expect(stable.directory == home)
+		#expect(stable.instances == "Library/Application Support/Hooty/instances")
+		#expect(stable.runtime == home.appending(path: "Library/Application Support/Hooty/runtime/"))
+		#expect(Pi.ID.defaultPi.command(in: stable) == "hooty")
+		#expect(Pi.ID.local(name: "work").command(in: stable) == "hooty --instance work")
+		#expect(dev.instances == "Library/Application Support/Pi/pis")
 		#expect(dev.directory == home.appending(path: ".hooty-dev/"))
 		#expect(RuntimeCopies.forApp(home: dev).root != RuntimeCopies.forApp(home: stable).root)
 		#expect(Pi.ID.defaultPi.presumedRoute(home: dev.directory) != Pi.ID.defaultPi.presumedRoute(home: home))
@@ -26,5 +31,33 @@ import Testing
 		let preview = PiHome(home: home, bundleID: "com.hooty.app.dev", fixedHome: home.path)
 		#expect(preview.directory == home)
 		#expect(preview.startFlags(for: "default").isEmpty)
+	}
+
+	@Test func installIsRepeatableAndNeverOverwritesOtherCommands() throws {
+		let files = FileManager.default
+		let temp = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+		try files.createDirectory(at: temp, withIntermediateDirectories: false)
+		defer { try? files.removeItem(at: temp) }
+		let exe = temp.appending(path: "Hooty")
+		try Data().write(to: exe)
+		let installed = try HootyCLI.install(executable: exe, home: temp)
+		#expect(installed == temp.appending(path: ".local/bin/hooty"))
+		#expect(installed.resolvingSymlinksInPath() == exe.resolvingSymlinksInPath())
+		#expect(try HootyCLI.install(executable: exe, home: temp) == installed)
+		try files.removeItem(at: installed)
+		try Data("keep".utf8).write(to: installed)
+		#expect(throws: (any Error).self) { try HootyCLI.install(executable: exe, home: temp) }
+		#expect(try Data(contentsOf: installed) == Data("keep".utf8))
+	}
+
+	@Test func onlyPublicSettingsAreForwarded() {
+		let env = piRoamEnvironment(
+			[
+				"HOOTY_MODEL_CATALOG": "https://example.org", "PI_ROAM_MODEL_CATALOG": "https://example.net",
+				"HOOTY_HAND_OVER": "invalid", "HOOTY_APP_VERSION": "old",
+			], home: home)
+		#expect(env["PI_ROAM_MODEL_CATALOG"] == "https://example.org")
+		#expect(env["PI_ROAM_HAND_OVER"] == nil)
+		#expect(env["HOOTY_APP_VERSION"] == nil)
 	}
 }

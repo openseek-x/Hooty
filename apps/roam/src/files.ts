@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { fchmodSync, openSync, type Stats } from "node:fs";
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, parse, posix, resolve, win32 } from "node:path";
+import { basename, dirname, join, parse, posix, resolve, win32 } from "node:path";
 import { type ChordStore, openStore, type StoreOptions, sqliteBackend } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import { flushDir } from "@earendil-works/chord/files";
@@ -68,6 +68,22 @@ export const DEFAULT_PI = "default";
 /** The default Pi's port. Every other Pi takes a free one at its first start and keeps it. */
 export const DEFAULT_PORT = 8799;
 
+/** The installed Mac app marks its launch without replacing the user's real HOME. */
+function hootyProfile(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): boolean {
+	return platform === "darwin" && env.HOOTY_APP_VERSION !== undefined;
+}
+
+/** Captured before the server removes its launch marker from the environment of programs it runs. */
+export const HOOTY = hootyProfile(process.platform, process.env);
+
+/** The installed app accepts only named instances. A supervisor pins the config path, not the original flags. */
+export function hootyCommand(dirs: PiDirs): string | undefined {
+	if (!HOOTY) return undefined;
+	const name = basename(dirs.config);
+	if (!isPiName(name)) throw new Error("hooty: invalid instance name");
+	return name === DEFAULT_PI ? "hooty" : `hooty --instance ${name}`;
+}
+
 /** Whether `name` can name a Pi: lower case letters, digits, `-` and `_`, at most 32. */
 export function isPiName(name: string): boolean {
 	return /^[a-z0-9][a-z0-9_-]{0,31}$/.test(name);
@@ -110,7 +126,7 @@ export function piDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home
 	const config = path.join(folders.config, name);
 	return {
 		config,
-		plugins: [path.join(config, "plugins"), path.join(piFoldersOn(platform, env, home).config, "plugins")],
+		plugins: [path.join(config, "plugins"), path.join(path.dirname(folders.config), "plugins")],
 		data: path.join(folders.data, name),
 		state: path.join(folders.state, name),
 		cache: path.join(folders.cache, name),
@@ -127,6 +143,15 @@ export function pisDirsOn(
 	env: NodeJS.ProcessEnv,
 	home: string,
 ): Readonly<Record<FileKind, string>> {
+	if (hootyProfile(platform, env)) {
+		const library = posix.join(home, "Library");
+		return {
+			config: posix.join(home, ".config", "hooty", "server"),
+			data: posix.join(library, "Application Support", "Hooty", "instances"),
+			state: posix.join(library, "Logs", "Hooty", "instances"),
+			cache: posix.join(library, "Caches", "Hooty", "instances"),
+		};
+	}
 	const folders = piFoldersOn(platform, env, home);
 	const path = platform === "win32" ? win32 : posix;
 	return {
@@ -188,6 +213,7 @@ export async function keepPickedPort(dataDir: string, port: number): Promise<voi
 export async function undeclaredPort(dataDir: string): Promise<{ readonly port: number; readonly picked: boolean }> {
 	const picked = await pickedPort(dataDir);
 	if (picked !== undefined) return { port: picked, picked: true };
+	if (HOOTY) return { port: 0, picked: false };
 	const defaultData = dirsOf({}).data;
 	const defaultDir = await realpath(defaultData).catch(() => defaultData);
 	return { port: dataDir === defaultDir ? DEFAULT_PORT : 0, picked: false };

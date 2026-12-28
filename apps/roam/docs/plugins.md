@@ -38,8 +38,8 @@ you hold of it waits `not_served`, and what you contribute to its registries wai
 its requirements; turning one of them off offers yours too) and never keeps anything from loading.
 
 Where plugins come from: Pi Roam's shipped plugins, the device policy's sources (each of their plugins required), the
-owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (the Pi's own, then the family's
-`~/.config/pi/plugins`). The device policy may leave out the owner's folders (`ownFolder: false`), limit the owner's
+owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (instance first, then shared, as listed by `paths` for this instance).
+The installed Mac app shares `~/.config/hooty/plugins/`, the source CLI `~/.config/pi/plugins/`. The device policy may leave out the owner's folders (`ownFolder: false`), limit the owner's
 sources (`allowSources`), require plugins by name and deny them (target §28, "The device policy's plugins section").
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
@@ -93,7 +93,7 @@ plugin's folder (beside `package.json` in layouts A and B below, in each plugin'
 `pi.<folder>`, with no version. Pi Roam's shipped plugins are the only ones that may take a name under `pi` or
 `earendil`. Pi Roam judges every folder at each discovery, before anything reads its rows, by the first rule that
 applies: a single file, no `plugin.json`, a manifest it can't read or whose name is bad, a name under `pi` or `earendil`
-outside the shipped plugins, a copy in the shared folder (`~/.config/pi/plugins`) of a name the Pi's own plugin folder
+outside the shipped plugins, a copy in the shared folder of a name the Pi's own plugin folder
 also has (shadowed: listed, no problem), a name another folder also claims (all of them refused: nobody takes a name
 silently, and a folder whose manifest is half saved keeps its last name while the Pi runs), a maker naming another
 plugin, any other field breaking its rule. Each folder is a row with its manifest, warnings and verdict

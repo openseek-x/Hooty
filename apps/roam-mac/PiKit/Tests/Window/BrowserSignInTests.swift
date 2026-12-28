@@ -42,7 +42,7 @@ import Testing
 		let pi = try TestPi()
 		defer { pi.close() }
 		let tooOld =
-			"Couldn't Sign In to Radius: This Pi can't sign in to Radius in the browser. Update it, then try again."
+			"Couldn't Sign In to Hooty Cloud: Update Hooty to sign in to Hooty Cloud in your browser."
 		pi.answer(
 			"radius-login",
 			with: TestPi.answered(#"{"status":"signingIn","code":"ABCD","uri":"https://radius.pi.dev/device"}"#))
@@ -53,10 +53,12 @@ import Testing
 		#expect(await Self.signIn(pi).alerts == [tooOld], "no radius-login at all")
 		pi.answerStarting(true)
 		#expect(
-			await Self.signIn(pi).alerts == ["Couldn't Sign In to Radius: Pi is starting. Try again in a moment."])
+			await Self.signIn(pi).alerts == [
+				"Couldn't Sign In to Hooty Cloud: Hooty is starting. Try again in a moment."
+			])
 		pi.stop()
 		let stopped = await Self.signIn(pi)
-		#expect(stopped.alerts == ["Couldn't Sign In to Radius: Pi isn't running. Start it, then try again."])
+		#expect(stopped.alerts == ["Couldn't Sign In to Hooty Cloud: Hooty isn't running. Start it, then try again."])
 		#expect(stopped.opened.isEmpty)
 	}
 }

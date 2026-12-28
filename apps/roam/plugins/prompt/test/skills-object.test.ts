@@ -123,7 +123,7 @@ const names = (found: FoundSkills) => found.skills.map(({ name }) => name);
 describe("the skills a location gives", () => {
 	it("lists project and user skills, each with its source and its file's full path", async () => {
 		const project = await putSkill(w!.work, "review");
-		const user = await putSkill(w!.t.home, "commit", "Writes commits.", ".config/pi/skills");
+		const user = await putSkill(w!.t.home, "commit", "Writes commits.", ".config/hooty/skills");
 		const found = await listed(held(), (value) => value.skills.length === 2, "both skills");
 		assert.deepEqual(found.skills, [
 			{
@@ -274,7 +274,7 @@ describe("who may see the skills a location gives", () => {
 
 	it("shows a session's participant only the session folder's skills, and nothing of another folder", async () => {
 		await putSkill(w!.work, "review");
-		await putSkill(w!.t.home, "commit", "Writes commits.", ".config/pi/skills");
+		await putSkill(w!.t.home, "commit", "Writes commits.", ".config/hooty/skills");
 		const ben = await person(w!.t, { name: "Ben", in: [w!.session], role: "participant" }, context);
 		const client = await w!.t.client(ben, context);
 		const at = (folder: string) =>

@@ -43,7 +43,7 @@ public final class LocalPis {
 	@ObservationIgnored private let defaults: UserDefaults
 
 	/// The user default of the person's choices: whether each Pi is switched on, by name.
-	static let switchedOnKey = "pisSwitchedOn"
+	static let switchedOnKey = PiHome.current.production ? "hooty.pisSwitchedOn" : "pisSwitchedOn"
 
 	/// The starts `make` makes for a Pi's name, the default Pi's made now; the person's choices kept in `defaults`.
 	init(defaults: UserDefaults, make: @escaping @MainActor (String) -> LocalPi) {

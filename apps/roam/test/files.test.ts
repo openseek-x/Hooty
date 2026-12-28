@@ -111,6 +111,19 @@ const PLATFORM_PATHS = JSON.parse(
 	),
 ) as { readonly cases: readonly PathsCase[] };
 
+it("keeps the installed Hooty app's instances separate from Pi on macOS", () => {
+	const env = { HOOTY_APP_VERSION: "test" };
+	const home = "/Users/owner";
+	assert.deepEqual(piDirsOn("darwin", env, home, "work"), {
+		config: "/Users/owner/.config/hooty/server/work",
+		plugins: ["/Users/owner/.config/hooty/server/work/plugins", "/Users/owner/.config/hooty/plugins"],
+		data: "/Users/owner/Library/Application Support/Hooty/instances/work",
+		state: "/Users/owner/Library/Logs/Hooty/instances/work",
+		cache: "/Users/owner/Library/Caches/Hooty/instances/work",
+	});
+	assert.deepEqual(piDirsOn("linux", env, home, "work"), piDirsOn("linux", {}, home, "work"));
+});
+
 describe("a Pi's directories in the shared layout", () => {
 	for (const { name, platform, env, home, pi, expect } of PLATFORM_PATHS.cases) {
 		it(name, () => {

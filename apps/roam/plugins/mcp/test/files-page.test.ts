@@ -86,8 +86,8 @@ async function filesWorld(
 	homeBefore = process.env.HOME;
 	// This device resolves `~` with the home of the process (the worker inherits it).
 	process.env.HOME = home;
-	await mkdir(join(home, ".config/pi"), { recursive: true });
-	await writeFile(join(home, ".config/pi/mcp.json"), JSON.stringify({ mcpServers: servers }));
+	await mkdir(join(home, ".config/hooty"), { recursive: true });
+	await writeFile(join(home, ".config/hooty/mcp.json"), JSON.stringify({ mcpServers: servers }));
 	const work = join(folder, "work");
 	await mkdir(work, { recursive: true });
 	const made = { path: [] as WorkspaceId[] };
@@ -233,7 +233,7 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector('[data-mcp-file-path]').scrollIntoView({block:'nearest'})`,
 			);
 			await w.page.browser.settled("[data-mcp-file-path]");
-			assert.match(await textOf(w, "[data-mcp-file-path]"), /\.config\/pi\/mcp\.json$/);
+			assert.match(await textOf(w, "[data-mcp-file-path]"), /\.config\/hooty\/mcp\.json$/);
 			assert.equal(
 				await w.page.browser.evaluate(
 					`document.querySelector('${refused}').getAttribute('aria-expanded') === 'true' &&

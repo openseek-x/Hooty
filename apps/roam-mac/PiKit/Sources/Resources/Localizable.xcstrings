@@ -33,7 +33,7 @@
       "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page whose site has no name (a sandboxed frame)",
       "extractionState": "manual"
     },
-    "Signed out of Pi": {
+    "Signed out of Hooty": {
       "comment": "Says on the window's cover that Pi's page has no sign-in: the person is signed out of Pi",
       "extractionState": "manual"
     },
@@ -53,7 +53,7 @@
       "comment": "Says on the window's cover that Pi's page crashed again before it was shown",
       "extractionState": "manual"
     },
-    "Pi isn't reachable.": {
+    "Hooty isn't reachable.": {
       "comment": "Says on the window's cover that Pi could not be reached again after a wait",
       "extractionState": "manual"
     },
@@ -97,23 +97,23 @@
       "comment": "Says on the window's cover that the app copies itself to the Applications folder. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
-    "Setting up Pi…": {
+    "Setting up Hooty…": {
       "comment": "Says on the window's cover that the app prepares the Pi it carries (copies it out of the app), before it starts it",
       "extractionState": "manual"
     },
-    "Starting Pi…": {
+    "Starting Hooty…": {
       "comment": "Says on the window's cover that the app starts the Pi on this Mac",
       "extractionState": "manual"
     },
-    "Pi isn't answering.": {
+    "Hooty isn't answering.": {
       "comment": "Says on the window's cover that the Pi on this Mac does not answer, and the app is not starting it",
       "extractionState": "manual"
     },
-    "Start Pi": {
+    "Start Hooty": {
       "comment": "A button on the window's cover: starts the window's Pi on this Mac",
       "extractionState": "manual"
     },
-    "Pi didn't start.": {
+    "Hooty didn't start.": {
       "comment": "Says on the window's cover that starting the Pi on this Mac failed; the reason follows",
       "extractionState": "manual"
     },
@@ -125,23 +125,23 @@
       "comment": "A button on the window's cover after the Pi failed to start: opens the Pi's log in Console",
       "extractionState": "manual"
     },
-    "Start a Pi with pi-roam to see it here.": {
+    "Start the Hooty development service to see it here.": {
       "comment": "Says on the window's cover of a development build, which carries no Pi of its own, that no Pi runs: pi-roam is the command that starts one",
       "extractionState": "manual"
     },
-    "Pi's files couldn't be set up.": {
+    "Hooty's files couldn't be set up.": {
       "comment": "Says on the window's cover why Pi didn't start: the app could not copy the Pi it carries out of itself",
       "extractionState": "manual"
     },
-    "Pi's Node couldn't run.": {
+    "Hooty's Node couldn't run.": {
       "comment": "Says on the window's cover why Pi didn't start: the Node program the app carries for Pi did not run",
       "extractionState": "manual"
     },
-    "Pi's start command couldn't be run.": {
+    "Hooty's start command couldn't be run.": {
       "comment": "Says on the window's cover why Pi didn't start: the app could not run the command that starts Pi",
       "extractionState": "manual"
     },
-    "Pi took too long to start.": {
+    "Hooty took too long to start.": {
       "comment": "Says on the window's cover why Pi didn't start: starting it did not finish in time",
       "extractionState": "manual"
     },
@@ -149,7 +149,7 @@
       "comment": "Says in the alert why Hooty couldn't be moved to Applications: a Hooty app there is open; %@ is that folder, as /Applications. The first %@ is the app's name (Hooty, the dev app's Hooty Dev), the second that folder",
       "extractionState": "manual"
     },
-    "Pi stopped while starting, without saying why.": {
+    "Hooty stopped while starting, without saying why.": {
       "comment": "Says on the window's cover why Pi didn't start: starting it ended without a reason from Pi",
       "extractionState": "manual"
     },
@@ -157,7 +157,7 @@
       "comment": "The source of the Pis on this Mac: the title of their section in the menus of Pis",
       "extractionState": "manual"
     },
-    "Switch Pi": {
+    "Switch Hooty Instance": {
       "comment": "The Pi switcher in the window's bar: its accessibility label; its value is the window's Pi's name",
       "extractionState": "manual"
     },
@@ -181,11 +181,11 @@
       "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: not known yet",
       "extractionState": "manual"
     },
-    "Looking for Pis…": {
+    "Looking for Hooty instances…": {
       "comment": "A line in a menu of Pis, under a source's title, while the source has not answered yet",
       "extractionState": "manual"
     },
-    "Couldn't list the Pis.": {
+    "Couldn't list Hooty instances.": {
       "comment": "A line in a menu of Pis, under a source's title, when the source's last refresh failed; its Pis shown are the ones it had before",
       "extractionState": "manual"
     },
@@ -213,7 +213,7 @@
       "comment": "The window's cover while it waits for a Pi this Mac no longer lists (removed while the window showed it); %@ is the Pi's name, as dev",
       "extractionState": "manual"
     },
-    "Pi switcher's value": {
+    "Hooty instance switcher’s value": {
       "comment": "The Pi switcher's value, for accessibility: the window's Pi's name (%1$@, as dev), then its state's words (%2$@, as Starting)",
       "extractionState": "manual",
       "localizations": {
@@ -245,7 +245,7 @@
       "comment": "Says in the alert why Hooty couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Hooty), the second the folder's (as Applications). The third %@ is this app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
-    "Radius": {
+    "Hooty Cloud": {
       "comment": "The title of the menus' section of the Radius account's Pis while the account names no organization",
       "extractionState": "manual"
     },
@@ -253,7 +253,7 @@
       "comment": "An item in a menu of Pis while a source's account is signed out: it opens the default Pi's Settings where the person signs in; %@ is the source's title, as Radius",
       "extractionState": "manual"
     },
-    "This app can't show this Pi.": {
+    "This app can't show this Hooty instance.": {
       "comment": "A line under a Pi in a menu of Pis whose page this app cannot show (a Pi of an older version, listed by the Radius account)",
       "extractionState": "manual"
     },
@@ -265,7 +265,7 @@
       "comment": "The window's cover while it waits for a Pi of an account the default Pi is signed out of; %@ is the account's source's title, as Radius. Sign In to Radius… follows",
       "extractionState": "manual"
     },
-    "%@ isn't in your Radius account.": {
+    "%@ isn't in your Hooty Cloud account.": {
       "comment": "The window's cover while it waits for a Pi of the Radius account that the account no longer lists, or whose account no longer has Pi; %@ is the Pi's name",
       "extractionState": "manual"
     },
@@ -273,19 +273,19 @@
       "comment": "The window's cover while it waits for a Pi of the Radius account whose status Radius does not know (not offline); %@ is the Pi's name",
       "extractionState": "manual"
     },
-    "Couldn't Sign In to Radius": {
+    "Couldn't Sign In to Hooty Cloud": {
       "comment": "The title of the alert when Sign In to Radius… could not start a sign-in in the browser",
       "extractionState": "manual"
     },
-    "Pi isn't running. Start it, then try again.": {
+    "Hooty isn't running. Start it, then try again.": {
       "comment": "Says in the alert of Sign In to Radius… that the default Pi, which signs in to Radius, does not run or answer",
       "extractionState": "manual"
     },
-    "Pi is starting. Try again in a moment.": {
+    "Hooty is starting. Try again in a moment.": {
       "comment": "Says in the alert of Sign In to Radius… that the default Pi, which signs in to Radius, is still starting",
       "extractionState": "manual"
     },
-    "This Pi can't sign in to Radius in the browser. Update it, then try again.": {
+    "Update Hooty to sign in to Hooty Cloud in your browser.": {
       "comment": "Says in the alert of Sign In to Radius… that the default Pi started no sign-in in the browser (an older Pi)",
       "extractionState": "manual"
     },
@@ -333,11 +333,11 @@
       "comment": "Under a download's name in the list of downloads while it runs: the first %@ is how much came so far, the second how much there is, each a file size as 12.3 MB",
       "extractionState": "manual"
     },
-    "Signed in to Radius · %@": {
+    "Signed in to Hooty Cloud · %@": {
       "comment": "The menu bar item's menu, disabled: the default Pi is signed in to Radius; %@ is the organization's name",
       "extractionState": "manual"
     },
-    "Sign Out of Radius": {
+    "Sign Out of Hooty Cloud": {
       "comment": "The menu bar item's menu: signs the default Pi out of Radius, after a confirmation",
       "extractionState": "manual"
     },
@@ -349,7 +349,7 @@
       "comment": "The menus of Pis and a window's title: a Pi another person shares with the Radius account; the first %@ is the Pi's name, the second its organization's name (Radius names no owner)",
       "extractionState": "manual"
     },
-    "Sign In to Radius…": {
+    "Sign In to Hooty Cloud…": {
       "comment": "The menu bar item's menu: starts the default Pi's Radius sign-in in the person's browser",
       "extractionState": "manual"
     },
@@ -369,7 +369,7 @@
       "comment": "The app menu, checked while the menu bar item is there: brings back the item after it was dragged out of the menu bar",
       "extractionState": "manual"
     },
-    "Pi isn't running.": {
+    "Hooty isn't running.": {
       "comment": "The window's cover of a Pi of this Mac the person stopped",
       "extractionState": "manual"
     },
@@ -381,11 +381,11 @@
       "comment": "The checkbox of the question whether to keep Pi running in the background: the answer is remembered",
       "extractionState": "manual"
     },
-    "Sign Pi out of Radius?": {
+    "Sign this Mac out of Hooty Cloud?": {
       "comment": "The confirmation of Sign Out of Radius in the menu bar item's menu",
       "extractionState": "manual"
     },
-    "Pi disconnects from its Radius models, machines and remote access.": {
+    "Hooty disconnects from cloud tools, machines and remote access.": {
       "comment": "The confirmation of Sign Out of Radius: what signing out does",
       "extractionState": "manual"
     },
@@ -409,11 +409,11 @@
         }
       }
     },
-    "Keep Pi servers running?": {
+    "Keep Hooty servers running?": {
       "comment": "The question when the last window closes or the person quits while Pis of This Mac run: keep them running with the app in the menu bar, or stop them",
       "extractionState": "manual"
     },
-    "Your agents keep working, and you can reach your Pis from your other devices.": {
+    "Your agents keep working, and you can reach Hooty from your other devices.": {
       "comment": "The question whether to keep the Pi servers running: what keeping them running gives",
       "extractionState": "manual"
     },
@@ -421,7 +421,7 @@
       "comment": "The app menu and the menu bar item's menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question. %@ is the app's name (Hooty, the dev app's Hooty Dev)",
       "extractionState": "manual"
     },
-    "Stopping Pi…": {
+    "Stopping Hooty…": {
       "comment": "Says on the window's cover that the app stops the Pi on this Mac",
       "extractionState": "manual"
     },
@@ -445,14 +445,14 @@
         }
       }
     },
-    "Updating now interrupts running tasks on all outdated local Pis. You can let each Pi update automatically when its tasks finish. Open windows will reload. Save edits and finish uploads first.": {
+    "Updating now interrupts running tasks on all outdated local Hooty instances. You can let each instance update automatically when its tasks finish. Open windows will reload. Save edits and finish uploads first.": {
       "comment": "说明两种更新时机及中断风险",
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "立即更新会中断本机所有旧版 Pi 上正在运行的任务。选择稍后更新，每个 Pi 会在任务结束后自动更新。窗口将重新加载，请先保存编辑并完成上传。"
+            "value": "立即更新会中断本机所有旧版 Hooty 上正在运行的任务。选择稍后更新，每个实例 会在任务结束后自动更新。窗口将重新加载，请先保存编辑并完成上传。"
           }
         }
       }
@@ -481,14 +481,14 @@
         }
       }
     },
-    "Restart Pi to Update…": {
+    "Restart Hooty to Update…": {
       "comment": "在应用菜单和菜单栏重新选择更新时机",
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重启 Pi 以更新…"
+            "value": "重启 Hooty 以更新…"
           }
         }
       }

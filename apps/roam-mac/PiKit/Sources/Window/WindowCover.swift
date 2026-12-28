@@ -84,7 +84,7 @@ struct Cover: View {
 			VStack(spacing: 12) {
 				if state.isLoading { ProgressView().controlSize(.small) }
 				if case .signedOut = state {
-					Text("Signed out of Pi", bundle: .module)
+					Text("Signed out of Hooty", bundle: .module)
 					Button(String(localized: "Sign In", bundle: .module), action: signIn)
 				}
 				if case .waitingForPi = state {
@@ -119,7 +119,7 @@ struct Cover: View {
 	private static func words(for trouble: WindowState.Reason) -> String {
 		switch trouble {
 		case .crashed: String(localized: "The page stopped working.", bundle: .module)
-		case .unreachable: String(localized: "Pi isn't reachable.", bundle: .module)
+		case .unreachable: String(localized: "Hooty isn't reachable.", bundle: .module)
 		case .signInRefused: String(localized: "Couldn't sign in.", bundle: .module)
 		case .notReady: String(localized: "The page isn't responding.", bundle: .module)
 		}
@@ -138,25 +138,25 @@ private struct LocalPiLine: View {
 			EmptyView()
 		case .copying:
 			ProgressView().controlSize(.small)
-			Text("Setting up Pi…", bundle: .module)
+			Text("Setting up Hooty…", bundle: .module)
 		case .warming, .starting:
 			ProgressView().controlSize(.small)
-			Text("Starting Pi…", bundle: .module)
+			Text("Starting Hooty…", bundle: .module)
 		case .attached, .outdated, .started:
-			Text("Pi isn't answering.", bundle: .module)
-			if let start { Button(String(localized: "Start Pi", bundle: .module), action: start) }
+			Text("Hooty isn't answering.", bundle: .module)
+			if let start { Button(String(localized: "Start Hooty", bundle: .module), action: start) }
 		case .stopping:
 			ProgressView().controlSize(.small)
-			Text("Stopping Pi…", bundle: .module)
+			Text("Stopping Hooty…", bundle: .module)
 		case .stopped:
 			if let start {
-				Text("Pi isn't running.", bundle: .module)
-				Button(String(localized: "Start Pi", bundle: .module), action: start)
+				Text("Hooty isn't running.", bundle: .module)
+				Button(String(localized: "Start Hooty", bundle: .module), action: start)
 			} else {
-				Text("Start a Pi with pi-roam to see it here.", bundle: .module)
+				Text("Start the Hooty development service to see it here.", bundle: .module)
 			}
 		case .failed(let failure):
-			Text("Pi didn't start.", bundle: .module)
+			Text("Hooty didn't start.", bundle: .module)
 			Text(verbatim: failure.reason)
 				.font(.caption)
 				.foregroundStyle(.secondary)
@@ -170,7 +170,7 @@ private struct LocalPiLine: View {
 				}
 			}
 		case .unavailable:
-			Text("Start a Pi with pi-roam to see it here.", bundle: .module)
+			Text("Start the Hooty development service to see it here.", bundle: .module)
 		}
 	}
 
@@ -225,7 +225,7 @@ enum NamedPiLine: Equatable {
 		case .gone(let name): String(localized: "\(name) isn't on this Mac any more.", bundle: .module)
 		case .offline(let name): String(localized: "\(name) is offline.", bundle: .module)
 		case .waiting(let name): String(localized: "Waiting for \(name)…", bundle: .module)
-		case .notInAccount(let name): String(localized: "\(name) isn't in your Radius account.", bundle: .module)
+		case .notInAccount(let name): String(localized: "\(name) isn't in your Hooty Cloud account.", bundle: .module)
 		case .signedOut(let title, _): String(localized: "Signed out of \(title).", bundle: .module)
 		}
 	}
@@ -309,7 +309,7 @@ private struct NamedLine: View {
 		if case .starting = line { ProgressView().controlSize(.small) }
 		Text(line.words)
 		if case .stopped = line, let start {
-			Button(String(localized: "Start Pi", bundle: .module), action: start)
+			Button(String(localized: "Start Hooty", bundle: .module), action: start)
 		} else if case .stopped(_, let command?) = line {
 			HStack {
 				Text(verbatim: command)

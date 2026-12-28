@@ -54,14 +54,14 @@ struct ServerUpdateAlert {
 			forKey: key, value: nil, table: nil, localizations: languages.map { Locale.Language(identifier: $0) })
 	}
 
-	var menuTitle: String { text("Restart Pi to Update…") }
+	var menuTitle: String { text("Restart Hooty to Update…") }
 
 	/// 回车不能中断任务。
 	func alert() -> NSAlert {
 		let alert = NSAlert()
 		alert.messageText = text("When should Hooty finish updating?")
 		alert.informativeText = text(
-			"Updating now interrupts running tasks on all outdated local Pis. You can let each Pi update automatically when its tasks finish. Open windows will reload. Save edits and finish uploads first."
+			"Updating now interrupts running tasks on all outdated local Hooty instances. You can let each instance update automatically when its tasks finish. Open windows will reload. Save edits and finish uploads first."
 		)
 		alert.addButton(withTitle: text("Update When Idle"))
 		alert.addButton(withTitle: text("Update Now")).hasDestructiveAction = true

@@ -21,7 +21,7 @@ import { promptComposer, turned, WORK } from "./prompt-world.tsx";
 const FILES = {
 	[`${WORK}/.pi/prompts/review.md`]:
 		'---\ndescription: Review the staged changes.\nargument-hint: "[focus]"\n---\nReview the staged changes.\n',
-	".config/pi/prompts/revise.md": "---\ndescription: Revise the last answer.\n---\nRevise the last answer.\n",
+	".config/hooty/prompts/revise.md": "---\ndescription: Revise the last answer.\n---\nRevise the last answer.\n",
 };
 
 /** Opens the composer `at` at `viewport` over them; `hidden`: the Pi's templates in effect nowhere below it. */

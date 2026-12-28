@@ -16,7 +16,8 @@ export const IDENTITY_BASE =
 	"run on. Hooty is open source and built on Pi Roam by Earendil Inc. (MIT), so your tools, docs and code still say Pi " +
 	"and Pi Roam: Pi there names this person's own Hooty, a server on their own machine, the one you run in, where " +
 	"people and agents work together in sessions (like this one) inside workspaces. Everything beyond its base (apps, " +
-	"kinds of things, tools, machines, models) comes from plugins.";
+	"kinds of things, tools, machines, models) comes from plugins. User instructions, skills, prompts and MCP settings " +
+	"live under ~/.config/hooty/. Keep the current instance when using CLI examples from the engine docs.";
 
 /** What the model is told it is while it can read the docs: where to look before guessing. */
 export const IDENTITY_TEXT =
@@ -41,12 +42,16 @@ const CODE = codeText(PI_ROAM_CODE);
  * the holding `held` publishes This device given with Work. Before the holding first published (a cold worker), the
  * text shown last stays: dropped and added again, it would be a system entry more.
  */
-export function identitySection(held: { readonly value: Holding | undefined | null }) {
+export function identitySection(held: { readonly value: Holding | undefined | null }, hootyCommand?: string) {
+	const command =
+		hootyCommand === undefined
+			? ""
+			: ` For this Mac app instance, replace pi-roam and any --pi selector with ${hootyCommand}. Run ${hootyCommand} paths to find its folders.`;
 	return section("identity", ({ agent, shown }) => {
 		const docs =
 			agent.tools.some(({ name }) => name === CODEMODE_TOOL_NAME) &&
 			agent.callable.some(({ name }) => name === DOCS_READ);
-		const text = docs ? IDENTITY_TEXT : IDENTITY_BASE;
+		const text = (docs ? IDENTITY_TEXT : IDENTITY_BASE) + command;
 		const holding = held.value;
 		if (holding === undefined || holding === null) return shownText(shown, "identity") ?? text;
 		return holdsWork(holding) ? `${text}\n\n${CODE}` : text;

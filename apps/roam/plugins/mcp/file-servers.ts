@@ -675,7 +675,7 @@ const OFF: PlaceState = { kind: "off" };
 const NO_MACHINE: PlaceState = { kind: "noMachine" };
 
 /** The machine's own file, before `~` is resolved there (the AGENTS.md files' global folder). */
-const MACHINE_FILE = "~/.config/pi/mcp.json";
+const MACHINE_FILE = "~/.config/hooty/mcp.json";
 
 /** The largest file read: an `mcp.json` file is a few entries; a larger one is refused, never read whole. */
 const MAX_FILE_BYTES = 256 * 1024;

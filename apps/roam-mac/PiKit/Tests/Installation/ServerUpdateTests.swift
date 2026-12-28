@@ -170,7 +170,7 @@ import Testing
 	@Test func simplifiedChineseExplainsInterruptionAndAutomaticUpdates() {
 		let prompt = ServerUpdateAlert(languages: ["zh-Hans-CN", "en-US"])
 		let alert = prompt.alert()
-		#expect(prompt.menuTitle == "重启 Pi 以更新…")
+		#expect(prompt.menuTitle == "重启 Hooty 以更新…")
 		#expect(alert.informativeText.contains("中断"))
 		#expect(alert.informativeText.contains("任务结束后自动更新"))
 		#expect(alert.buttons.map(\.title) == ["稍后更新", "立即更新"])

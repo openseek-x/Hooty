@@ -29,6 +29,23 @@ it("主页和导览使用 Hooty，保留用户名称和普通单词", () => {
 	);
 });
 
+it("页面不假定启动命令，用户配置使用 Hooty，保留传入的名称和路径", () => {
+	for (const { catalogs } of [...languages, hootyEnglish]) {
+		const chrome = catalogs.find(({ namespace }) => namespace === "pi.chrome")!;
+		const origin = "Pi Roam ~/.config/pi/Radius";
+		const off = chrome.messages.ownFolderOff as (origin: string) => string;
+		assert.ok(off(origin).includes(origin));
+		assert.match(String(chrome.messages.policyCheck), /config check/);
+		assert.doesNotMatch(off(origin), /(?:hooty|pi-roam) paths/);
+		const texts = said(catalogs)
+			.map(([, text]) => text)
+			.join("\n");
+		assert.doesNotMatch(texts, /(?:hooty|pi-roam) (?:config check|paths|start|server)\b/);
+		assert.match(texts, /~\/\.config\/hooty\/skills/);
+		assert.doesNotMatch(texts, /~\/\.config\/pi\b/);
+	}
+});
+
 for (const [locale, cloud] of [
 	["zh-Hans", "Hooty 云"],
 	["zh-Hant", "Hooty 雲"],

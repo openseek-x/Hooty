@@ -96,7 +96,7 @@ extension Pi {
 	///
 	/// 目录由 PiHome 统一选择，和传给命令的 HOME 一致。
 	static func pisFolder(home: URL) -> URL {
-		home.appending(path: "Library/Application Support/Pi/pis", directoryHint: .isDirectory)
+		home.appending(path: PiHome.current.instances, directoryHint: .isDirectory)
 	}
 
 	/// The data directory Pi Roam keeps the Pi `name` in, for the home folder `home`: in its Pis folder.
@@ -143,7 +143,8 @@ extension Pi.ID {
 	func command(in home: PiHome) -> String? {
 		switch self {
 		case .local(Pi.defaultName): ([home.command] + home.startFlags(for: Pi.defaultName)).joined(separator: " ")
-		case .local(let name) where Pi.isPiName(name): "\(home.command) --pi \(name)"
+		case .local(let name) where Pi.isPiName(name):
+			"\(home.command) --\(home.production ? "instance" : "pi") \(name)"
 		case .local, .radius: nil
 		}
 	}

@@ -26,8 +26,8 @@ import { listedAt, NO_ROUTE, promptPage, rowLines, seeded, setsOf, thisDevice, t
  * name of; the user's commit and their review of the same name. */
 const REVIEW = `${WORK}/.pi/prompts/review.md`;
 const COMPACT = `${WORK}/.pi/prompts/compact.md`;
-const COMMIT = ".config/pi/prompts/commit.md";
-const TAKEN = ".config/pi/prompts/review.md";
+const COMMIT = ".config/hooty/prompts/commit.md";
+const TAKEN = ".config/hooty/prompts/review.md";
 const FILES = {
 	[REVIEW]: '---\ndescription: Reviews code.\nargument-hint: "[focus]"\n---\nReview it.\n',
 	[COMPACT]: "---\ndescription: Summarizes.\n---\nSummarize it.\n",

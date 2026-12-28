@@ -260,6 +260,7 @@ export class LocalRunner implements WorkerRunner {
 		const excluded = runtime.excluded();
 		const start = {
 			kind: "start",
+			hootyCommand: runtime.hootyCommand,
 			session,
 			dir,
 			lock,

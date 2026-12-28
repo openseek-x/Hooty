@@ -142,8 +142,9 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(window.groups["loading"].staticTexts["waiting for Pi"].waitForExistence(timeout: 10))
 		// A Debug build carries no runtime: it starts no Pi, and its cover says how to start one (ERNDL-1198).
 		XCTAssertTrue(
-			window.groups["loading"].staticTexts["Start a Pi with pi-roam to see it here."].waitForExistence(
-				timeout: 10))
+			window.groups["loading"].staticTexts["Start the Hooty development service to see it here."]
+				.waitForExistence(
+					timeout: 10))
 		// ERNDL-1185, D3: the covered web view is out of the accessibility tree.
 		XCTAssertFalse(page.exists, "the covered page is no accessibility target")
 	}
@@ -348,7 +349,7 @@ final class PiUITests: XCTestCase {
 		// The window's Pi is the switcher's; ⌥ opens the pick in a new window.
 		pageShown()
 		XCTAssertEqual(window.title, "default")
-		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		let switcher = window.descendants(matching: .any)["Switch Hooty Instance"].firstMatch
 		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
 		// Its value says the Pi's state with its name (a starting Pi's dot is as green as a running one's).
 		wait(until: "the switcher says the default Pi runs") { switcher.value as? String == "default, Running" }
@@ -397,7 +398,7 @@ final class PiUITests: XCTestCase {
 		try stoppedPi("idle")
 		launch()
 		pageShown()
-		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		let switcher = window.descendants(matching: .any)["Switch Hooty Instance"].firstMatch
 		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
 		switcher.click()
 		let idle = switcher.menuItems["idle"].firstMatch
@@ -539,7 +540,7 @@ final class PiUITests: XCTestCase {
 		launch(["-askToKeepPiRunning", "YES"])
 		pageShown()
 		window.buttons[XCUIIdentifierCloseWindow].click()
-		let words = "Keep Pi servers running?"
+		let words = "Keep Hooty servers running?"
 		let question = app.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", words, words))
 			.firstMatch
 		XCTAssertTrue(question.waitForExistence(timeout: 10), "the question")

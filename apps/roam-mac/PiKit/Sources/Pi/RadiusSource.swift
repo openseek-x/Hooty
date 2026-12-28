@@ -23,7 +23,7 @@ import OSLog
 @Observable
 final class RadiusSource: PiSource {
 	/// The account's organization's name; "Radius" while there is none.
-	var title: String { organization ?? String(localized: "Radius", bundle: .module) }
+	var title: String { organization ?? String(localized: "Hooty Cloud", bundle: .module) }
 
 	private(set) var listing = PiListing.loading
 	/// The name of the organization of the Pis listed, while it has one.

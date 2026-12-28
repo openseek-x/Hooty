@@ -104,7 +104,7 @@ struct PiMenuRow: View {
 
 	/// The line of a Pi the app cannot show, which says why its row is disabled: such a Pi runs (Radius knows its page
 	/// only while it is online).
-	private static let cannotShow = LocalizedStringResource("This app can't show this Pi.", bundle: #bundle)
+	private static let cannotShow = LocalizedStringResource("This app can't show this Hooty instance.", bundle: #bundle)
 
 	/// Whether the row opens its Pi, `switched` whether it has a switch: a Pi the app can show, but for a stopped Pi
 	/// with no switch, the Radius account's while it is offline, which opens nowhere (its row disabled).

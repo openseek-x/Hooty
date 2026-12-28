@@ -1863,9 +1863,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Pi's plugin roots: its own config folder's first, then the family folder's",
 		file: "src/files.ts",
-		find: 'plugins: [path.join(config, "plugins"), path.join(piFoldersOn(platform, env, home).config, "plugins")],',
-		replace:
-			'plugins: [path.join(piFoldersOn(platform, env, home).config, "plugins"), path.join(config, "plugins")],',
+		find: 'plugins: [path.join(config, "plugins"), path.join(path.dirname(folders.config), "plugins")],',
+		replace: 'plugins: [path.join(path.dirname(folders.config), "plugins"), path.join(config, "plugins")],',
 		tests: ["test/command.test.ts"],
 		fails: "each command answers from the most specific folder holding its plugin",
 	},

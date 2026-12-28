@@ -104,7 +104,7 @@ async function rootsOf({ env, home, folder }: Where, context: Context): Promise<
 		...walked
 			.filter((path) => path !== userAgents)
 			.map((path) => ({ path, source: "project", loose: "below" }) as const),
-		{ path: await join([home, ".config", "pi", "skills"]), source: "user", loose: "top" },
+		{ path: await join([home, ".config", "hooty", "skills"]), source: "user", loose: "top" },
 		{ path: userAgents, source: "user", loose: "below" },
 	];
 }

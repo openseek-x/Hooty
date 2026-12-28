@@ -266,9 +266,9 @@ enum BackgroundAlert {
 	/// checkbox.
 	static func alert() -> NSAlert {
 		let alert = NSAlert()
-		alert.messageText = String(localized: "Keep Pi servers running?", bundle: .module)
+		alert.messageText = String(localized: "Keep Hooty servers running?", bundle: .module)
 		alert.informativeText = String(
-			localized: "Your agents keep working, and you can reach your Pis from your other devices.", bundle: .module)
+			localized: "Your agents keep working, and you can reach Hooty from your other devices.", bundle: .module)
 		alert.addButton(withTitle: String(localized: "Keep Running", bundle: .module))
 		alert.addButton(withTitle: String(localized: "Stop", bundle: .module))
 		alert.showsSuppressionButton = true

@@ -34,6 +34,11 @@ import {
 	type SwitchedAnswer,
 } from "./contract.ts";
 
+/** The installed Mac app and the source checkout expose different terminal commands. */
+export function restartBy(cli = "pi-roam"): string {
+	return `${cli} restart`;
+}
+
 /**
  * How a report names a plugin the record names by its Chord name: `name (path)` where the server knows its manifest's
  * name (`namedBy`, server side), else the Chord name alone (`AS_RECORDED`: what a record says, as stored).
@@ -361,20 +366,20 @@ function rolloutLines(rollout: Rollout, restartBy: string): { readonly lines: st
 }
 
 /** Every source's line: its label, its version running, and its state, its last check or that it's pinned. */
-export function sourceRowLines(rows: readonly SourceRow[]): string[] {
+export function sourceRowLines(rows: readonly SourceRow[], cli = "pi-roam"): string[] {
 	const width = Math.max(0, ...rows.map(({ label }) => label.length));
 	return rows.map((row) => {
 		const version = row.running === null ? "—" : shownVersion(row.running);
-		return `${row.label.padEnd(width)}  ${version.padEnd(12)}  ${rowState(row)}`.trimEnd();
+		return `${row.label.padEnd(width)}  ${version.padEnd(12)}  ${rowState(row, cli)}`.trimEnd();
 	});
 }
 
 /** What a row says of its source: its state when it isn't ready, else its last check, else pinned or nothing. */
-function rowState(row: SourceRow): string {
+function rowState(row: SourceRow, cli: string): string {
 	const { state } = row;
 	switch (state.kind) {
 		case "failed":
-			return `couldn't install: ${state.why} (pi-roam plugin retry ${row.source})`;
+			return `couldn't install: ${state.why} (${cli} plugin retry ${row.source})`;
 		case "working":
 			return `${state.step}…`;
 		case "pending":

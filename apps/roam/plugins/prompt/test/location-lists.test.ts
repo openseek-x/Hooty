@@ -149,7 +149,7 @@ describe("following a location", () => {
 		const keep = new Box<MachineKeep>({ reach: async () => host, status: () => "ready" });
 		const shown = new Box<Looked<Found>>({ kind: "reading" });
 		const folders = new Box<readonly FolderPath[]>(["/work" as FolderPath, "/work/tree" as FolderPath]);
-		const look = counted(["/work/AGENTS.md", "/AGENTS.md", "/home/.config/pi/AGENTS.md", "/work/tree/AGENTS.md"]);
+		const look = counted(["/work/AGENTS.md", "/AGENTS.md", "/home/.config/hooty/AGENTS.md", "/work/tree/AGENTS.md"]);
 		const run = withCancel(context);
 		const at = { machine: "m" as MachineId, kind: "k" as KindName, folder: "/work/tree" as FolderPath };
 		const following = followLocation({ ...at, bound: placeOf(folders), keep, shown }, look, run.context).catch(
