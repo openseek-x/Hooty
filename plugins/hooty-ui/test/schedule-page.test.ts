@@ -1,4 +1,4 @@
-// 定时任务的页面：侧边栏“新会话”下面有入口；点开画在编码应用的主区域里（左侧边栏保留），能新建（用简单的频率选项）、启停、看运行记录和删除。
+// 用整页验证侧栏各形态下的入口、悬停时主区域的位置，以及定时任务的创建、启停、查看记录和删除。
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, epochNow, epochOf, PI_WORKSPACE, until } from "@earendil-works/pi-roam/v1";
@@ -25,10 +25,100 @@ async function checkSingleEntry(b: Browser): Promise<void> {
 		`[...document.querySelectorAll("[data-coding-places] a[data-coding-thing]")].some(a=>a.href===${href})`,
 	);
 	const visible = await b.evaluate<number>(
-		`[...document.querySelectorAll("[data-coding-rail] a")].filter(a=>a.href===${href} && a.checkVisibility()).length`,
+		`[...document.querySelectorAll("[data-coding-rail] a")].filter(a=>a.href===${href} && a.checkVisibility({visibilityProperty:true, opacityProperty:true})).length`,
 	);
 	assert.equal(visible, 1, "侧栏只显示一个定时任务入口");
 }
+
+it("电脑：收起后日历仍可直接打开定时任务", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(DESKTOP);
+	const b = page.browser;
+	try {
+		await page.open("/");
+		await b.wait(has(`a${ENTRY}`));
+		await b.click("[data-hooty-rail-head] [data-coding-rail-collapse]");
+		await b.wait(has("[data-coding-sidebar][data-collapsed]"));
+		await checkSingleEntry(b);
+		const icon = await b.box(`${ENTRY} svg`);
+		const x = icon.x + icon.width / 2;
+		const y = icon.y + icon.height / 2;
+		await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+		await b.wait(has("[data-coding-sidebar]:hover"));
+		assert.ok(await b.evaluate(`${q(ENTRY)}.contains(document.elementFromPoint(${x}, ${y}))`), "悬停后仍点中日历");
+		for (const type of ["mousePressed", "mouseReleased"]) {
+			await b.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+		}
+		await b.wait(has(PAGE));
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("电脑：悬停窄栏空白处浮出完整侧栏，移到列表时保持，移出收回且不挤动主区域", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(DESKTOP);
+	const b = page.browser;
+	const sidebar = "[data-coding-sidebar]";
+	const row = "[data-coding-item-of=session] [data-coding-row]";
+	const visible = `${q(row)}.checkVisibility({visibilityProperty:true, opacityProperty:true})`;
+	const move = (x: number, y: number) => b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+	try {
+		await page.open("/");
+		await b.wait(`${has(row)} && ${has(START)}`);
+		await b.click("[data-hooty-rail-head] [data-coding-rail-collapse]");
+		await b.wait(has(`${sidebar}[data-collapsed]`));
+		const compact = await b.box(sidebar);
+		const main = await b.box("[data-coding-app] > main");
+		assert.equal(await b.evaluate(visible), false);
+		await move(compact.width / 2, compact.height / 2);
+		await b.wait(has(`${sidebar}:hover`));
+		assert.equal(await b.evaluate(visible), true, "悬停窄栏时显示会话列表");
+		await checkSingleEntry(b);
+		const session = await b.box(row);
+		await move(session.x + session.width / 2, session.y + session.height / 2);
+		assert.ok(await b.evaluate(has(`${row}:hover`)));
+		assert.deepEqual(await b.box("[data-coding-app] > main"), main);
+		await move(DESKTOP.width - 1, compact.height / 2);
+		await b.wait(`${q(`${sidebar}:hover`)} === null`);
+		assert.equal(await b.evaluate(visible), false, "移出后收回");
+		assert.deepEqual(await b.box(sidebar), compact);
+
+		// 预览中主动展开，移出后仍保持展开。
+		await move(1, compact.height / 2);
+		await b.wait(visible);
+		await b.click("[data-coding-rail-foot] [data-coding-rail-collapse]");
+		await b.wait(has("[data-coding-splitter]"));
+		await move(DESKTOP.width - 1, compact.height / 2);
+		assert.equal(await b.evaluate(visible), true);
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("电脑：矮窗口里滚动悬浮侧栏，列表不会挡住定时任务", { skip: BROWSER_SKIP }, async () => {
+	const page = await open({ ...DESKTOP, height: 290 });
+	const b = page.browser;
+	const scroll = q("[data-coding-rail-scroll]");
+	try {
+		await page.open("/");
+		await b.wait(`${has("a[data-hooty-schedules]")} && ${has("[data-coding-item-of=session]")}`);
+		await b.click("[data-hooty-rail-head] [data-coding-rail-collapse]");
+		await b.wait(has("[data-coding-sidebar][data-collapsed]"));
+		await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 100 });
+		await b.wait(has("[data-coding-sidebar]:hover"));
+		const actions = await b.box("[data-coding-rail-actions]");
+		assert.ok((await b.box("[data-coding-rail-scroll]")).height > actions.height, "导航下面留有列表空间");
+		await b.evaluate(`${scroll}.scrollTop = ${scroll}.scrollHeight`);
+		assert.ok((await b.evaluate<number>(`${scroll}.scrollTop`)) > 0);
+		await b.settled(ENTRY);
+		await b.click(ENTRY);
+		await b.wait(has(PAGE));
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
 
 /** 把下拉框选成 `value`，和点选一样发出 change 事件。 */
 function choose(b: Browser, selector: string, value: string): Promise<void> {

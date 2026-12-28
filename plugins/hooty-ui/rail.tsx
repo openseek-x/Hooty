@@ -1,5 +1,5 @@
 // 侧边栏的头和脚。上面是标志和收起按钮，下面是头像、收件箱、设置。
-// 中间的列表仍是上游的，只用 shell.module.css 调样子。
+// 中间的列表由宿主渲染，rail.module.css 控制窄栏与悬停预览，shell.module.css 调整列表样式。
 
 import { IconButton, Sidebar, Tooltip } from "@earendil-works/elanor-react";
 import {
@@ -48,12 +48,13 @@ export function RailFoot({ model }: { readonly model: RailFootModel }) {
 	const compact = frame.kind === "sidebar" && frame.collapsed;
 	const side = compact ? "inline-end" : "top";
 	const foot = useRef<HTMLDivElement>(null);
+	useRailPreview(foot, compact);
 	useKeepFocus(foot, compact);
 	const host = hootyHost();
 	return (
 		<div className={styles.foot} data-coding-rail-foot="" data-compact={compact ? "" : undefined} ref={foot}>
 			{compact ? null : <You compact={false} things={model.things} />}
-			{compact || host === undefined ? null : <Version host={host} side={side} />}
+			{host === undefined ? null : <Version host={host} side={side} />}
 			{inbox === undefined ? null : (
 				<Tip label={inbox.tip} side={side}>
 					<IconButton
@@ -117,7 +118,7 @@ function You({ compact, things }: { readonly compact: boolean; readonly things: 
 				}
 			>
 				{name === undefined ? <PersonIcon /> : <PersonInitial name={name} size="small" />}
-				{compact ? null : <span className={styles.name}>{name ?? t("you")}</span>}
+				<span className={styles.name}>{name ?? t("you")}</span>
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="start" side={compact ? "inline-end" : "top"} sideOffset={6}>
@@ -223,6 +224,26 @@ function Tip({
 			</Tooltip.Portal>
 		</Tooltip.Root>
 	);
+}
+
+/** 收起按钮也在侧栏内，直接移到窄栏时可能没有 pointerenter。只用鼠标移动触发，避免原地弹回或误触。 */
+function useRailPreview(foot: { readonly current: HTMLElement | null }, compact: boolean) {
+	useLayoutEffect(() => {
+		if (!compact) return;
+		const sidebar = foot.current?.closest("[data-coding-sidebar]");
+		if (!(sidebar instanceof HTMLElement)) return;
+		const preview = (event: PointerEvent) => {
+			if (event.pointerType === "mouse") sidebar.toggleAttribute("data-hooty-preview", true);
+		};
+		const leave = () => sidebar.removeAttribute("data-hooty-preview");
+		sidebar.addEventListener("pointermove", preview);
+		sidebar.addEventListener("pointerleave", leave);
+		return () => {
+			sidebar.removeEventListener("pointermove", preview);
+			sidebar.removeEventListener("pointerleave", leave);
+			leave();
+		};
+	}, [compact, foot]);
 }
 
 /**

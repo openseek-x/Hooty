@@ -26,9 +26,14 @@ it("电脑：只有应用里有版本号；显示版本，点一下检查更新�
 		await b.click("[data-hooty-version]");
 		await b.wait("window.checked === 1");
 
-		// 收起时竖排，不摆版本号。
+		// 版本号只在展开或悬停预览时可见。
 		await b.click("[data-hooty-rail-head] [data-coding-rail-collapse]");
-		await b.wait(`${has("[data-coding-rail-foot][data-compact]")} && !${has("[data-hooty-version]")}`);
+		await b.wait(has("[data-coding-rail-foot][data-compact]"));
+		const visible = `${q("[data-hooty-version]")}?.checkVisibility({ visibilityProperty: true, opacityProperty: true })`;
+		assert.equal(await b.evaluate(visible), false);
+		await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: DESKTOP.height / 2 });
+		await b.wait(has("[data-coding-sidebar]:hover"));
+		assert.equal(await b.evaluate(visible), true);
 		assert.deepEqual(b.errors, []);
 	} finally {
 		await page.close(context);

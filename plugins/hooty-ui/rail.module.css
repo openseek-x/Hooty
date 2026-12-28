@@ -147,3 +147,130 @@
 		forced-color-adjust: none;
 	}
 }
+
+:root:root [data-coding-app] {
+	/* 窄栏也用完整导航的操作区。宿主另画的紧凑工具栏只有新建和搜索，缺少插件入口。 */
+	[data-coding-sidebar][data-collapsed] {
+		--hooty-compact-width: var(--semantic-dimension-size-medium);
+		inline-size: var(--hooty-compact-width);
+		padding-block-start: 0;
+
+		> [data-coding-compact-top],
+		.head .toggle {
+			display: none;
+		}
+
+		> [data-coding-compact-top] + div {
+			content-visibility: visible;
+			/* 标志和间隔、三项操作、分组名和首行需要七行空间。更矮时沿用窄栏自身的滚动。 */
+			min-block-size: calc(7 * var(--semantic-dimension-size-medium));
+		}
+
+		.foot .toggle {
+			block-size: var(--semantic-dimension-size-small);
+		}
+
+		/* 列表滚动过后仍能直接点顶部图标。保留标题行的高度，悬停时按钮不会上下错位。 */
+		[data-coding-rail-actions] {
+			position: sticky;
+			inset-block-start: 0;
+			z-index: var(--semantic-number-layer-floating);
+			background: var(--semantic-color-background-surface);
+		}
+
+		/* 临时展开只覆盖主区域，不改保存的宽度和收起状态。菜单在侧栏外弹出时保留锚点。 */
+		&:is([data-hooty-preview], :has([aria-haspopup][data-popup-open])) {
+			/* 与宿主 coding.module.css 的桌面侧栏使用同一宽度范围。 */
+			--hooty-preview-width: clamp(
+				calc(14rem + var(--semantic-dimension-space-padding-x-large)),
+				var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large))),
+				50%
+			);
+			inline-size: var(--hooty-preview-width);
+			margin-inline-end: calc(var(--hooty-compact-width) - var(--hooty-preview-width));
+			z-index: var(--semantic-number-layer-floating);
+			background: var(--semantic-color-background-surface);
+			box-shadow: var(--semantic-shadow-popup);
+
+			/* 向右补上文字，保留底部图标的纵向位置，移入后仍能点中原来的按钮。 */
+			.foot {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) auto;
+				padding-inline: var(--rail-inset);
+			}
+
+			.foot > :is([data-icon-button], .toggle) {
+				grid-column: 1 / -1;
+				justify-content: flex-start;
+				inline-size: auto;
+				gap: var(--semantic-dimension-space-control-gap-large);
+				padding-inline: var(--rail-row-start);
+				font: var(--semantic-typography-ui-primary);
+				color: var(--semantic-color-text-secondary);
+
+				&::after {
+					content: attr(aria-label);
+					white-space: nowrap;
+					overflow: hidden;
+					text-overflow: ellipsis;
+				}
+			}
+
+			.foot > [data-icon-button]::before {
+				inline-size: 100%;
+				block-size: 100%;
+			}
+
+			.you {
+				padding-inline-start: var(--semantic-dimension-space-padding-medium);
+			}
+
+			.version {
+				order: 1;
+			}
+		}
+
+		&:not([data-hooty-preview], :has([aria-haspopup][data-popup-open])) {
+			--rail-inset: var(--semantic-dimension-space-padding-none);
+
+			.name,
+			.version {
+				display: none;
+			}
+
+			[data-coding-rail-scroll] ~ [data-orientation],
+			[data-coding-browse],
+			.head {
+				visibility: hidden;
+			}
+
+			[data-coding-rail-scroll] {
+				overflow: hidden;
+			}
+
+			[data-coding-rail-actions] {
+				background: transparent;
+
+				> :has(> [data-coding-new]) {
+					padding: 0;
+				}
+
+				[data-coding-new-more] {
+					display: none;
+				}
+
+				:is([data-coding-new], [data-hooty-schedules], [data-command-menu-button]) {
+					justify-content: center;
+					padding-inline: 0;
+
+					/* 文字仍给读屏软件提供名称。 */
+					> :last-child {
+						position: absolute;
+						inline-size: 0;
+						overflow: hidden;
+					}
+				}
+			}
+		}
+	}
+}
