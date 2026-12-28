@@ -54,6 +54,13 @@ function git(args: readonly string[]): string {
 	}).trim();
 }
 
+/** The bundles inline the checkout's dependencies. The installed API also loads its own copies at runtime. */
+function fixDependencies(modules: string): void {
+	execFileSync(process.execPath, [join(REPOSITORY, "scripts", "fix-deps.mjs"), join(modules, "@earendil-works")], {
+		stdio: "inherit",
+	});
+}
+
 /** Runs npm in `cwd` with this Node first on the PATH, and answers what it printed. */
 function npm(args: readonly string[], cwd: string): string {
 	return execFileSync("npm", args, {
@@ -111,6 +118,7 @@ try {
 	const changedBefore = changed();
 
 	// 1. Pi Roam's build: dist/ (the bundles, the compiled API and the page's entry).
+	fixDependencies(join(REPOSITORY, "node_modules"));
 	npm(["run", "build"], ROAM);
 
 	// 2. Pack this checkout's Pi Roam and install it in an isolated folder from npm. No lifecycle script of a dependency
@@ -137,11 +145,8 @@ try {
 	const found = await lstat(installedRoam).catch(() => undefined);
 	if (found?.isDirectory() !== true) throw new Error(`pieces-hooty: the install has no ${installedRoam}`);
 
-	// 3. Hooty's patches to the npm packages, on the isolated install too: pi-durable's compaction output cap, and the
-	// source entries that point at files the published packages do not carry.
-	execFileSync(process.execPath, [join(REPOSITORY, "scripts", "fix-deps.mjs"), join(modules, "@earendil-works")], {
-		stdio: "inherit",
-	});
+	// 3. Apply the same patches to the isolated installation.
+	fixDependencies(modules);
 
 	// 4. The desktop runtime always contains both first-party plugins, independent of local dev settings.
 	await bundleHootyPlugins(REPOSITORY, installedRoam, CHROMIUM_VERSION);

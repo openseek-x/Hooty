@@ -82,6 +82,7 @@ npm run stop     # 只停止 Hooty 开发实例
 | `plugins/sign-in/hooty-pages.ts`（新）、`link-page.ts`、`relayed.ts`、`invite.ts`、`owner.ts`、`device-link.ts` | 被邀请的人看到的那几页，中文浏览器显示中文，别的显示英文，名字和样子都是 Hooty 的 | 同上 |
 | `plugins/home/intro.tsx`、`building-logo.tsx` | 标志的读屏名称写“Hooty” | 名字写死在组件里 |
 | `src/installable.ts`、`src/web/public/`、`src/server.ts` | 加到主屏幕的名字、图标和网页标题是 Hooty | 静态文件，没有替换点 |
+| 根目录 `scripts/fix-deps.mjs`、`../roam-mac/scripts/pieces-hooty.ts` | [取消写入时保护文件](apps/roam/docs/development-records/2026-12-28-修复取消写入导致文件截断.md)。源码安装、Mac 构建前和独立安装后都修补 `pi-durable 1.12.0` | `write`、`edit` 共用底层文件写入，插件无法控制文件打开后的分块写入 |
 
 - 已经用过的实例会保留原来的起始应用，要在「偏好设置 → 起始应用」里选「编程」。
 
@@ -102,6 +103,7 @@ npm run setup && npm run check              # 重装、检查，最后看一遍�
 - `upstream` 分支只保留上游内容，导入脚本会清空 Google AI Ultra 的两个上游 OAuth 固定值，避免它们进入历史。合并时保留 Hooty 从服务环境读取客户端配置的实现。
 - Google AI Ultra 模型登录需要为本应用配置已获准的 Google 桌面 OAuth 客户端。通过服务的密钥管理工具注入 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_ID` 和 `HOOTY_GOOGLE_AI_ULTRA_CLIENT_SECRET`，重启服务后生效。两个值默认都为空，缺任一项时该模型登录会提示未配置。请勿写入代码、日志或版本库。更换客户端后需重新登录该模型。此配置与 Hooty 云账号登录分开。
 - 以下改动已提前采用上游实现。同步新版本时保留 Hooty 的兼容扩展。
+  - [`7b169fb99`](https://github.com/earendil-works/pi/commit/7b169fb99184f0e89157807742ed3c215f0daa44) 修复取消本机写入时文件被清空或截断的问题。仅修补 npm 的 `@earendil-works/pi-durable@1.12.0`。升级时先用未打写入补丁的新包通过 `scripts/test/durable-write.test.mjs`，再移除 `finishDurableWrite`、它的调用和 `scripts/test/fix-deps.test.mjs`。保留缺失的源码入口修正和文件行为回归测试。
   - [`99807607b`](https://github.com/earendil-works/pi/commit/99807607b652a36197568751315ed14405b5c9d4) 移除 Widget 顶部版本栏。合并时保留 Hooty 按当前页面地址撤销过期下载确认的逻辑。
   - [`3a25c0bad`](https://github.com/earendil-works/pi/commit/3a25c0bad01b379cd0ac10cd350ee3c0b8a7d1ef)：会话阅读者只能看到系统提示词的字符数。按 `getSystemMessageText` 合并正文和分节后计数。
   - [`c2e4c26cb`](https://github.com/earendil-works/pi/commit/c2e4c26cbe35fb019247e9bf0e651d6d8f353a9c)：AI 要有管理员权限才能删除、移走或停用工具集、设置和指令。关掉“继承”的地方不再收到上层的任何规则，包括智能体互通和插件自己的规则；要用就在那里单独显示。
