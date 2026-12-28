@@ -95,7 +95,7 @@ export const schedulesRoute: RouteShape<SchedulesRoute> = {
 export function registerSchedules(self: FacetSelf): void {
 	thingPage(self, SchedulesKind, {
 		title: messages.message("schedules"),
-		icon: CalendarMonthIcon,
+		icon: () => <CalendarMonthIcon className={styles.kindIcon} />,
 		views: [
 			{
 				id: SchedulesView,
@@ -131,14 +131,10 @@ export function SchedulesEntry() {
 			</span>
 		);
 	return (
-		<>
-			{/* 这个事物带视图，侧边栏的列表里也会列出它；入口已经在上面了，这里把那一行藏掉。 */}
-			<style>{`[data-coding-places] > nav > ul > [data-coding-item="${CSS.escape(thing)}"] { display: none; }`}</style>
-			<a className={styles.entry} data-hooty-schedules="" href={links.href({ kind: "thing", workspace: pi, thing })}>
-				<CalendarMonthIcon />
-				<span className={styles.entryName}>{t("schedules")}</span>
-			</a>
-		</>
+		<a className={styles.entry} data-hooty-schedules="" href={links.href({ kind: "thing", workspace: pi, thing })}>
+			<CalendarMonthIcon />
+			<span className={styles.entryName}>{t("schedules")}</span>
+		</a>
 	);
 }
 

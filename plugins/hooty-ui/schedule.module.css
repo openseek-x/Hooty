@@ -1,5 +1,10 @@
 /* 定时任务页和侧边栏入口。颜色、字和圆角都用已有的变量。 */
 
+/* 入口已在“新会话”下方。只隐藏宿主按视图自动列出的定时任务行，保留项目和会话。 */
+[data-coding-places] [data-coding-item]:not([data-coding-item-of]):has(.kindIcon) {
+	display: none;
+}
+
 /* ---------- 侧边栏入口：和“新会话”那一行同样的高度、圆角和悬停底色 ---------- */
 .entry {
 	display: flex;

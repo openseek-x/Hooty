@@ -18,6 +18,18 @@ const HOUR = "[data-hooty-schedule-field=hour]";
 const MINUTE = "[data-hooty-schedule-field=minute]";
 const CRON = "[data-hooty-schedule-field=cron]";
 
+/** 等自动生成的内容行也挂载后，按链接核对侧栏中只有一个可见入口。 */
+async function checkSingleEntry(b: Browser): Promise<void> {
+	const href = `${q(`a${ENTRY}`)}?.href`;
+	await b.wait(
+		`[...document.querySelectorAll("[data-coding-places] a[data-coding-thing]")].some(a=>a.href===${href})`,
+	);
+	const visible = await b.evaluate<number>(
+		`[...document.querySelectorAll("[data-coding-rail] a")].filter(a=>a.href===${href} && a.checkVisibility()).length`,
+	);
+	assert.equal(visible, 1, "侧栏只显示一个定时任务入口");
+}
+
 /** 把下拉框选成 `value`，和点选一样发出 change 事件。 */
 function choose(b: Browser, selector: string, value: string): Promise<void> {
 	return b.evaluate(
@@ -33,6 +45,7 @@ it("电脑：从侧边栏进入主区域，新建、启停、看记录和删除"
 	try {
 		await page.open("/");
 		await b.wait(`${has(START)} && ${has(ENTRY)}`);
+		await checkSingleEntry(b);
 
 		// 入口在“新会话”下面（标志在 DOM 里挨着，靠样式排到最上）。
 		const order = await b.evaluate<string[]>(
@@ -236,6 +249,7 @@ it("手机：抽屉里也有入口，点开是定时任务页面，返回回到�
 		await b.wait(has(START));
 		await b.click("[data-coding-rail-open]");
 		await b.wait(`${has("[data-coding-drawer]")} && ${has(`${"[data-coding-drawer]"} ${ENTRY}`)}`);
+		await checkSingleEntry(b);
 		await b.click(`${"[data-coding-drawer]"} ${ENTRY}`);
 		await b.wait(`${has(PAGE)} && !${has("[role=dialog]")}`);
 		await b.back();
