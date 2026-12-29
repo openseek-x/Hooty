@@ -1,5 +1,6 @@
 // 仅供一次性 Windows runner 使用。测试从开始菜单入口启动签名后的真实安装包。
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Pi.Core;
 using Windows.ApplicationModel;
 using Windows.Management.Deployment;
@@ -55,6 +56,13 @@ public sealed class HootyInstallTests
 			var version = package.Id.Version;
 			Assert.AreEqual(RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
 				package.Id.Architecture.ToString().ToLowerInvariant());
+			var installed = new HootyRuntime(package.InstalledLocation.Path, folder);
+			var command = installed.StartCommand();
+			Step("Check installed runtime");
+			Assert.IsTrue(File.Exists(command.FileName), "Missing installed Node");
+			Assert.IsTrue(File.Exists(command.ArgumentList[0]), "Missing installed CLI");
+			Assert.IsTrue(File.Exists(command.Environment["HOOTY_CHROMIUM_BIN"]), "Missing installed Chromium");
+			await HootyTests.Command(installed, "--version");
 			try
 			{
 				Step("Launch installed app");
@@ -66,7 +74,16 @@ public sealed class HootyInstallTests
 			finally
 			{
 				// 关闭窗口保留后台。升级前用同一构建的 CLI 停止本次实例，释放旧包的文件。
-				Step("Stop local service");
+				var log = Path.Combine(runtime.DataDirectory, "logs", "server.log");
+				Step($"Stop local service (data={Directory.Exists(runtime.DataDirectory)}, log={File.Exists(log)})");
+				// 只记录系统错误码和模块名。服务日志和启动输出可能包含登录链接。
+				if (File.Exists(log))
+				{
+					var codes = File.ReadLines(log).TakeLast(60).SelectMany(line =>
+						Regex.Matches(line, @"\b(E[A-Z_]{2,30}|[a-zA-Z]+Error|[\w.-]+\.(?:c?js|mjs|ts):\d+|[a-z]+Sync|esbuild|WindowsApps|node_modules|lstat|scandir|spawn|realpath|readlink|open|mkdir)\b")
+							.Select(m => m.Value)).Distinct();
+					Step($"Server diagnostics: {string.Join(" ", codes)}");
+				}
 				if (Directory.Exists(runtime.DataDirectory)) await HootyTests.Command(runtime, "stop");
 			}
 			return new Version(version.Major, version.Minor, version.Build, version.Revision);
