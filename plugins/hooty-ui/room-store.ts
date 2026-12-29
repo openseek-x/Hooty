@@ -29,7 +29,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { retention } from "./bot-store.ts";
-import { Withdraw } from "./bot-work.ts";
+import { resolvedSubject, sameSubject, Withdraw } from "./bot-work.ts";
 import { BOT_LIMIT, BotId, folded, MAIN, mainBot, type PublicBot, visibleBot } from "./bots.ts";
 import {
 	Action,
@@ -78,7 +78,30 @@ const Cards = hooty.table("shared-cards", {
 	indexes: { by_owner: ["owner"] },
 });
 const cardKey = obj({ ...key, entry: int() });
-const RecordCard = obj({ ...key, card: SharedCard });
+const RecordCard = union([
+	obj({ ...key, card: SharedCard }),
+	obj({ ...key, person: PersonId, entry: int(), subject: str() }),
+]);
+type Reminder = Pick<SharedCard, "bot" | "text" | "mentions" | "state">;
+function completedBy(card: Reminder, person: PersonId, subject: string) {
+	const line = card.text.split(" · ")[1];
+	return (
+		card.bot === MAIN &&
+		(card.state === "ask" || card.state === "ready") &&
+		card.mentions.length === 1 &&
+		card.mentions[0] === person &&
+		line &&
+		sameSubject(line, subject)
+	);
+}
+function repeatedReminder(before: Reminder, next: Reminder) {
+	return (
+		before.bot === MAIN &&
+		before.text === next.text &&
+		before.mentions.length === next.mentions.length &&
+		before.mentions.every((person, i) => person === next.mentions[i])
+	);
+}
 const DecideCard = obj({ ...key, author: Participant, decision: HandleCard });
 const path = { ...key, lane: str() };
 const Rooms = hooty.table("rooms", {
@@ -173,7 +196,7 @@ const Delivery = hooty.job("room-delivery", {
 	persist: { resume: "abandon" },
 });
 export const RoomStore = hooty.local("room-store", {
-	version: 6,
+	version: 7,
 	params: {},
 	members: {
 		cards: queries(SharedCard, { in: obj(key), one: cardKey }),
@@ -298,9 +321,26 @@ export function serveRoomStore(host: FacetHost<PiRoamPrincipal>) {
 						query(Cards).where((r) => and(eq(r.session, session), eq(r.entry, entry))),
 				},
 			),
-			offerShared: ({ session, card }, ctx) =>
+			offerShared: (input, ctx) =>
 				self.tx(async (tx) => {
+					const { session } = input;
+					// 共享会话只查看本处近期建议，按会话主键逆序读取。不能替别人结束或合并不同负责人的事项。
+					const recent = query(Cards)
+						.where((r) => eq(r.session, session))
+						.orderBy((r) => r.entry, "desc");
+					const rows = (await tx.page(cards, recent, 16)).items;
+					if ("subject" in input) {
+						const matches = rows.filter(
+							(r) => r.entry < input.entry && completedBy(r.card, input.person, input.subject),
+						);
+						const item = matches[0];
+						if (matches.length === 1 && item)
+							tx.update(cards, { session, entry: item.entry }, { card: { ...item.card, state: "dismissed" } });
+						return null;
+					}
+					const card = input.card;
 					const entry = card.entry;
+					if (rows.some((r) => r.owner === card.author && repeatedReminder(r.card, card))) return null;
 					if (!(await tx.get(cards, { session, entry })))
 						tx.put(cards, { session, entry, owner: card.author, card });
 					return null;
@@ -597,6 +637,23 @@ export function serveRoomStore(host: FacetHost<PiRoamPrincipal>) {
 						throw stale();
 					const cited = send.quote ? await tx.get(lines, { session, id: send.quote }) : undefined;
 					if (send.quote && (cited?.lane !== shared || !cited.data.text)) throw stale();
+					// 按 by_lane 仅查看原群最近的公开条目。不能使用私聊、引用或点名 Bot 的请求来处理建议。
+					const subject =
+						!send.privately && !plan.bot && info.bots.some((b) => b.bot === MAIN)
+							? resolvedSubject(plan.text)
+							: undefined;
+					const reminders =
+						subject || plan.offer
+							? (await tx.page(lines, history({ session, lane: shared }), 32)).items.flatMap(({ data }) =>
+									data.kind === "offer" ? [data] : [],
+								)
+							: [];
+					if (subject) {
+						const matches = reminders.filter((r) => completedBy(r, author.person, subject));
+						const item = matches[0];
+						if (matches.length === 1 && item)
+							tx.update(lines, { session, id: item.id }, { data: { ...item, state: "dismissed" } });
+					}
 					const source = explicit ? send.request : uuidv7();
 					put(
 						tx,
@@ -615,11 +672,16 @@ export function serveRoomStore(host: FacetHost<PiRoamPrincipal>) {
 						send.request,
 					);
 					// 只有当前群内的公开发言可启动协作。主动建议等到有真实产物再写入。
-					const mode = plan.bot === MAIN ? "reply" : plan.offer ? "suggestion" : undefined;
+					const proposed = plan.offer;
+					const offer =
+						proposed && reminders.some((r) => r.author.person === author.person && repeatedReminder(r, proposed))
+							? undefined
+							: proposed;
+					const mode = plan.bot === MAIN ? "reply" : offer ? "suggestion" : undefined;
 					if (!send.privately && mode && (explicit || mentioned(info, plan.text))) {
 						const steps = planWork(plan.text, info.bots, mode);
 						if (steps.length) {
-							const targets = plan.offer?.mentions ?? plan.mentions;
+							const targets = offer?.mentions ?? plan.mentions;
 							const recipients = targets.map((id) => info.people.find((p) => p.person === id)!.name);
 							insert(
 								tx,
@@ -631,7 +693,7 @@ export function serveRoomStore(host: FacetHost<PiRoamPrincipal>) {
 										entry: 0,
 										mode,
 										question: plan.text,
-										...(plan.offer && targets.length > 1 ? { reminder: plan.offer.text } : {}),
+										...(offer && targets.length > 1 ? { reminder: offer.text } : {}),
 										answer: uuidv7(),
 										targets,
 										recipients,
@@ -643,7 +705,7 @@ export function serveRoomStore(host: FacetHost<PiRoamPrincipal>) {
 							return null;
 						}
 					}
-					if (plan.offer) put(tx, session, lane, { kind: "offer", source, id: uuidv7(), author, ...plan.offer });
+					if (offer) put(tx, session, lane, { kind: "offer", source, id: uuidv7(), author, ...offer });
 					const jobs = plan.replies.map((bot) => {
 						const id = uuidv7();
 						put(tx, session, lane, {

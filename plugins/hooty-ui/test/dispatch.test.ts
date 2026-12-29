@@ -643,7 +643,7 @@ it("个人未交办事项在主对话回答后协作，只有 Hooty 的一张建
 	const h = await testHarness(server, { plugins: [plugin, subagents], settings: "agent thing" }, context);
 	try {
 		const client = await server.client(await owner(server, context), context);
-		h.respond([answer("正常回答"), answer("三个开场"), answer("书摘"), answer("先选一段"), answer("汇总后的建议")]);
+		h.respond([answer("收到"), answer("三个开场"), answer("书摘"), answer("先选一段"), answer("汇总后的建议")]);
 		const result = await h.ask("明天要试讲，开场和准备清单都没定。", context);
 		assert.equal(result.status, "done");
 		await client.root(async (ctx) => {
@@ -801,7 +801,25 @@ it("共享普通会话按原消息点名、就地写稿与派工，不写个人�
 					(await until(peer.paper, (l) => l.rows.length === 1, within("shared draft", c))).rows[0]?.text,
 					"小周 · 明天确认终稿",
 				);
-				h.respond([answer("备选甲乙"), answer("选择乙"), answer("步骤乙"), answer("汇总")]);
+				h.respond([
+					answer("已收到"),
+					answer("收到"),
+					answer("好"),
+					answer("备选甲乙"),
+					answer("选择乙"),
+					answer("步骤乙"),
+					answer("汇总"),
+				]);
+				await h.ask("日期还没定", context);
+				await h.ask("日期还没定", context);
+				await h.ask("日期已经确认了", context);
+				const updated = await until(
+					peer.cards,
+					(l) => l.rows.some((r) => r.state === "dismissed"),
+					within("completed", c),
+				);
+				assert.equal(updated.rows.filter((r) => r.text.includes("日期")).length, 1);
+				assert.equal(updated.rows.find((r) => r.entry === card.entry)?.state, "added");
 				const asked = await h.ask(club, context);
 				const task = await c.get(WorkItem, { session, id: `s${asked.entry}` });
 				const done = await until(task.view, (v) => v?.progress.state === "done", within("shared job", c));

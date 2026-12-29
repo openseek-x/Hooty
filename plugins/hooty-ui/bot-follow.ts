@@ -10,7 +10,7 @@ import { conversationKey, INPUT_ENTRY, inputAuthor, saidParts } from "@earendil-
 import { REVISION_ENTRY, type RevisedRange } from "@earendil-works/pi-roam/v1/sessions";
 import { type CommitObservation, chord, type RunEndApi } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { FollowUp, hasSignal, PAPER_LIMIT } from "./bot-work.ts";
+import { FollowUp, PAPER_LIMIT, resolvedSubject, suggest } from "./bot-work.ts";
 import type { BotId, Participant } from "./bots.ts";
 import { MAIN } from "./bots.ts";
 import { composite, discovery, PersonalDispatch } from "./dispatch.ts";
@@ -24,6 +24,7 @@ async function report(
 	first: RevisedRange["from"],
 	api: RunEndApi,
 	context: Context,
+	handled: boolean,
 	shared?: Participant[],
 ) {
 	const entry = await api.entry(first, context);
@@ -33,9 +34,13 @@ async function report(
 	if (author?.kind !== "person" || message?.role !== "user" || typeof message.content === "string") return;
 	const said = saidParts(message.content, entry)[0];
 	const body = said?.type === "text" ? said.text.trim() : "";
-	const text = body.length <= PAPER_LIMIT && hasSignal(body) ? body : "";
+	// 专属 Bot 只登记署名。只在正常回答尚未处理事项时发现新工作，已交付的消息仍能结束待办。
+	const text =
+		selected === MAIN && body.length <= PAPER_LIMIT && (resolvedSubject(body) || (!handled && suggest(body)))
+			? body
+			: "";
 	if (!text && !name) return;
-	if (shared && /^@Hooty(?:\s|[，,、：:]|$)/iu.test(body)) return;
+	if (/^@Hooty(?:\s|[，,、：:]|$)/iu.test(body)) return;
 	if (selected === MAIN && (discovery(text) || (shared && text.startsWith("@") && composite(text))))
 		return discoverWork(session, sources, author.person, first, text, context, shared);
 	await chord(
@@ -100,9 +105,10 @@ export function followTurns(self: StoreSelf<PiRoamPrincipal>, session: SessionId
 		first: RevisedRange["from"],
 		api: RunEndApi,
 		context: Context,
+		handled: boolean,
 		shared?: Participant[],
 	) => {
-		const send = report({ settings, harness }, session, selected, name, first, api, context, shared);
+		const send = report({ settings, harness }, session, selected, name, first, api, context, handled, shared);
 		pending.add(send);
 		try {
 			await send;

@@ -94,13 +94,16 @@ it("选成员或 Bot 都在光标处保留 @称呼，不改写周围正文", () 
 	assert.deepEqual(planTurn(room, lin, "说说开场", false).replies, []);
 	const solo = { ...room, team: false, people: [lin] };
 	assert.equal(planTurn(solo, lin, "说说开场", false).replies.length, 2);
-	assert.deepEqual(planTurn(solo, lin, "明天交初稿", false).replies, [bots[0]]);
+	assert.deepEqual(planTurn(solo, lin, "明天交初稿", false).replies, [bots[1]]);
+	assert.equal(planTurn(room, lin, "今天挺开心，灵感搭子不错", false).offer, undefined);
+	assert.equal(planTurn(room, lin, "我明天交初稿", false).offer, undefined);
+	assert.equal(planTurn({ ...room, bots: bots.slice(1) }, lin, "@小周 明天交初稿", false).offer, undefined);
 });
 it("逐项保留负责人，取消、未知目标和同名均不改发", () => {
 	const offer = (text: string) => proposal(room, lin, text);
 	assert.deepEqual(offer("@小周 不用改排版，明天只交初稿")?.mentions, [zhou.person]);
 	assert.equal(offer("@小周 不用改排版，明天只交初稿")?.text, "@小周 · 明天只交初稿");
-	assert.equal(offer("@小周 明天交初稿。另一个活动不用办了")?.bot, bots[1]?.bot);
+	assert.equal(offer("@小周 明天交初稿。另一个活动不用办了")?.bot, MAIN);
 	assert.equal(offer("@小周 明天交初稿，@小林 周五负责发布")?.text, "@小周 · 明天交初稿\n@小林 · 周五负责发布");
 	assert.equal(offer("@小周 明天交初稿 @小林 周五发布")?.text, "@小周 · 明天交初稿\n@小林 · 周五发布");
 	assert.deepEqual(offer("@小周 @小林 @小周 明天确认")?.mentions, [zhou.person, lin.person]);
@@ -110,11 +113,12 @@ it("逐项保留负责人，取消、未知目标和同名均不改发", () => {
 		zhou.person,
 		lin.person,
 	]);
-	assert.deepEqual(offer("明天发给 a@abc.com")?.mentions, [lin.person]);
-	assert.deepEqual(offer("明天把提纲发出来")?.mentions, [lin.person]);
-	assert.deepEqual(offer("明天帮我整理清单")?.mentions, [lin.person]);
+	assert.equal(offer("明天发给 a@abc.com"), undefined);
+	assert.deepEqual(offer("@小周 明天发给 a@abc.com")?.mentions, [zhou.person]);
+	assert.equal(offer("明天把提纲发出来"), undefined);
+	assert.equal(offer("明天帮我整理清单"), undefined);
 	assert.equal(proposal({ ...room, people: [lin, { ...zhou, name: lin.name }] }, lin, "我来写开头"), undefined);
-	assert.equal(offer("有个想法想试试")?.bot, MAIN);
+	assert.equal(offer("有个想法想试试"), undefined);
 	assert.equal(proposal({ ...room, bots: bots.slice(1) }, lin, "有个想法想试试"), undefined);
 	for (const text of [
 		"小王负责明天交初稿",
@@ -155,6 +159,49 @@ it("逐项解析礼貌语、时间、改派、不同专长和末项取消", () =
 	assert.equal(offer("@小周 明天交初稿，@小陈 明天校对，不用了")?.text, "@小周 · 明天交初稿");
 	assert.equal(offer("@小周 明天交初稿，@小陈 明天校对，都不用了"), undefined);
 });
+it("只有 Hooty 在原群跟进，重复分工不刷屏，只有负责人的明确回执收起单项建议", async (t) => {
+	const { client, other, guest } = await setup(t);
+	await client.root(async (ctx) => {
+		const library = await ctx.get(Bots, {});
+		const make = (members = input.bots) =>
+			library.createRoom({ ...input, bots: members, people: [guest.person] }, ctx);
+		const first = await make();
+		const second = await make();
+		const a = await ctx.get(Discussion, first);
+		const b = await ctx.get(Discussion, second);
+		const noMain = await ctx.get(Discussion, await make([starters[1]!.bot]));
+		for (const group of [a, b, noMain]) await group.send(post("@小周 明天交初稿"), ctx);
+		await a.send(post("@小周 明天交初稿。"), ctx);
+		await a.send(post("初稿已经交了"), ctx);
+		const before = await until(
+			a.thread,
+			(r) => r.rows.filter((l) => l.kind === "post").length === 3,
+			within("posts", ctx),
+		);
+		const cards = before.rows.filter((l) => l.kind === "offer");
+		assert.equal(cards.length, 1);
+		assert.equal(cards[0]?.bot, MAIN);
+		assert.equal(cards[0]?.state, "ready");
+		assert.deepEqual(cards[0]?.mentions, [guest.person]);
+		assert.deepEqual(
+			(await until(noMain.thread, (r) => !!r.rows.length, within("silent", ctx))).rows.map((l) => l.kind),
+			["post"],
+		);
+		await other.root(async (c) => {
+			const peer = await c.get(Discussion, first);
+			await peer.send(post("初稿已经交了"), c);
+		}, context);
+		await until(
+			a.thread,
+			(r) => r.rows.some((l) => l.kind === "offer" && l.state === "dismissed"),
+			within("settled", ctx),
+		);
+		await assert.rejects(a.decide({ source: cards[0]!.id, action: "adopt" }, ctx), { code: "invalid" });
+		const otherRoom = await until(b.thread, (r) => !!r.rows.length, within("other", ctx));
+		assert.ok(otherRoom.rows.some((l) => l.kind === "offer" && l.state === "ready"));
+	}, context);
+});
+
 it("同名群隔离，建议只能处理一次，撤权后旧面板不能发言或查看", async (t) => {
 	const { client, other, guest } = await setup(t);
 	await client.root(async (ctx) => {
@@ -378,7 +425,7 @@ it("群内资料、邀请和共创稿分开授权，旧编辑不覆盖新资料"
 			await assert.rejects(room.paperAccess(rule, c), { code: "forbidden" });
 			await admin.paperAccess(rule, ctx);
 			await until(room.info, (i) => i.send && !i.write, within("restricted", c));
-			await room.send(post("明天整理提纲"), c);
+			await room.send(post("@小周 明天整理提纲"), c);
 			const card = (await until(room.thread, (r) => r.rows[0]?.kind === "offer", within("new card", c))).rows[0]!;
 			const decision = { source: card.id, action: "adopt" } as const;
 			await assert.rejects(room.decide(decision, c), { code: "forbidden" });

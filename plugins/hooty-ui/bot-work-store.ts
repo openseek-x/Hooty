@@ -15,6 +15,7 @@ import {
 	method,
 	nul,
 	obj,
+	opt,
 	PersonId,
 	type PiRoamPrincipal,
 	queries,
@@ -39,10 +40,11 @@ import {
 	Pending,
 	Review,
 	Suggestion,
+	sameSubject,
 	Ticket,
 	Withdraw,
 } from "./bot-work.ts";
-import { BotId } from "./bots.ts";
+import { BotId, MAIN } from "./bots.ts";
 import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 
@@ -54,6 +56,7 @@ const proposed = {
 	...origin,
 	person: PersonId,
 	suggestion: union([Suggestion, nul()]),
+	subject: opt(str()),
 	byline: union([Byline, nul()]),
 };
 const Write = obj({ ...owner, paper: Paper });
@@ -87,7 +90,7 @@ const Offers = hooty.table("bot-offers", {
 	indexes: { by_owner: ["person", "pending", "ticket"], by_ticket: ["person", "ticket"] },
 });
 export const WorkStore = hooty.local("bot-work-store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		forget: method(obj({ person: PersonId })),
@@ -167,7 +170,7 @@ export function serveWorkStore(host: FacetHost<PiRoamPrincipal>) {
 				{
 					mine: ({ person }: { person: PersonId }) =>
 						query(Offers)
-							.where((r) => and(eq(r.person, person), eq(r.pending, true)))
+							.where((r) => and(eq(r.person, person), eq(r.pending, true), eq(r.bot, MAIN)))
 							.orderBy((r) => r.ticket, "desc")
 							.orderBy((r) => r.session, "desc")
 							.orderBy((r) => r.entry, "desc"),
@@ -203,12 +206,44 @@ export function serveWorkStore(host: FacetHost<PiRoamPrincipal>) {
 				return saved;
 			},
 			offer: async (input: Static<typeof Match>, ctx: Context) => {
-				const { session, person, entry, suggestion, byline, thing } = input;
+				const { session, person, entry, suggestion, byline, thing, subject } = input;
 				await self.tx(async (tx) => {
 					// 同一会话的 Durable 条目不变。改名、重放或再次打开都不能重新认领。
 					if (byline && !(await tx.get(bylines, { session, entry })))
 						tx.put(bylines, { session, person, ...byline });
+					if (!suggestion && !subject) return;
+					// 按会话主键倒序只取最近的建议，不扫描消息。处理与新增在同一事务，跨账号不合并。
+					const recent = query(Offers)
+						.where((r) => eq(r.session, session))
+						.orderBy((r) => r.entry, "desc");
+					const rows = (await tx.page(offers, recent, 16)).items.filter(
+						(row) => row.person === person && row.pending && row.bot === MAIN,
+					);
+					if (subject) {
+						const matches = rows.filter(
+							(row) =>
+								row.entry < entry &&
+								row.suggestion?.items.length === 1 &&
+								sameSubject(row.suggestion.items[0]!, subject),
+						);
+						if (matches.length === 1)
+							tx.update(
+								offers,
+								{ session, entry: matches[0]!.entry },
+								{ pending: false, result: "dismiss", suggestion: null },
+							);
+						return;
+					}
 					if (!suggestion || (await tx.get(offers, { session, entry }))) return;
+					if (
+						rows.some(
+							({ suggestion: old }) =>
+								old?.approach === suggestion.approach &&
+								old.items.length === suggestion.items.length &&
+								old.items.every((item, i) => item === suggestion.items[i]),
+						)
+					)
+						return;
 					tx.put(offers, {
 						session,
 						person,
@@ -270,7 +305,7 @@ export function serveWorkStore(host: FacetHost<PiRoamPrincipal>) {
 								throw new Error(`hooty: ${report.kind}`);
 							}),
 						);
-						const body = `${t(heading[item.approach])}\n${draftOf(item, t("workTip"))}`;
+						const body = `${t(heading[item.approach])}\n${draftOf(item)}`;
 						put(tx, to, existing.revision, joinPaper(existing.text, body));
 					}
 					tx.update(offers, key, { pending: false, result: action, suggestion: null });

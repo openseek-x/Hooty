@@ -35,10 +35,12 @@ import {
 	Notebook,
 	outstanding,
 	PAPER_LIMIT,
+	resolvedSubject,
+	sameSubject,
 	suggest,
 } from "../bot-work.ts";
 import { WorkStore } from "../bot-work-store.ts";
-import { Bots, MAIN, SessionBot, starters, visibleBot } from "../bots.ts";
+import { Bots, MAIN, SessionBot, starters } from "../bots.ts";
 
 const plugin = join(import.meta.dirname, "..");
 const planner = starters[1]!.bot;
@@ -57,8 +59,7 @@ async function setup(t: TestContext) {
 	return { server, h, me, client };
 }
 
-it("逐句区分取消、未决事项和明确选择的 Bot", () => {
-	const bots = starters.map(visibleBot);
+it("只有明确的未完事项才进入主 Bot 的候选", () => {
 	assert.deepEqual(outstanding("@小周，明天交稿"), ["@小周 明天交稿"]);
 	assert.deepEqual(outstanding("@小周 不用改排版，明天只交初稿"), ["@小周 明天只交初稿"]);
 	assert.deepEqual(outstanding("@小周 不用改小陈的排版，明天只交初稿"), ["@小周 明天只交初稿"]);
@@ -69,15 +70,58 @@ it("逐句区分取消、未决事项和明确选择的 Bot", () => {
 	assert.deepEqual(outstanding("想两个不需要道具的开场，不用了"), []);
 	assert.deepEqual(outstanding("@小周 明天交初稿，不用了"), []);
 	assert.deepEqual(outstanding("@小周 明天交初稿。另一个活动不用办了"), ["@小周 明天交初稿"]);
-	assert.equal(suggest("明天发提纲", MAIN, bots, false)?.bot, planner);
-	assert.equal(suggest("明天发提纲", MAIN, bots, true)?.bot, MAIN);
-	assert.equal(suggest("日期还没定", MAIN, bots, false)?.ready, false);
-	assert.equal(suggest("有个想法想试试", MAIN, bots, false)?.bot, starters[0]!.bot);
-	assert.equal(suggest("有个想法想试试", planner, [bots[1]!], false), undefined);
-	assert.equal(suggest("谢谢", MAIN, bots, false), undefined);
+	assert.equal(suggest("明天发提纲")?.bot, MAIN);
+	assert.equal(suggest("日期还没定")?.ready, false);
+	assert.equal(suggest("明天要汇报，材料还没整理")?.bot, MAIN);
+	assert.equal(resolvedSubject("初稿已经交了"), "初稿");
+	assert.equal(resolvedSubject("今天已经交了"), undefined);
+	assert.equal(resolvedSubject("我已经交了"), undefined);
+	assert.equal(sameSubject("明天交初稿的修改记录", "初稿"), false);
+	for (const line of [
+		"你给灵感搭子拍个活吧",
+		"你给灵感搭子派个活吧",
+		"今天挺开心",
+		"这个想法不错",
+		"谢谢",
+		"今天的灵感搭子很棒",
+		"明天见",
+		"明天会下雨吗？",
+		"是否已经发了？",
+		"日期已经定了",
+		"明天交的初稿已经写好了",
+		"明天交初稿，已经完成了",
+		"明天交初稿吗？",
+		"帮我整理明天的汇报",
+		"今天交稿了",
+		"I like this idea",
+		"See you tomorrow",
+	])
+		assert.equal(suggest(line), undefined, line);
 });
 
-it("只采纳到原 Bot 的主聊天，改名、并发采纳和旧卡不改变归属", async (t) => {
+it("普通对话和已经交付的回答不追加卡片，同一事项在本人确认交付后收起", async (t) => {
+	const { client, h } = await setup(t);
+	await client.root(async (ctx) => {
+		const inbox = await ctx.get(Discoveries, {});
+		const delivered = () => fauxAssistantMessage([fauxText("汇报提纲已经整理好，先看结果，再看风险。")]);
+		h.respond([delivered(), answer(), delivered(), answer(), answer(), delivered()]);
+		await h.ask("你给灵感搭子拍个活吧", context);
+		await h.ask("今天挺开心", context);
+		await h.ask("明天要汇报，材料还没整理", context);
+		await h.ask("明天交初稿", context);
+		const first = await until(inbox.pending, (l) => !!l.rows.length, within("first", ctx));
+		assert.deepEqual(
+			first.rows.map((r) => r.bot),
+			[MAIN],
+		);
+		await h.ask("明天交初稿。", context);
+		await h.ask("初稿已经交了", context);
+		await until(inbox.pending, (l) => !l.rows.length, within("delivered", ctx));
+		assert.deepEqual(h.errors, []);
+	}, context);
+});
+
+it("专属 Bot 仅署名，只有主 Bot 跟进和接收文稿，并发采纳与重放不重复", async (t) => {
 	const { h, client, me } = await setup(t);
 	await client.root(async (ctx) => {
 		const source = { session: h.session };
@@ -85,9 +129,13 @@ it("只采纳到原 Bot 的主聊天，改名、并发采纳和旧卡不改变�
 		const inbox = await ctx.get(Discoveries, {});
 		await (await ctx.get(SessionBot, source)).choose({ bot: planner }, ctx);
 		h.respond([answer()]);
-		await h.ask("明天把提纲发出来", context);
+		await h.ask("明天整理素材", context);
+		await (await ctx.get(SessionBot, source)).choose({ bot: MAIN }, ctx);
+		h.respond([answer()]);
+		const sent = await h.ask("明天把提纲发出来", context);
 		const item = (await until(inbox.pending, (l) => l.rows.length > 0, within("pending", ctx))).rows[0]!;
-		assert.equal(item.bot, planner);
+		assert.equal(item.bot, MAIN);
+		assert.deepEqual((await until(inbox.pending, () => true, ctx)).rows, [item]);
 		const card = await ctx.get(Discover, { ticket: item.ticket });
 		const current = await until(card.card, Boolean, within("card", ctx));
 		assert.equal(current?.session, h.session);
@@ -101,7 +149,7 @@ it("只采纳到原 Bot 的主聊天，改名、并发采纳和旧卡不改变�
 		assert.equal(signatures.rows[0]!.bot, planner);
 		const open = (bot: typeof planner) => directory.start({ bot, kind: "home", model: null }, ctx);
 		const wrong = await open(other.bot);
-		const target = await open(planner);
+		const target = await open(MAIN);
 		const notes = await ctx.get(Notebook, target);
 		await notes.save({ revision: 0, text: "保留原文" }, ctx);
 		const act = { home: target.session, action: "adopt" as const, locale };
@@ -116,10 +164,8 @@ it("只采纳到原 Bot 的主聊天，改名、并发采纳和旧卡不改变�
 		await assert.rejects(ctx.get(FollowUp, source), { code: "forbidden" });
 		await h.host.root(async (c) => {
 			const feed = await c.get(FollowUp, source);
-			const root = await (await h.harness(context)).durable.root(context);
-			const entry = (await root.entries({ order: "ascending" }, 1, undefined, context)).items[0]!.id;
 			await feed.offer(
-				{ author: me.person, entry, selected: planner, name: profile.name, text: "明天把提纲发出来" },
+				{ author: me.person, entry: sent.entry!, selected: MAIN, name: null, text: "明天把提纲发出来" },
 				c,
 			);
 		}, context);
@@ -162,13 +208,15 @@ it("共享来源和共享主聊天都阻断采纳，旧引用不保留预览，�
 	const guest = await server.client(other, context);
 	await client.root(async (ctx) => {
 		const source = { session: h.session };
-		const target = await (await ctx.get(Bots, {})).start({ bot: planner, kind: "home", model: null }, ctx);
+		const target = await (await ctx.get(Bots, {})).start({ bot: MAIN, kind: "home", model: null }, ctx);
 		const paper = await ctx.get(Notebook, source);
 		const inbox = await ctx.get(Discoveries, {});
 		await paper.save({ text: "private", revision: 0 }, ctx);
 		await (await ctx.get(SessionBot, source)).choose({ bot: planner }, ctx);
-		h.respond([answer(), answer()]);
-		await h.ask("明天列出方案", context);
+		h.respond([answer(), answer(), answer()]);
+		await h.ask("你好", context);
+		await (await ctx.get(SessionBot, source)).choose({ bot: MAIN }, ctx);
+		await h.ask("明天整理方案", context);
 		const item = (await until(inbox.pending, (l) => l.rows.length > 0, within("first", ctx))).rows[0]!;
 		const card = await ctx.get(Discover, { ticket: item.ticket });
 		await until(card.card, Boolean, within("readable", ctx));
@@ -292,7 +340,6 @@ it("来源归档时旧预览不可用，恢复后同一张卡可见", async (t) 
 	const { h, client } = await setup(t);
 	const { item, initial } = await client.root(async (ctx) => {
 		const inbox = await ctx.get(Discoveries, {});
-		await (await ctx.get(SessionBot, { session: h.session })).choose({ bot: planner }, ctx);
 		h.respond([answer()]);
 		await h.ask("明天把提纲发出来", context);
 		const item = (await until(inbox.pending, (l) => l.rows.length > 0, within("inbox", ctx))).rows[0]!;
@@ -303,7 +350,7 @@ it("来源归档时旧预览不可用，恢复后同一张卡可见", async (t) 
 		try {
 			await root.archiveWorkspace({ workspace: h.session, archived: true }, ctx);
 			await until(detail.card, (c) => c === null, within("hidden", ctx));
-			const target = await (await ctx.get(Bots, {})).start({ kind: "home", bot: planner, model: null }, ctx);
+			const target = await (await ctx.get(Bots, {})).start({ kind: "home", bot: MAIN, model: null }, ctx);
 			await assert.rejects(detail.review({ home: target.session, action: "adopt", locale }, ctx), {
 				code: "invalid",
 			});
@@ -357,7 +404,7 @@ it("永久删除会话、移除人员分别清理个人文稿与建议，不影�
 						thing,
 						entry: 1,
 						byline: { entry: 1, bot: planner, name: "理一理" },
-						suggestion: { bot: planner, approach: "organize", items: ["明天试"], ready: true },
+						suggestion: { bot: MAIN, approach: "organize", items: ["明天交稿"], ready: true },
 					},
 					c,
 				);

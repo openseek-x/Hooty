@@ -121,6 +121,7 @@ function separateTasks(sentence: string) {
 const ideaLength =
 	/(?:点子|點子|想法|灵感|靈感)\s*(?:(?:最多|至多|不超过|不超過|限)\s*)?[\d一二两兩三四五六七八九十百千]+\s*(?:行|字|句|段)(?:以内|以內)?$/u;
 export function proposal(room: Roster, author: Participant, text: string) {
+	if (!room.bots.some((b) => b.bot === MAIN) || /[?？]|[吗嗎呢][。！!]*$/u.test(text.trim())) return;
 	const actions: { line: string; who: Participant[] }[] = [];
 	for (const rawSentence of text.split(/[\n。；;！？!?]+|\.(?:\s|$)/u)) {
 		const sentence = separateTasks(rawSentence);
@@ -145,9 +146,17 @@ export function proposal(room: Roster, author: Participant, text: string) {
 	}
 	const targets = new Set<PersonId>();
 	const body = actions.map(({ line }) => line).join("\n");
-	const specialists = room.bots.filter((b) => b.bot !== MAIN);
-	const offer = suggest(body, MAIN, specialists, false);
-	if (!offer || !room.bots.some((b) => b.bot === offer.bot)) return;
+	const offer = suggest(body);
+	if (!offer || offer.approach === "explore") return;
+	// 团队里单纯报自己的安排无需再点名本人。有分工或新的阻碍时才跟进。
+	if (
+		room.team &&
+		actions.length === 1 &&
+		actions[0]!.who.every((p) => p.person === author.person) &&
+		offer.ready &&
+		!mentioned(room, text)?.length
+	)
+		return;
 	const rows = actions.map(({ line, who }) => {
 		const names = who.map((p) => {
 			targets.add(p.person);

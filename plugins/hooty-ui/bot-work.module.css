@@ -30,10 +30,6 @@
 	max-block-size: 32dvh;
 	overflow: auto;
 	overscroll-behavior: contain;
-	border: var(--rule);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-canvas);
-	padding: var(--semantic-dimension-space-padding-small);
 }
 .home > * {
 	flex: none;
@@ -56,10 +52,9 @@
 	min-inline-size: 0;
 	flex: none;
 }
-.head > button:not([data-room-identity]) {
-	margin-inline-start: auto;
-	max-inline-size: 45%;
-	min-inline-size: 0;
+.card > button[data-work-source] {
+	align-self: flex-start;
+	max-inline-size: 100%;
 }
 .head > small,
 .paper small,
@@ -68,7 +63,6 @@
 	color: var(--soft);
 	font: var(--semantic-typography-ui-tertiary);
 }
-.head .status,
 small.badge[data-bot-pending] {
 	flex: none;
 	color: var(--semantic-color-text-positive);
@@ -84,14 +78,16 @@ small.badge[data-bot-pending] {
 }
 .link.link {
 	display: flex;
+	min-inline-size: 0;
+	flex: 1;
 	align-items: center;
 	justify-content: flex-start;
 	gap: var(--gap);
 	max-inline-size: 100%;
 }
 .link strong {
-	max-inline-size: 35%;
 	flex: none;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
 }
 .link span.truncate {
 	color: var(--soft);
@@ -108,15 +104,10 @@ small.badge[data-bot-pending] {
 .preview p {
 	margin: 0;
 }
-.preview strong {
-	color: var(--semantic-color-text-information);
-	font-weight: var(--semantic-font-weight-ui-emphasis);
-}
 .preview > div {
 	max-block-size: 12dvh;
 	overflow: auto;
 	box-sizing: border-box;
-	margin-block-start: var(--gap);
 	padding: var(--pad);
 	background: var(--semantic-color-background-fill-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);

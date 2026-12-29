@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { BotStore, chatOwner } from "./bot-store.ts";
-import { Discover, Discoveries, emptyPaper, FollowUp, Notebook, suggest } from "./bot-work.ts";
+import { Discover, Discoveries, emptyPaper, FollowUp, Notebook, resolvedSubject, suggest } from "./bot-work.ts";
 import { serveWorkStore, unavailable, WorkStore } from "./bot-work-store.ts";
 import { MAIN } from "./bots.ts";
 
@@ -111,7 +111,10 @@ export function serveBotWork(host: FacetHost<PiRoamPrincipal>) {
 			return {
 				card: self.derive([allowed, row], ([scope, { rows }]) => {
 					const item = rows[0];
-					return scope && item?.ticket === ticket && item.suggestion
+					return scope &&
+						item?.ticket === ticket &&
+						item.suggestion?.bot === MAIN &&
+						item.suggestion.approach !== "explore"
 						? { session, suggestion: item.suggestion, write: scope.write }
 						: null;
 				}),
@@ -157,24 +160,20 @@ export function serveBotWork(host: FacetHost<PiRoamPrincipal>) {
 						(current?.chat.selected ?? MAIN) !== selected
 					)
 						return null;
-					if (!(await writable(ctx, session, person))) return null;
 					const owner = current && chatOwner(current.home);
 					const byline = selected !== MAIN && name ? { entry, bot: selected, name } : null;
-					let suggestion = null;
-					if (text && (!owner || owner.bot === selected)) {
-						if (selected === MAIN) {
-							const roster = owner ? [] : await bots.roster({ person }, ctx);
-							suggestion = suggest(text, selected, roster, !!owner) ?? null;
-						} else {
-							const { profile } = await bots.profile({ person, bot: selected }, ctx);
-							suggestion =
-								suggest(text, selected, [{ bot: selected, approach: profile.approach }], !!owner) ?? null;
-						}
-					}
-					if (!suggestion && !byline) return null;
+					const main = selected === MAIN && (!owner || owner.bot === MAIN);
+					const subject = main && text ? resolvedSubject(text) : undefined;
+					const candidate = main && text && !subject ? suggest(text) : undefined;
+					// 发散想法由当轮回答或派工提供。不拿原话拼出一份“草稿”。
+					const suggestion = candidate && candidate.approach !== "explore" ? candidate : null;
+					if (!suggestion && !byline && !subject) return null;
 					const thing = await writable(ctx, session, person);
 					if (!thing) return null;
-					return store.offer({ session, person, entry, thing, byline, suggestion }, ctx);
+					return store.offer(
+						{ session, person, entry, thing, byline, suggestion, ...(subject ? { subject } : {}) },
+						ctx,
+					);
 				},
 				withdraw: (range, ctx) => store.withdraw({ session, range }, ctx),
 			};

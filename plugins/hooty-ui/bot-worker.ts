@@ -3,6 +3,7 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { chord, type EntryId, GenerationTask, hook, type Message } from "@earendil-works/pi-roam/v1/worker";
 import type { followTurns } from "./bot-follow.ts";
+import { acknowledged } from "./bot-work.ts";
 import { type BotId, type Brief, type Chat, folded, MAIN, SessionBrief, starters } from "./bots.ts";
 import { requestedTicket } from "./cli-worker.ts";
 import { alone, SPAWN } from "./dispatch.ts";
@@ -42,7 +43,7 @@ function preferences(data: unknown) {
 }
 
 /** 人设不能授予任何工具。模型只在当前请求确实有子任务工具时才收到派工指引。 */
-export function botPrompt({ chat, profile }: Brief, available: readonly string[], first: boolean) {
+export function botPrompt({ chat, profile, shared }: Brief, available: readonly string[], first: boolean) {
 	const selected = profile ?? chat.members.find((member) => member.bot === chat.selected);
 	const lines: string[] = [];
 	if (chat.group)
@@ -63,6 +64,10 @@ export function botPrompt({ chat, profile }: Brief, available: readonly string[]
 			"Use the greeting only on the first reply, if present. Respect the current request and existing tool restrictions.",
 		);
 	} else {
+		if (!chat.group && (chat.members.length > 0 || shared))
+			lines.push(
+				"When the user describes unfinished work without asking directly, use only the context of this conversation to offer one concrete, useful first draft or next step in this reply. If a decision blocks it, ask just that question. If the request is already handled, delegated, cancelled or casual, reply normally and do not add a follow-up. Never invent a deadline, promise a future reminder, or contact anyone.",
+			);
 		const peers = chat.members.filter((member) => member.bot !== MAIN);
 		if ((!chat.group || selected) && peers.length && available.includes(SPAWN)) {
 			lines.push(
@@ -88,6 +93,7 @@ export function botRequest(
 	let turn:
 		| {
 				shared: Brief["shared"];
+				handled: boolean;
 				delegated?: boolean;
 				entry?: EntryId;
 				task: number;
@@ -111,6 +117,7 @@ export function botRequest(
 			if (turn?.task !== api.taskId)
 				turn = {
 					task: api.taskId,
+					handled: false,
 					shared: brief.shared,
 					entry: input?.entry,
 					name: brief.profile?.name ?? null,
@@ -214,21 +221,14 @@ export function botRequest(
 				return;
 			}
 			if (turn?.task !== api.taskId) return;
-			if (
-				message.content.some(
-					(part) =>
-						part.type === "toolCall" &&
-						(part.name === SPAWN ||
-							(part.name === "codemode" &&
-								typeof part.arguments.code === "string" &&
-								part.arguments.code.includes(SPAWN))),
-				)
-			)
-				turn.selected = undefined;
+			// 工具和中间答复覆盖整轮，最后一句「收到」不能抹掉前面的处理。只传递判断，不转发答复。
+			turn.handled ||=
+				message.content.some((part) => part.type === "toolCall") ||
+				!acknowledged(message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(""));
 		},
 		async onRunEnd(end, api, context) {
 			if (turn?.task !== end.taskId) return;
-			const { selected, name, shared, entry } = turn;
+			const { selected, name, shared, entry, handled } = turn;
 			turn = undefined;
 			const now = settings.value;
 			if (
@@ -241,7 +241,7 @@ export function botRequest(
 				now.main !== conversationKey(api.conversationId)
 			)
 				return;
-			await follow(selected, name, entry ?? end.first, api, context, shared);
+			await follow(selected, name, entry ?? end.first, api, context, handled, shared);
 		},
 	});
 }

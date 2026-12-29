@@ -7,70 +7,63 @@ import { Notebook } from "../bot-work.ts";
 import { has, open, q, START } from "./open.ts";
 
 const session = `${q("[data-coding-session]")}?.dataset.codingSession`;
-const pending = "[data-bot-pending=plan]";
+const pending = "[data-bot-pending=hooty]";
 const field = "[data-paper-text]";
 const reply = "[data-transcript-action=paper]";
 const question = "明天交初稿";
 const ready = `${q(field)}?.value`;
 for (const size of [DESKTOP, PHONE]) {
 	const phone = size === PHONE;
-	it(
-		`从 Hooty 进入原 Bot，预览、采纳、复制和重开文稿（${phone ? "手机" : "桌面"}）`,
-		{ skip: BROWSER_SKIP },
-		async () => {
-			const page = await open(size, ["知道了"]);
-			const b = page.browser;
-			try {
-				await page.open("/");
-				await b.wait(has(START));
-				await b.type(`${START} [data-message]`, question);
-				await b.click(`${START} [data-composer-send]:not([data-disabled])`);
-				await b.wait(has(reply));
-				const source = await b.evaluate<string>(session);
-				if (phone) {
-					await b.click("[data-coding-rail-open]");
-					await b.wait(
-						`${has("[data-coding-drawer]")} && ${q("[data-coding-drawer]")}.getBoundingClientRect().left===0`,
-					);
-				}
-				await b.wait(has(pending));
-				await b.click("[data-bot-chat=hooty]");
-				await b.wait(has("[data-work-open=plan]"));
-				const main = await b.evaluate<string>(session);
-				assert.notEqual(main, source);
-				await b.click("[data-work-open=plan]");
+	it(`在 Hooty 主聊天展开、采纳、复制和重开文稿（${phone ? "手机" : "桌面"}）`, { skip: BROWSER_SKIP }, async () => {
+		const page = await open(size, ["知道了"]);
+		const b = page.browser;
+		try {
+			await page.open("/");
+			await b.wait(has(START));
+			await b.type(`${START} [data-message]`, question);
+			await b.click(`${START} [data-composer-send]:not([data-disabled])`);
+			await b.wait(has(reply));
+			const source = await b.evaluate<string>(session);
+			if (phone) {
+				await b.click("[data-coding-rail-open]");
 				await b.wait(
-					`${has("[data-work-source]")} && ${q("[data-work-preview]")}?.innerText.includes("${question}")`,
+					`${has("[data-coding-drawer]")} && ${q("[data-coding-drawer]")}.getBoundingClientRect().left===0`,
 				);
-				const to = await b.evaluate<string>(session);
-				assert.notEqual(to, main);
-				assert.notEqual(to, source);
-				await b.click("[data-work-action=adopt]");
-				await b.wait(`!${q("[data-work-card]")} && ${ready}?.includes("${question}")`);
-				await b.wait(`!${q(pending)}`);
-				const text = await b.evaluate<string>(ready);
-				assert.equal(text.split(question).length, 2);
-				await b.call("Browser.grantPermissions", {
-					browserContextId: b.context,
-					origin: new URL(await b.evaluate<string>("location.href")).origin,
-					permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
-				});
-				await b.click("[data-paper-copy]");
-				await b.wait(has("[data-paper-copy][data-copy-state=copied]"));
-				assert.equal(await b.evaluate("navigator.clipboard.readText()"), text);
-				await b.reload();
-				await b.wait(`${session}==='${to}' && ${ready}===${JSON.stringify(text)}`);
-				assert.ok(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"));
-				if (phone) {
-					await b.back();
-					await b.wait(`${session}==='${to}' && ${has("[data-bot-paper]")}`);
-				}
-				assert.deepEqual(b.errors, []);
-			} finally {
-				await page.close(context);
 			}
-		},
-	);
+			await b.wait(has(pending));
+			await b.click("[data-bot-chat=hooty]");
+			await b.wait(has("[data-work-toggle][aria-expanded=false]"));
+			assert.equal(await b.evaluate(has("[data-work-preview]")), false);
+			assert.equal(await b.evaluate(has("[data-bot-pending=plan]")), false);
+			await b.click("[data-work-toggle]");
+			await b.wait(`${has("[data-work-source]")} && ${q("[data-work-preview]")}?.innerText.includes("${question}")`);
+			const to = await b.evaluate<string>(session);
+			assert.notEqual(to, source);
+			await b.click("[data-work-action=adopt]");
+			await b.wait(`!${q("[data-work-card]")} && ${ready}?.includes("${question}")`);
+			await b.wait(`!${q(pending)}`);
+			const text = await b.evaluate<string>(ready);
+			assert.equal(text.split(question).length, 2);
+			await b.call("Browser.grantPermissions", {
+				browserContextId: b.context,
+				origin: new URL(await b.evaluate<string>("location.href")).origin,
+				permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+			});
+			await b.click("[data-paper-copy]");
+			await b.wait(has("[data-paper-copy][data-copy-state=copied]"));
+			assert.equal(await b.evaluate("navigator.clipboard.readText()"), text);
+			await b.reload();
+			await b.wait(`${session}==='${to}' && ${ready}===${JSON.stringify(text)}`);
+			assert.ok(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"));
+			if (phone) {
+				await b.back();
+				await b.wait(`${session}==='${to}' && ${has("[data-bot-paper]")}`);
+			}
+			assert.deepEqual(b.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 
 	it(`回复先进入草稿，手动保存再重开（${phone ? "手机" : "桌面"}）`, { skip: BROWSER_SKIP }, async () => {
 		const page = await open(size, ["first answer"]);
@@ -168,11 +161,13 @@ it("日期未定时先询问，列出后仍可忽略，原会话可回看，不�
 		await b.wait(has("[data-bot-pending=hooty]"));
 		const source = await b.evaluate<string>(session);
 		await b.click("[data-bot-chat=hooty]");
+		await b.click("[data-work-toggle]");
 		await b.wait(has("[data-work-action=list]"));
 		assert.equal(await b.evaluate(has("[data-work-preview]")), false);
 		await b.click("[data-work-source]");
 		await b.wait(`${session}==='${source}' && ${has(reply)}`);
 		await b.click("[data-bot-chat=hooty]");
+		await b.click("[data-work-toggle]");
 		await b.click("[data-work-action=list]");
 		await b.wait(`${q("[data-work-preview]")}?.textContent.includes('日期还没定')`);
 		await b.click("[data-work-action=dismiss]");

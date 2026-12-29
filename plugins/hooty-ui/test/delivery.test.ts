@@ -225,7 +225,7 @@ it("派工等待时切到同名群和同名成员，模型要求改发也只能�
 		await alt.send(post(request), ctx);
 		const next = (await until(alt.thread, (q) => q.rows.length > 0, ctx)).rows;
 		const id = next.find((r) => r.kind === "post")!.id;
-		assert.ok(!next.some((r) => r.kind === "offer" && r.bot === MAIN));
+		assert.ok(!next.some((r) => r.kind === "offer"));
 		await server.host.root(async (c) => {
 			const store = await c.get(RoomStore, {});
 			assert.deepEqual((await store.assignments.one.page({ session: b.session, id }, 1, c)).items, []);

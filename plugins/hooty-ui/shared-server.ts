@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, People, RolePersons, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { BotStore } from "./bot-store.ts";
+import { resolvedSubject } from "./bot-work.ts";
 import { unavailable } from "./bot-work-store.ts";
 import type { Participant } from "./bots.ts";
 import { proposal, sameAudience } from "./room-mentions.ts";
@@ -81,6 +82,12 @@ export async function offerShared(
 	text: string,
 	expected: Participant[],
 ) {
+	const subject = resolvedSubject(text);
+	if (subject) {
+		if (expected.some((p) => p.person === person) && (await sharedPeople(ctx, session, person)))
+			await (await ctx.get(RoomStore, {})).offerShared({ session, person, entry, subject }, ctx);
+		return;
+	}
 	const offer = sharedProposal(expected, person, text);
 	if (!offer) return;
 	const people = await sharedPeople(ctx, session, person);

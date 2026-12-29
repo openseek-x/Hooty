@@ -19,7 +19,7 @@ import {
 	union,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
-import { approaches, BotId, MAIN, Participant, type PublicBot } from "./bots.ts";
+import { approaches, BotId, MAIN, Participant } from "./bots.ts";
 import { hooty } from "./plugin.ts";
 
 export const PAPER_LIMIT = 100_000;
@@ -121,20 +121,63 @@ export const FollowUp = hooty.remote("bot-follow-up", {
 	methods: { offer: method(Candidate), withdraw: method(Withdraw) },
 });
 
-const signals = {
-	organize:
-		/待办|待辦|记得|記得|我来|我來|负责|負責|跟进|跟進|还要|還要|今天|明天|后天|後天|下周|下週|[周週][一二三四五六日天]|前完成|下次|务必|務必|\b(?:tomorrow|next week|to[- ]do|follow up)\b/iu,
-	ask: /还没定|還沒定|待确认|待確認|没想好|沒想好|不确定|不確定|是否|拿不准|\b(?:undecided|not decided|unsure|to be confirmed)\b/iu,
-	explore: /想试|想試|灵感|靈感|不如|要不|也许|也許|点子|點子|想法|试试|試試|\b(?:idea|want to try|what if)\b/iu,
-};
-export const hasSignal = (text: string) => Object.values(signals).some((pattern) => pattern.test(text));
+// 日期必须和一项要做的事情连用。人名、想法、日期和语气词本身不是任务。
+const time = /今天|明天|后天|後天|下周|下週|[周週][一二三四五六日天]|下次|\b(?:today|tomorrow|next week)\b/iu;
+const action =
+	/交(?:付|稿|初稿|校样|校樣|终稿|終稿|提纲|提綱|作业|作業|方案|材料|报告|報告|清单|清單)|发(?:给|布|出|送|稿|提纲)|發(?:給|佈|出|送|稿|提綱)|核对|核對|确认|確認|写|寫|准备|準備|整理|校对|校對|审阅|審閱|汇报|匯報|试讲|試講|出校样|出校樣|完成|跟进|跟進|负责|負責|提交|\b(?:submit|prepare|draft|send|review|deliver|present|finish|follow up)\b/iu;
+const commitment =
+	/(?:待办|待辦|我来|我來|负责|負責|还要|還要|务必|務必|记得|記得).+|前完成|\b(?:to[- ]do|i will|i'll)\b.+/iu;
+const undecided =
+	/(?:还没|還沒|尚未|没|沒|未)(?:想好|决定|決定|确认|確認|定|整理|准备|準備|完成|交)|待确认|待確認|拿不准|卡在|\b(?:undecided|not decided|not ready|to be confirmed)\b/iu;
+const trial = /想(?:试|試)(?:试|試|一|几|幾|个|個|两|兩|下)|\bwant to try\b/iu;
+const settled =
+	/(?:已(?:经|經)?|刚刚|剛剛)(?:交|提交|写|寫|发|發|定|做好|整理|确认|確認|完成|搞定)|(?:提交|交稿|交|发|發|写好|寫好|确定|確定|搞定|做完|整理好)(?:了|啦)|\b(?:already (?:done|sent|delivered)|completed)\b/iu;
+const question = /[？?]|[吗嗎呢]\s*[。！!]*$|是否|有没有|有沒有|能不能|可不可以/u;
+
+function intent(line: string) {
+	if (settled.test(line) || question.test(line)) return;
+	if (undecided.test(line)) return "ask";
+	if ((time.test(line) || commitment.test(line)) && action.test(line)) return "organize";
+	if (trial.test(line)) return "explore";
+}
+export const hasSignal = (line: string) => !!intent(line);
+
+// 只有整轮只是确认收到时才补充跟进。未知回答视为已经在对话中处理，避免二次交付。
+export const acknowledged = (answer: string) =>
+	/^(?:好(?:的)?|(?:已)?收到(?:了)?|知道了|明白(?:了)?|了解(?:了)?|已阅|已閱|记下了|記下了|ok(?:ay)?|got it|noted|understood)[。！.!]*$/iu.test(
+		answer.trim(),
+	);
+
+// 明确说出已交付的对象才结束原事项。“好了”或其他人的完成情况不能替本人销项。
+export function resolvedSubject(text: string) {
+	const subject = text
+		.trim()
+		.match(
+			/^(?:我(?:的)?)?([\p{L}\d]{2,32}?)(?:已经|已經|已|刚刚|剛剛)?(?:提交|交|发送|發送|发|發|写完|寫完|定好|确认|確認|确定|確定|完成|搞定|整理好|取消)(?:了|啦)[。！!]*$/u,
+		)?.[1];
+	if (!subject || time.test(subject) || /^(?:我|这个|這個|那个|那個|大家|已经|已經|刚刚|剛剛|全部|都)/u.test(subject))
+		return;
+	return subject;
+}
+
+// 只收起能对应到单一事项的短句。提到“初稿”不能顺带收起“初稿的修改记录”。
+export function sameSubject(line: string, subject: string) {
+	return (
+		!line.includes("\n") &&
+		(line.endsWith(subject) ||
+			(line.startsWith(subject) && undecided.test(line.slice(subject.length))) ||
+			line.includes(`把${subject}发出`) ||
+			line.includes(`把${subject}發出`))
+	);
+}
+
 const cancel =
 	/已完成|已取消|取消了|不用|不需要|别再|別再|算了|不办了|不辦了|作废|作廢|\b(?:cancelled|canceled|already done|never mind)\b/iu;
 // 「想两个不需要道具的开场」限定要找的方案。只排除修饰词，仍检查同一句里的取消指令。
 const condition =
 	/(?:想|挑|选|選|找|给我|給我|推荐|推薦|提供|设计|設計|构思|構思)(?:出|要)?(?:[一二两兩三四五六七八九十几幾\d]+[个個种種份套条條])?(?:完全)?(?:不需要|不用)(?=.+的)/gu;
 const trailing =
-	/^(?:不用了|不需要了|取消了|已取消|已完成|算了|别办了|不用办了|不办了|作废|never mind|cancelled|canceled)$/iu;
+	/^(?:不用了|不需要了|取消了|已取消|已完成|已经完成了|已經完成了|完成了|搞定了|算了|别办了|不用办了|不办了|作废|never mind|cancelled|canceled)$/iu;
 const names = /^((?:@[^\s，。；！？、,;:!?]+\s*)+)/u;
 
 export function cancellation(text: string) {
@@ -165,29 +208,17 @@ export function outstanding(text: string) {
 	});
 }
 
-type Specialist = Pick<PublicBot, "bot" | "approach">;
-export function suggest(
-	text: string,
-	selected: BotId,
-	members: readonly Specialist[],
-	home: boolean,
-): Suggestion | undefined {
+export function suggest(text: string): Suggestion | undefined {
+	if (question.test(text) || /^(?:请你|請你|帮我|幫我|麻烦你|麻煩你|你给|你給|please\b)/iu.test(text.trim())) return;
 	const parts = outstanding(text);
-	for (const approach of ["organize", "explore", "ask"] as const) {
-		const items = parts.filter((part) => signals[approach].test(part));
-		if (!items.length) continue;
-		const specialist = members.find(
-			(item) => item.approach === approach && (selected === MAIN || item.bot === selected),
-		);
-		if (selected !== MAIN && !specialist) continue;
-		const bot = home ? selected : (specialist?.bot ?? MAIN);
-		return { bot, approach, items, ready: approach !== "ask" };
+	for (const approach of ["organize", "ask", "explore"] as const) {
+		const items = parts.filter((part) => intent(part) === approach);
+		if (items.length) return { bot: MAIN, approach, items, ready: approach !== "ask" };
 	}
 	return undefined;
 }
 
 export const heading = { organize: "workPlan", ask: "workConfirm", explore: "workIdeas" } as const;
-export function draftOf(item: Suggestion, tip: string) {
-	const list = item.items.map((line, i) => `${String(i + 1)}. ${line.replace(/(^|\s)@(?=\S)/gu, "$1")}`).join("\n");
-	return item.approach === "explore" ? joinPaper(list, tip) : list;
+export function draftOf(item: Suggestion) {
+	return item.items.map((line, i) => `${String(i + 1)}. ${line.replace(/(^|\s)@(?=\S)/gu, "$1")}`).join("\n");
 }
