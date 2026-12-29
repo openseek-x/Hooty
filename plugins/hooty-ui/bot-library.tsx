@@ -1,5 +1,5 @@
 // 管理、侧栏共用真实会话。新建入口决定保存后去哪里，输入框不跳转到主聊天。
-import { Button, IconButton, Input, TextArea } from "@earendil-works/elanor-react";
+import { Button, IconButton, Input, TextArea, Tooltip } from "@earendil-works/elanor-react";
 import { type PersonId, PickerList, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
@@ -16,6 +16,7 @@ import {
 	useLinks,
 	useMe,
 	useMessages,
+	useNarrowViewport,
 	usePopup,
 	useScreenId,
 	useSheet,
@@ -148,39 +149,70 @@ type Origin = { session: SessionId; excerpt: string } | { session: SessionId; bo
 export function Invite({
 	source,
 	icon = false,
+	bar = false,
+	className,
 }: {
 	source: Origin | { session: SessionId; selection: () => string };
 	icon?: boolean;
+	bar?: boolean;
+	className?: string;
 }) {
 	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
 	const [visible, show] = useState<Origin>();
 	const open = () => show("selection" in source ? { session: source.session, excerpt: source.selection() } : source);
 	const place = useWorkspace(source.session, []);
 	if (place.kind !== "ready" || !place.held.can.share) return null;
+	const trigger = icon ? (
+		<IconButton
+			type="button"
+			aria-label={t("roomInvite")}
+			title={t("roomInvite")}
+			data-transcript-action="invite"
+			onClick={open}
+		>
+			<GroupIcon />
+		</IconButton>
+	) : bar ? (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<Button
+						type="button"
+						hierarchy="tertiary"
+						density="compact"
+						className={className}
+						aria-label={t("roomInvite")}
+						data-room-invite=""
+						iconStart={<GroupIcon />}
+						onClick={open}
+					/>
+				}
+			>
+				{narrow ? null : t("roomInvite")}
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner side="bottom">
+					<Tooltip.Popup>{t("roomInvite")}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	) : (
+		<Button
+			type="button"
+			hierarchy="tertiary"
+			density="compact"
+			className={className}
+			data-room-invite=""
+			iconStart={<GroupIcon />}
+			onClick={open}
+		>
+			{t("roomInvite")}
+		</Button>
+	);
 	return (
 		<>
-			{icon ? (
-				<IconButton
-					type="button"
-					aria-label={t("roomInvite")}
-					title={t("roomInvite")}
-					data-transcript-action="invite"
-					onClick={open}
-				>
-					<GroupIcon />
-				</IconButton>
-			) : (
-				<Button
-					type="button"
-					hierarchy="tertiary"
-					density="compact"
-					data-room-invite=""
-					iconStart={<GroupIcon />}
-					onClick={open}
-				>
-					{t("roomInvite")}
-				</Button>
-			)}
+			{trigger}
 			{visible && (
 				<LibraryView>
 					{(library) => (

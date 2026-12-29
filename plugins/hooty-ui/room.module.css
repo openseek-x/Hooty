@@ -68,7 +68,7 @@
 .actions,
 .byline,
 .faces,
-.members {
+.sectionHead {
 	display: flex;
 	align-items: center;
 	gap: var(--space);
@@ -110,6 +110,9 @@
 	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-secondary);
 }
+.inlineHeader {
+	justify-content: flex-end;
+}
 .footer {
 	inset-block-end: 0;
 	padding-block-start: var(--space);
@@ -118,30 +121,37 @@
 	flex: none;
 	gap: var(--tight);
 }
-.controls button {
-	position: relative;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-.controls button:is(:hover, :focus-visible) {
+:root:root .barButton {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-primary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
 }
-.controls button + button::before {
-	content: "";
-	position: absolute;
-	inset-inline-start: calc(-1 * var(--tight) / 2);
-	block-size: var(--semantic-dimension-size-icon);
-	border-inline-start: var(--rule);
+.stack {
+	--portrait: var(--semantic-dimension-size-icon);
+	display: inline-flex;
+	flex: none;
+	align-items: center;
 }
-.count {
-	display: inline-grid;
-	place-items: center;
-	min-inline-size: var(--semantic-dimension-size-icon);
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
-	box-sizing: border-box;
-	background: var(--semantic-color-background-fill-secondary);
-	border-radius: var(--semantic-dimension-radius-full);
-	font: var(--semantic-typography-ui-tertiary);
+.barCount {
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+.section + .section {
+	padding-block-start: var(--semantic-dimension-space-gap-medium);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+.sectionHead {
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.sectionHead small {
 	font-variant-numeric: tabular-nums;
 }
 .destination {
@@ -149,18 +159,6 @@
 	grid-template-columns: minmax(0, 1fr);
 	min-inline-size: 0;
 	gap: var(--tight);
-}
-.members {
-	--portrait: var(--semantic-dimension-size-small);
-	flex: 1;
-	gap: var(--gap);
-	overflow-x: auto;
-	scrollbar-width: thin;
-}
-.members button {
-	flex: none;
-	min-block-size: var(--semantic-dimension-size-medium);
-	outline-offset: calc(-1 * var(--tight));
 }
 .identity > svg,
 .added svg,
@@ -278,8 +276,8 @@
 	box-sizing: border-box;
 }
 .initial {
-	inline-size: var(--portrait);
-	block-size: var(--portrait);
+	inline-size: var(--portrait, var(--semantic-dimension-size-medium));
+	block-size: var(--portrait, var(--semantic-dimension-size-medium));
 	display: grid;
 	flex: none;
 	place-items: center;
@@ -289,10 +287,6 @@
 	font: var(--semantic-typography-ui-secondary);
 	font-weight: var(--semantic-font-weight-ui-emphasis);
 	text-transform: uppercase;
-}
-.members .initial {
-	font: var(--semantic-typography-ui-tertiary);
-	font-weight: var(--semantic-font-weight-ui-emphasis);
 }
 .initial[data-tone="mint"] {
 	color: var(--semantic-color-text-on-secondary-fill-positive);
@@ -305,6 +299,16 @@
 .initial[data-tone="stone"] {
 	color: var(--semantic-color-text-primary);
 	background: var(--semantic-color-background-fill-secondary-active);
+}
+.stack .initial {
+	box-sizing: border-box;
+	font-size: calc(var(--portrait) * 0.52);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	line-height: 1;
+	box-shadow: 0 0 0 2px var(--semantic-color-background-canvas);
+}
+.stack .initial + .initial {
+	margin-inline-start: calc(-0.18 * var(--portrait));
 }
 .entry > .byline {
 	grid-area: 1 / 1 / 2 / -1;
@@ -325,11 +329,21 @@
 	inline-size: var(--portrait);
 	block-size: var(--portrait);
 }
-.byline [data-room-targets],
-.byline [data-room-target] {
+.byline [data-room-targets] {
 	display: flex;
 	gap: var(--tight);
 	color: var(--semantic-color-text-information);
+}
+.body .mention,
+.body .mentionLink {
+	display: inline;
+	color: var(--semantic-color-text-information);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	vertical-align: baseline;
+}
+.body .mentionLink:hover {
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 .byline small button {
 	display: block;
@@ -492,6 +506,11 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
+.atButton {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	line-height: 1;
+}
 .row [data-bot-picker]:not([data-bot-picker=""]) {
 	color: var(--semantic-color-text-primary);
 	background: var(--semantic-color-background-fill-secondary);
@@ -573,16 +592,6 @@
 	.header .identity > svg {
 		display: none;
 	}
-	.members {
-		gap: var(--tight);
-	}
-	.members .clip {
-		display: none;
-	}
-	.members button {
-		justify-content: center;
-		min-inline-size: var(--semantic-dimension-size-medium);
-	}
 	.entry {
 		--portrait: var(--semantic-dimension-size-small);
 		--indent: var(--space);
@@ -599,11 +608,6 @@
 	}
 	.entry[data-card="true"] > :not(.byline) {
 		grid-column: 1 / -1;
-	}
-}
-@container (inline-size <= 22rem) {
-	.header .controls button > [aria-hidden] {
-		display: none;
 	}
 }
 @media (any-pointer: coarse) {

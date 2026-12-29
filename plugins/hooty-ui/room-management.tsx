@@ -54,7 +54,7 @@ export function ManageRoom({
 				? thread.rows.find((r) => r.id === view.source)?.text
 				: undefined;
 	const allowed = !!target && (view.kind === "remove" ? mayRemove : info.send);
-	const title = t(view.kind === "bots" ? "roomBots" : view.kind === "remove" ? "roomRemoveBot" : "roomRecall");
+	const title = t(view.kind === "bots" ? "roomDetails" : view.kind === "remove" ? "roomRemoveBot" : "roomRecall");
 	async function confirm() {
 		if (!allowed || view.kind === "member" || view.kind === "bots" || action.pending) return;
 		const result = await action.run((ctx) =>
@@ -75,45 +75,88 @@ export function ManageRoom({
 				</div>
 				{view.kind === "bots" ? (
 					<>
-						{info.bots.length === 0 && <small data-room-no-bots="">{t("roomNoBots")}</small>}
-						{info.bots.map((bot) => (
-							<div className={modal.line} key={bot.bot} data-room-member={bot.bot}>
-								<ProfileButton speaker={bot} room={info}>
-									<BotFace profile={bot} />
-									<span className={modal.info}>
-										<strong>{bot.name}</strong>
-										{bot.role && <small>{bot.role}</small>}
-									</span>
-								</ProfileButton>
-								{info.editBots && bot.bot !== MAIN && (
-									<Button
-										type="button"
-										hierarchy="tertiary"
-										density="compact"
-										data-room-edit={bot.bot}
-										onClick={() => show({ kind: "member", previous: bot })}
-									>
-										{t("botEdit")}
-									</Button>
-								)}
-								{mayRemove && (
-									<Button
-										type="button"
-										hierarchy="tertiary"
-										semantic="negative"
-										density="compact"
-										iconStart={<DeleteIcon />}
-										data-room-remove={bot.bot}
-										aria-label={`${t("roomRemove")} ${bot.name}`}
-										onClick={() => show({ kind: "remove", bot: bot.bot })}
-									>
-										{t("roomRemove")}
-									</Button>
-								)}
+						<div className={s.section}>
+							<div className={s.sectionHead}>
+								<strong>{t("roomMembers")}</strong>
+								<small>{info.people.length}</small>
 							</div>
-						))}
-						{mayRemove && (
-							<>
+							{mayRemove && (
+								<small>
+									{t("roomPaperAccess")} · {t("roomDraftHint")}
+								</small>
+							)}
+							{info.people.map((p) => {
+								const readOnly = !!info.readOnly?.includes(p.person);
+								return (
+									<div className={modal.line} key={p.person} data-room-member-person={p.person}>
+										<ProfileButton speaker={p} room={info} />
+										{mayRemove ? (
+											<Button
+												type="button"
+												density="compact"
+												hierarchy="tertiary"
+												data-room-access={p.person}
+												aria-pressed={!readOnly}
+												aria-label={`${t("roomCanWrite")} ${p.name}`}
+												disabled={action.pending}
+												onClick={() =>
+													void action.run((ctx) =>
+														held.plain.paperAccess({ person: p.person, write: readOnly }, ctx),
+													)
+												}
+											>
+												{t(readOnly ? "roomReadOnly" : "roomCanWrite")}
+											</Button>
+										) : (
+											readOnly && <small>{t("roomReadOnly")}</small>
+										)}
+									</div>
+								);
+							})}
+						</div>
+						<div className={s.section}>
+							<div className={s.sectionHead}>
+								<strong>{t("roomBots")}</strong>
+								<small>{info.bots.length}</small>
+							</div>
+							{info.bots.length === 0 && <small data-room-no-bots="">{t("roomNoBots")}</small>}
+							{info.bots.map((bot) => (
+								<div className={modal.line} key={bot.bot} data-room-member={bot.bot}>
+									<ProfileButton speaker={bot} room={info}>
+										<BotFace profile={bot} />
+										<span className={modal.info}>
+											<strong>{bot.name}</strong>
+											{bot.role && <small>{bot.role}</small>}
+										</span>
+									</ProfileButton>
+									{info.editBots && bot.bot !== MAIN && (
+										<Button
+											type="button"
+											hierarchy="tertiary"
+											density="compact"
+											data-room-edit={bot.bot}
+											onClick={() => show({ kind: "member", previous: bot })}
+										>
+											{t("botEdit")}
+										</Button>
+									)}
+									{mayRemove && (
+										<Button
+											type="button"
+											hierarchy="tertiary"
+											semantic="negative"
+											density="compact"
+											iconStart={<DeleteIcon />}
+											data-room-remove={bot.bot}
+											aria-label={`${t("roomRemove")} ${bot.name}`}
+											onClick={() => show({ kind: "remove", bot: bot.bot })}
+										>
+											{t("roomRemove")}
+										</Button>
+									)}
+								</div>
+							))}
+							{mayRemove && (
 								<div className={modal.choices}>
 									<Button
 										type="button"
@@ -135,35 +178,9 @@ export function ManageRoom({
 										</Button>
 									)}
 								</div>
-								<strong>{t("roomPaperAccess")}</strong>
-								<small>{t("roomDraftHint")}</small>
-								{info.people.map((p) => {
-									const readOnly = !!info.readOnly?.includes(p.person);
-									return (
-										<div className={modal.line} key={p.person}>
-											<ProfileButton speaker={p} room={info} />
-											<Button
-												type="button"
-												density="compact"
-												hierarchy="tertiary"
-												data-room-access={p.person}
-												aria-pressed={!readOnly}
-												aria-label={`${t("roomCanWrite")} ${p.name}`}
-												disabled={action.pending}
-												onClick={() =>
-													void action.run((ctx) =>
-														held.plain.paperAccess({ person: p.person, write: readOnly }, ctx),
-													)
-												}
-											>
-												{t(readOnly ? "roomReadOnly" : "roomCanWrite")}
-											</Button>
-										</div>
-									);
-								})}
-								<ErrorLine text={action.error} />
-							</>
-						)}
+							)}
+						</div>
+						<ErrorLine text={action.error} />
 					</>
 				) : (
 					<>

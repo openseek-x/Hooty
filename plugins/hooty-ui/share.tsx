@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useHostedView } from "@earendil-works/pi-roam/v1/web/kit";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { Invite } from "./bot-library.tsx";
 import { SessionBot } from "./bots.ts";
 import { messages } from "./messages.ts";
@@ -31,6 +31,36 @@ import styles from "./shell.module.css";
 
 export const SHARE_ITEM = "hooty.share";
 const SHEET = "hooty-share";
+
+// 记录顶栏当前是否已挂载，方便组件测试与内嵌分栏判断能否把入口投到顶栏。
+let titleBarCount = 0;
+const titleBarListeners = new Set<() => void>();
+const notifyTitleBar = () => {
+	for (const listener of titleBarListeners) listener();
+};
+const subscribeTitleBar = (listener: () => void) => {
+	titleBarListeners.add(listener);
+	return () => {
+		titleBarListeners.delete(listener);
+	};
+};
+export function useRegisterTitleBar() {
+	useLayoutEffect(() => {
+		titleBarCount += 1;
+		notifyTitleBar();
+		return () => {
+			titleBarCount -= 1;
+			notifyTitleBar();
+		};
+	}, []);
+}
+export function useTitleBarReady(): boolean {
+	return useSyncExternalStore(
+		subscribeTitleBar,
+		() => titleBarCount > 0,
+		() => false,
+	);
+}
 
 const ACCOUNT = ["account"] as const;
 

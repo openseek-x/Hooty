@@ -1,6 +1,6 @@
 // 只在已建讨论群的会话中接管聊天区域。分支、文稿、发布确认都固定到同一个会话对象。
 import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
-import { Button, CopyButton, IconButton, TextArea } from "@earendil-works/elanor-react";
+import { Button, CopyButton, IconButton, TextArea, Tooltip } from "@earendil-works/elanor-react";
 import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
@@ -17,14 +17,17 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
+	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
-import { useLayoutEffect, useRef, useState } from "react";
+import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useHostedView } from "@earendil-works/pi-roam/v1/web/kit";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import modal from "./bot.module.css";
 import { Dialog } from "./bot-editor.tsx";
 import { BotHome } from "./bot-home.tsx";
 import { Invite } from "./bot-library.tsx";
 import { heading, PAPER_LIMIT } from "./bot-work.ts";
-import { SessionBot } from "./bots.ts";
+import { folded, SessionBot } from "./bots.ts";
 import { DispatchCard } from "./dispatch-card.tsx";
 import { messages } from "./messages.ts";
 import s from "./room.module.css";
@@ -34,6 +37,10 @@ import { quoted, RoomComposer, useDraft } from "./room-composer.tsx";
 import { type Management, ManageRoom } from "./room-management.tsx";
 import { mentioned, sameAudience } from "./room-mentions.ts";
 import { ProfileButton, ProfileCards } from "./room-profile.tsx";
+import { useTitleBarReady } from "./share.tsx";
+
+export const ROOM_INFO_ITEM = "hooty.room-info";
+export const ROOM_PAPER_ITEM = "hooty.room-paper";
 
 const status = ["discussion"] as const;
 const fields = ["info", "thread", "branch", "paper"] as const;
@@ -163,6 +170,52 @@ function MessageTools({ text, branch, recall }: { text: string; branch?: () => v
 	);
 }
 
+const mentionBoundary = /^(?:$|[\s，。！？、；：,;:!?])/u;
+// 在消息正文中高亮可唯一识别的 @成员，邮箱和不唯一的称呼按纯文本保留。
+function renderMentions(text: string, info: RoomInfo): ReactNode {
+	if (!text.includes("@")) return text;
+	const candidates = info.people
+		.filter((p) => {
+			const key = folded(p.name);
+			return !!key && [...info.people, ...info.bots].filter((item) => folded(item.name) === key).length === 1;
+		})
+		.sort((a, b) => b.name.length - a.name.length);
+	if (!candidates.length) return text;
+	const parts: ReactNode[] = [];
+	let cursor = 0;
+	let i = 0;
+	while (i < text.length) {
+		const at = text.indexOf("@", i);
+		if (at < 0) break;
+		if (at > 0 && /[\w.+-]$/u.test(text.slice(0, at))) {
+			i = at + 1;
+			continue;
+		}
+		const tail = text.slice(at + 1);
+		const matched = candidates.find(
+			(p) =>
+				folded(tail.slice(0, p.name.length)) === folded(p.name) && mentionBoundary.test(tail.slice(p.name.length)),
+		);
+		if (!matched) {
+			i = at + 1;
+			continue;
+		}
+		if (at > cursor) parts.push(text.slice(cursor, at));
+		const end = at + 1 + matched.name.length;
+		parts.push(
+			<span key={`${at}-${matched.person}`} className={s.mention}>
+				<ProfileButton className={s.mentionLink} speaker={matched} room={info}>
+					{text.slice(at, end)}
+				</ProfileButton>
+			</span>,
+		);
+		cursor = end;
+		i = end;
+	}
+	if (!parts.length) return text;
+	if (cursor < text.length) parts.push(text.slice(cursor));
+	return parts;
+}
 function Entry({
 	session,
 	line,
@@ -212,17 +265,6 @@ function Entry({
 				)}
 				{line.kind === "excerpt" && <small>{t("roomExcerpt")}</small>}
 				{line.kind === "return" && <small>{t("roomReturned")}</small>}
-				{line.kind === "post" && line.target && (
-					<small className={s.clip} data-room-target="">
-						{target ? (
-							<ProfileButton speaker={target} room={info}>
-								@{target.name}
-							</ProfileButton>
-						) : (
-							`@${t("roomRemoved")}`
-						)}
-					</small>
-				)}
 				{offer && (
 					<small className={s.status}>
 						{t("workFollow")} · {t(heading[line.approach])}
@@ -276,7 +318,20 @@ function Entry({
 				</div>
 			) : (
 				<div className={s.body} data-selectable="">
-					{line.text}
+					{line.kind === "post" && line.target && (
+						<>
+							<span className={s.mention} data-room-target="">
+								{target ? (
+									<ProfileButton className={s.mentionLink} speaker={target} room={info}>
+										@{target.name}
+									</ProfileButton>
+								) : (
+									`@${t("roomRemoved")}`
+								)}
+							</span>{" "}
+						</>
+					)}
+					{renderMentions(line.text, info)}
 				</div>
 			)}
 			{!privateChat && line.kind === "post" && <DispatchCard session={session} id={line.id} text={line.text} />}
@@ -444,71 +499,119 @@ function RoomHeader({
 	info,
 	session,
 	privateChat,
+	inBar,
+	headerRef,
 	back,
 	manage,
 }: {
 	info: RoomInfo;
 	session: SessionId;
 	privateChat: boolean;
+	inBar: boolean;
+	headerRef: RefObject<HTMLElement | null>;
 	back: () => void;
 	manage: (kind: "bots" | "paper") => void;
 }) {
 	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
 	const scope = t(privateChat ? "roomOnlyMe" : info.team ? "roomTeam" : "roomPersonal");
-	return (
-		<section
-			className={s.header}
-			data-bot-room={session}
-			data-bot-active={info.bots[0]?.bot}
-			data-private={privateChat}
-			aria-label={`${scope} · ${info.title}`}
-		>
-			{privateChat ? (
-				<>
-					<span className={s.identity}>
-						<LockIcon />
-						{scope}
-					</span>
-					<Button hierarchy="tertiary" iconStart={<ArrowBackIcon />} data-room-back="" onClick={back}>
-						{t("roomBack")}
-					</Button>
-				</>
-			) : (
-				<>
-					<div className={s.members} data-room-people="">
-						{info.people.map((p) => (
-							<ProfileButton key={p.person} speaker={p} room={info}>
-								<RoomAvatar speaker={p} />
-								<span className={s.clip}>{p.name}</span>
-							</ProfileButton>
+	const paperLabel = t(info.team ? "roomJoint" : "roomPaper");
+	const summary = t("roomSummary", info.people.length, info.bots.length);
+	const compact = inBar && narrow;
+	if (privateChat) {
+		return (
+			<section ref={headerRef} className={s.header} data-private="true" aria-label={`${scope} · ${info.title}`}>
+				<span className={s.identity}>
+					<LockIcon />
+					{scope}
+				</span>
+				<Button
+					hierarchy="tertiary"
+					density="compact"
+					iconStart={<ArrowBackIcon />}
+					data-room-back=""
+					onClick={back}
+				>
+					{t("roomBack")}
+				</Button>
+			</section>
+		);
+	}
+	const infoControl = info.team ? (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<Button
+						type="button"
+						hierarchy="tertiary"
+						density="compact"
+						className={s.barButton}
+						data-room-people=""
+						data-room-bots=""
+						aria-label={`${t("roomDetails")} · ${summary}`}
+						onClick={() => manage("bots")}
+					/>
+				}
+			>
+				{info.people.length > 0 ? (
+					<span className={s.stack} aria-hidden="true">
+						{info.people.slice(0, 3).map((p) => (
+							<RoomAvatar key={p.person} speaker={p} />
 						))}
-					</div>
-					<div className={s.controls}>
-						{info.team ? (
-							<Button
-								type="button"
-								hierarchy="tertiary"
-								data-room-bots=""
-								iconStart={<SmartToyIcon />}
-								onClick={() => manage("bots")}
-							>
-								{t("roomBots")} <span className={s.count}>{info.bots.length}</span>
-							</Button>
-						) : (
-							<Invite source={{ session, bots: info.bots }} />
-						)}
-						<Button
-							type="button"
-							hierarchy="tertiary"
-							data-room-paper=""
-							iconStart={<DescriptionIcon />}
-							onClick={() => manage("paper")}
-						>
-							{t(info.team ? "roomJoint" : "roomPaper")}
-						</Button>
-					</div>
-				</>
-			)}
+					</span>
+				) : (
+					<GroupIcon />
+				)}
+				<span className={s.barCount}>{info.people.length}</span>
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner side="bottom">
+					<Tooltip.Popup>{summary}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	) : (
+		<Invite source={{ session, bots: info.bots }} bar={inBar} className={s.barButton} />
+	);
+	const paperControl = (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<Button
+						type="button"
+						hierarchy="tertiary"
+						density="compact"
+						className={s.barButton}
+						data-room-paper=""
+						aria-label={paperLabel}
+						iconStart={<DescriptionIcon />}
+						onClick={() => manage("paper")}
+					/>
+				}
+			>
+				{compact ? null : paperLabel}
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner side="bottom">
+					<Tooltip.Popup>{paperLabel}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	);
+	if (inBar) {
+		return (
+			<>
+				<TitleBarItem id={ROOM_INFO_ITEM}>{infoControl}</TitleBarItem>
+				<TitleBarItem id={ROOM_PAPER_ITEM}>{paperControl}</TitleBarItem>
+			</>
+		);
+	}
+	return (
+		<section ref={headerRef} className={`${s.header} ${s.inlineHeader}`} aria-label={`${scope} · ${info.title}`}>
+			<div className={s.controls}>
+				{infoControl}
+				{paperControl}
+			</div>
 		</section>
 	);
 }
@@ -519,25 +622,33 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	const [privateChat, enter] = useState(false);
 	const [dialog, show] = useState<Overlay>({ kind: "closed" });
 	const [, draft] = useDraft(session, info, true);
+	const hosted = useHostedView();
+	const titleBarReady = useTitleBarReady();
+	const inBar = !privateChat && !hosted && titleBarReady;
 	const close = () => show({ kind: "closed" });
 	const rows = privateChat ? branch.rows : thread.rows;
 	const latest = rows[0];
-	const area = useRef<HTMLDivElement>(null);
-	// 只有消息区的控件需要让开上下两栏。引用和多行草稿会改变输入框高度。
+	const scope = t(privateChat ? "roomOnlyMe" : info.team ? "roomTeam" : "roomPersonal");
+	const area = useRef<HTMLElement>(null);
+	const headerRef = useRef<HTMLElement>(null);
+	const footerRef = useRef<HTMLDivElement>(null);
+	const hasInlineHeader = privateChat || !inBar;
+	// 只有消息区的控件需要让开上下两栏。顶部入口收进主顶栏时，顶部让出高度归零。
 	useLayoutEffect(() => {
 		const viewport = area.current!;
-		const header = viewport.firstElementChild!;
-		const footer = viewport.lastElementChild!;
+		const header = hasInlineHeader ? headerRef.current : null;
+		const footer = footerRef.current;
+		if (!header) viewport.style.setProperty("--room-head", "0px");
 		const observer = new ResizeObserver((entries) => {
 			for (const entry of entries) {
 				const inset = entry.target === header ? "--room-head" : "--room-foot";
 				viewport.style.setProperty(inset, `${entry.borderBoxSize[0].blockSize}px`);
 			}
 		});
-		observer.observe(header, { box: "border-box" });
-		observer.observe(footer, { box: "border-box" });
+		if (header) observer.observe(header, { box: "border-box" });
+		if (footer) observer.observe(footer, { box: "border-box" });
 		return () => observer.disconnect();
-	}, []);
+	}, [hasInlineHeader]);
 	useLayoutEffect(() => {
 		if (!latest) return;
 		const el = area.current;
@@ -545,11 +656,21 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	}, [latest]);
 	return (
 		<ProfileCards>
-			<div ref={area} className={s.viewport} data-room-lane={privateChat ? "private" : "group"}>
+			<section
+				ref={area}
+				className={s.viewport}
+				data-bot-room={session}
+				data-bot-active={info.bots[0]?.bot}
+				data-private={privateChat}
+				data-room-lane={privateChat ? "private" : "group"}
+				aria-label={`${scope} · ${info.title}`}
+			>
 				<RoomHeader
 					info={info}
 					session={session}
 					privateChat={privateChat}
+					inBar={inBar}
+					headerRef={headerRef}
 					back={() => enter(false)}
 					manage={(kind) => show({ kind })}
 				/>
@@ -591,10 +712,10 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 						/>
 					))}
 				</div>
-				<div className={s.footer}>
+				<div ref={footerRef} className={s.footer}>
 					<RoomComposer key={String(privateChat)} held={held} session={session} privateChat={privateChat} />
 				</div>
-			</div>
+			</section>
 			{(dialog.kind === "member" ||
 				dialog.kind === "bots" ||
 				dialog.kind === "remove" ||

@@ -50,7 +50,9 @@ async function setup(t: TestContext) {
 	const other = await server.client(guest, context);
 	return { server, me, client, other, guest };
 }
-it("选成员保留已选 Bot 与光标两边的内容，下一轮恢复默认", () => {
+it("选成员或 Bot 都在光标处保留 @称呼，不改写周围正文", () => {
+	const botChoice = options(room, "@", 1).find((p) => p.name === "Hooty")!;
+	assert.deepEqual(pick("@", 1, botChoice), { text: "@Hooty ", caret: 7 });
 	const text = "请提醒 @ 明天交初稿";
 	const choice = options(room, text, 5).find((p) => p.name === "小周")!;
 	const result = pick(text, 5, choice);

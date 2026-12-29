@@ -1,5 +1,5 @@
-// 草稿按本人、群和私聊分区隔离。点名用一次，选择成员不会改掉回答者。
-import { Button, IconButton, TextArea } from "@earendil-works/elanor-react";
+// 草稿按本人、群和私聊分区隔离。团队群里用 @ 直接点名并保留正文，私聊和个人群保留回答对象选择。
+import { Button, IconButton, TextArea, Tooltip } from "@earendil-works/elanor-react";
 import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowUpwardIcon,
@@ -115,8 +115,9 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 	const [caret, move] = useState(-1);
 	const [index, highlight] = useState(0);
 	const text = draft?.text ?? "";
+	const teamChat = info.team && !privateChat;
 	const choices = caret < 0 ? [] : options(privateChat ? { ...info, team: false } : info, text, caret);
-	const selected = draft?.bot ?? (privateChat ? info.bots[0]?.bot : undefined);
+	const selected = teamChat ? undefined : (draft?.bot ?? (privateChat ? info.bots[0]?.bot : undefined));
 	const turn = addressed(info, text, selected);
 	const busy = action.pending;
 	const missing = turn.bot && !info.bots.some((b) => b.bot === turn.bot);
@@ -140,8 +141,26 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 		if (!item) return;
 		const next = pick(text, caret, item);
 		pos.current = next.caret;
-		change(next.text, next.bot ?? selected, draft?.quote);
+		change(next.text, selected, draft?.quote);
 		move(-1);
+	};
+	const triggerMention = () => {
+		if (choices.length > 0) {
+			move(-1);
+			ref.current?.focus();
+			return;
+		}
+		const el = ref.current;
+		const start = el?.selectionStart ?? text.length;
+		const end = el?.selectionEnd ?? start;
+		const before = text.slice(0, start);
+		const pad = before.length > 0 && /[\w.+-]$/u.test(before) ? " " : "";
+		const nextText = `${before}${pad}@${text.slice(end)}`;
+		const nextCaret = before.length + pad.length + 1;
+		pos.current = nextCaret;
+		change(nextText, selected, draft?.quote);
+		move(nextCaret);
+		highlight(0);
 	};
 	async function send() {
 		if (!ready || !draft) return;
@@ -259,7 +278,33 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 				}}
 			/>
 			<div className={s.row}>
-				{info.bots.length || turn.bot ? (
+				{teamChat ? (
+					<Tooltip.Root>
+						<Tooltip.Trigger
+							render={
+								<IconButton
+									type="button"
+									hierarchy="tertiary"
+									density="compact"
+									className={s.atButton}
+									data-room-mention-trigger=""
+									aria-label={t("roomMentionTrigger")}
+									aria-expanded={choices.length > 0}
+									disabled={busy}
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={triggerMention}
+								/>
+							}
+						>
+							<span aria-hidden="true">@</span>
+						</Tooltip.Trigger>
+						<Tooltip.Portal>
+							<Tooltip.Positioner side="top">
+								<Tooltip.Popup>{t("roomMentionTrigger")}</Tooltip.Popup>
+							</Tooltip.Positioner>
+						</Tooltip.Portal>
+					</Tooltip.Root>
+				) : info.bots.length || turn.bot ? (
 					<ChooseBot info={info} bot={turn.bot} privateChat={privateChat} choose={choose} disabled={busy} />
 				) : (
 					<small>{t("roomTalk")}</small>

@@ -50,7 +50,7 @@ async function openTeam(page: Awaited<ReturnType<typeof open>>, phone: boolean, 
 	return { mate, host, session };
 }
 
-it("会话两边的留白都能滚动群聊，顶部成员和底部输入框保持原位", { skip: BROWSER_SKIP }, async () => {
+it("会话两边的留白都能滚动群聊，顶部入口收进主顶栏且底部输入框保持原位", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(DESKTOP);
 	const b = page.browser;
 	try {
@@ -58,10 +58,10 @@ it("会话两边的留白都能滚动群聊，顶部成员和底部输入框保�
 		await b.settled(input);
 		const top = `${q(thread)}.scrollTop`;
 		await b.wait(`${top}>0`);
-		const title = await b.box(header);
-		const member = await b.box("[data-room-people] [data-room-identity]");
-		const paper = await b.box("[data-room-paper]");
-		assert.ok(member.y < paper.y + paper.height && paper.y < member.y + member.height);
+		const people = await b.box("[data-title-bar] [data-room-people]");
+		const paper = await b.box("[data-title-bar] [data-room-paper]");
+		assert.ok(people.y < paper.y + paper.height && paper.y < people.y + people.height);
+		assert.equal(await b.evaluate(has(`${thread} [data-room-people]`)), false);
 		const editor = await b.box(input);
 		const panel = await b.box(thread);
 		const entry = await b.box("[data-room-entry=post]");
@@ -76,12 +76,13 @@ it("会话两边的留白都能滚动群聊，顶部成员和底部输入框保�
 			[left, y, -160],
 			[right, y, 160],
 			[right, editor.y, -160],
-			[left, title.y + title.height / 2, 160],
+			[left, panel.y + 16, 160],
 		]) {
 			const before = await b.evaluate<number>(top);
 			await b.call("Input.dispatchMouseEvent", { type: "mouseWheel", x, y: at, deltaX: 0, deltaY });
 			await b.wait(`${top} ${deltaY < 0 ? "<" : ">"} ${before}`);
-			assert.deepEqual(await b.box(header), title);
+			assert.deepEqual(await b.box("[data-title-bar] [data-room-people]"), people);
+			assert.deepEqual(await b.box("[data-title-bar] [data-room-paper]"), paper);
 			assert.deepEqual(await b.box(input), editor);
 		}
 		await b.click("[data-room-entry=post] [data-room-identity]");
@@ -173,8 +174,11 @@ for (const size of [DESKTOP, PHONE]) {
 			await b.click("[data-bot-room-create]");
 			await b.wait(ready);
 			await b.wait(`${q(input)}.getBoundingClientRect().width>0`);
-			await b.click("[data-bot-picker]");
-			await b.click("[data-bot-pick=hooty]");
+			assert.equal(await b.evaluate(has("[data-bot-picker]")), false);
+			await b.click("[data-room-mention-trigger]");
+			await b.wait(has("[data-room-option=Hooty]"));
+			await b.click("[data-room-option=Hooty]");
+			await b.wait(`${text}==='@Hooty '`);
 			await b.type(input, "请提醒 @");
 			await b.wait(has("[data-room-option=小周]"));
 			assert.ok(await b.evaluate(has("[data-room-option=小周] small")));
@@ -184,17 +188,17 @@ for (const size of [DESKTOP, PHONE]) {
 				await b.type(input, "小周");
 				await b.enter();
 			}
-			await b.wait(`${text}==='请提醒 @小周 '`);
+			await b.wait(`${text}==='@Hooty 请提醒 @小周 '`);
 			await b.type(input, "明天交初稿");
-			await b.wait(`${q("[data-bot-picker]")}.dataset.botPicker==='hooty'`);
 			await b.click(send);
 			await b.wait(`${q(reply)}?.innerText.includes('模型的回答')`);
+			assert.ok(await b.evaluate(`${q("[data-room-entry=post] [data-room-target]")}.textContent==='@Hooty'`));
 			const answer = `${reply} [data-room-answer]`;
 			assert.ok(await b.evaluate(has(`${answer} strong`)));
 			assert.ok(await b.evaluate(has(`${answer} li a`)));
 			assert.equal(await b.evaluate(has(`${answer} img`)), false);
 			assert.ok(await b.evaluate(has(`${reply} [data-room-copy]`)));
-			await b.wait(`${text}===''&&${q("[data-bot-picker]")}.dataset.botPicker===''`);
+			await b.wait(`${text}===''`);
 			assert.equal(await b.evaluate(has("[data-room-entry=offer]")), false);
 			await b.type(input, "@小周 明天交初稿");
 			await b.click(send);
@@ -248,8 +252,6 @@ for (const size of [DESKTOP, PHONE]) {
 			await b.click("[data-room-accept=recall]");
 			await b.wait(`!${q(reply)} && !${q("[data-hooty-bot-dialog]")}`);
 			assert.ok(await b.evaluate(has("[data-room-entry=offer]")));
-			await b.click("[data-bot-picker]");
-			await b.click("[data-bot-pick=hooty]");
 			await b.click("[data-room-bots]");
 			await b.wait(has("[data-room-remove=hooty]"));
 			assert.ok(await b.evaluate(`${code}.clientWidth > 0 && ${code}.scrollWidth <= ${code}.clientWidth`));
@@ -268,12 +270,15 @@ for (const size of [DESKTOP, PHONE]) {
 			await b.click("[data-room-remove=hooty]");
 			await b.wait(has("[data-room-accept=remove]"));
 			await b.click("[data-room-accept=remove]");
-			await b.wait(`!${q("[data-hooty-bot-dialog]")} && ${q("[data-room-send]")}.disabled`);
+			await b.wait(`!${q("[data-hooty-bot-dialog]")}`);
 			assert.equal(await b.evaluate(text), "留在群的草稿");
+			await b.click("[data-room-private]");
+			await b.wait(has("[data-room-lane=private]"));
 			await b.click("[data-bot-picker]");
 			await b.wait(has("[data-bot-pick]"));
 			assert.equal(await b.evaluate(has("[data-bot-pick=hooty]")), false);
 			await b.click("[data-bot-pick]");
+			await b.click("[data-room-back]");
 			await b.wait(has(send));
 			assert.ok(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"));
 			assert.deepEqual(b.errors, []);
@@ -431,6 +436,7 @@ it("仅有群会话授权的成员可从侧栏接收一次点名，撤权后摘�
 			assert.equal(await b.evaluate(has("[data-room-recall]")), false);
 			await b.click("[data-room-bots]");
 			await b.wait(has("[data-room-member]"));
+			assert.ok(await b.evaluate(has("[data-room-member-person] [data-room-identity=person]")));
 			assert.equal(await b.evaluate(has("[data-room-remove]")), false);
 			await b.escape();
 			await b.wait(`!${q("[data-hooty-bot-dialog]")}`);

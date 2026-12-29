@@ -31,8 +31,8 @@ export function options(room: Roster, text: string, caret: number) {
 }
 export function pick(text: string, caret: number, choice: Choice) {
 	const at = text.slice(0, caret).lastIndexOf("@");
-	const start = text.slice(0, at) + (choice.bot ? "" : `@${choice.name} `);
-	return { text: start + text.slice(caret), caret: start.length, bot: choice.bot };
+	const start = `${text.slice(0, at)}@${choice.name} `;
+	return { text: start + text.slice(caret), caret: start.length };
 }
 export function addressed(room: Roster, input: string, selected?: BotId) {
 	const text = input.trim();

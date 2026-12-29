@@ -14,7 +14,7 @@ import {
 	SessionParts,
 	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useLayoutEffect } from "react";
+import { Fragment, useEffect, useLayoutEffect } from "react";
 import { approvals } from "./approval.tsx";
 import { BotRail } from "./bot-library.tsx";
 import { paperPart } from "./bot-paper.tsx";
@@ -26,7 +26,7 @@ import { AnswerActions, SentActions } from "./message-actions.tsx";
 import { messages } from "./messages.ts";
 import { ModePicker } from "./mode-picker.tsx";
 import { Notifier, NotifyNudge } from "./notify.tsx";
-import { SessionContent } from "./room-panel.tsx";
+import { ROOM_INFO_ITEM, ROOM_PAPER_ITEM, SessionContent } from "./room-panel.tsx";
 import "./pages.module.css";
 import { hooty } from "./plugin.ts";
 import { preferenceRows } from "./preferences.tsx";
@@ -35,7 +35,7 @@ import { RailFoot, RailHead } from "./rail.tsx";
 import { registerSchedules, SchedulesEntry } from "./schedule.tsx";
 import { searchCards } from "./search-cards.ts";
 import { settingsSections } from "./settings.tsx";
-import { SessionShare, SHARE_ITEM } from "./share.tsx";
+import { SessionShare, SHARE_ITEM, useRegisterTitleBar } from "./share.tsx";
 import shell from "./shell.module.css";
 import "./theme.module.css";
 import { AskingReader, RowMark } from "./waiting.tsx";
@@ -52,8 +52,8 @@ export default defineFacet((_host, self) => {
 			SessionHere,
 			(props) => (
 				<>
-					<SessionShare {...props} />
 					<SessionContent session={props.session} />
+					<SessionShare {...props} />
 				</>
 			),
 			{ replaces: true },
@@ -81,11 +81,14 @@ export default defineFacet((_host, self) => {
 	composerPart(self, { slot: "below", part: hooty.id("notify-nudge"), component: NotifyNudge });
 });
 
-/** 顶栏：标志换成猫头鹰；手机上“共享”放到右边，不和打开侧边栏的按钮挤在一起。 */
+/** 顶栏：标志换成猫头鹰；手机上把群聊入口和“共享”一起放到右边，不和打开侧边栏的按钮挤在一起。 */
+const PHONE_END_ITEMS = [ROOM_INFO_ITEM, ROOM_PAPER_ITEM, SHARE_ITEM] as const;
+
 function TitleBar(props: TitleBarViewProps) {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
 	const { BuiltIn, form, items } = props;
+	useRegisterTitleBar();
 	useWords();
 	useEffect(trackSessionScroll, []);
 	const home =
@@ -94,9 +97,15 @@ function TitleBar(props: TitleBarViewProps) {
 				<span className={shell.homeLabel}>{t("home")}</span>
 			</a>
 		);
-	const share = form === "phone" ? items.find(({ id }) => id === SHARE_ITEM) : undefined;
+	const right =
+		form === "phone"
+			? PHONE_END_ITEMS.map((id) => items.find((item) => item.id === id)).filter(
+					(item): item is NonNullable<typeof item> => item !== undefined,
+				)
+			: [];
+	const moved = new Set(right);
 	const bar =
-		share === undefined ? (
+		right.length === 0 ? (
 			<BuiltIn {...props} home={home} />
 		) : (
 			<BuiltIn
@@ -104,11 +113,13 @@ function TitleBar(props: TitleBarViewProps) {
 				connection={
 					<>
 						{props.connection}
-						{share.node}
+						{right.map((item) => (
+							<Fragment key={item.id}>{item.node}</Fragment>
+						))}
 					</>
 				}
 				home={home}
-				items={items.filter((item) => item !== share)}
+				items={items.filter((item) => !moved.has(item))}
 			/>
 		);
 	return (
