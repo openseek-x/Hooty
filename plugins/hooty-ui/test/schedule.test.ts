@@ -13,6 +13,7 @@ import {
 	epochNow,
 	epochOf,
 	type FolderPath,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	Request,
 	RequestInbox,
@@ -23,7 +24,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { callerKey, makeWorkspace, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
@@ -38,7 +39,14 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { RUNS_KEPT, ScheduleHistory, type ScheduleInput, Schedules, type ScheduleView } from "../schedule.ts";
+import {
+	RUNS_KEPT,
+	ScheduleHistory,
+	type ScheduleInput,
+	Schedules,
+	type ScheduleView,
+	TeamSchedules,
+} from "../schedule.ts";
 import { checkDue, ScheduleStore } from "../schedule-server.ts";
 
 const HOOTY = join(import.meta.dirname, "..");
@@ -170,14 +178,14 @@ function refusedWith(code: string, key: string) {
 	};
 }
 
-it("只有主人能管理；内容不对直接拒绝", async () => {
-	const guest = await person(t, { name: "Guest", in: [home] }, context);
+it("查看者不能管理任务，编辑者提交的错误内容会被拒绝", async () => {
+	const guest = await person(t, { name: "Guest", in: [home], role: "viewer" }, context);
 	await as(guest, async (ctx) => {
 		const s = await ctx.get(Schedules, {});
 		const list = await until(s.list, () => true, ctx);
 		assert.deepEqual(list.rows, []);
 		assert.equal(s.editable.value, false);
-		await assert.rejects(s.create(input(), ctx), refusedWith("forbidden", "scheduleOwnerOnly"));
+		await assert.rejects(s.create(input(), ctx), refusedWith("forbidden", "scheduleNoAccess"));
 		await assert.rejects(ctx.get(ScheduleHistory, { schedule: "any", screen: "guest" }), { code: "forbidden" });
 	});
 	await as(owner, async (ctx) => {
@@ -192,7 +200,7 @@ it("只有主人能管理；内容不对直接拒绝", async () => {
 		);
 		await assert.rejects(
 			s.create(input({ place: uuidv7() as unknown as WorkspaceId }), ctx),
-			refusedWith("invalid", "schedulePlaceMissing"),
+			refusedWith("forbidden", "scheduleNoAccess"),
 		);
 		await s.create(input({ name: "  日报  " }), ctx);
 		const list = await until(s.list, ({ rows }) => rows.length === 1, within("the created task", ctx));
@@ -202,6 +210,226 @@ it("只有主人能管理；内容不对直接拒绝", async () => {
 		assert.ok(row.nextRunAt > epochNow());
 		assert.equal(row.session, "");
 		assert.equal(row.lastStatus, "");
+	});
+});
+
+it("全局编辑者可在全局及继承项目创建，项目编辑者只能在本项目创建和运行", async () => {
+	const global = await person(t, { name: "Global", in: [pi] }, context);
+	const local = await person(t, { name: "Local", in: [home] }, context);
+	await as(global, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		assert.equal(tasks.editable.value, true, "全局编辑者可创建任务");
+		await tasks.create(input({ place: PI_WORKSPACE, enabled: false }), ctx);
+		await tasks.create(input({ enabled: false }), ctx);
+		await until(tasks.list, (list) => list.rows.length === 2, within("global tasks", ctx));
+	});
+	await as(local, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		assert.deepEqual(
+			tasks.places.value.map((p) => p.place),
+			[home],
+		);
+		assert.equal((await until(tasks.list, () => true, ctx)).rows.length, 0);
+		await assert.rejects(
+			tasks.create(input({ place: PI_WORKSPACE }), ctx),
+			refusedWith("forbidden", "scheduleNoAccess"),
+		);
+		await tasks.create(input({ enabled: false }), ctx);
+		const { rows } = await until(tasks.list, (list) => list.rows.length === 1, within("project task", ctx));
+		const id = rows[0]!.id;
+		await assert.rejects(
+			tasks.update({ id, fields: { place: PI_WORKSPACE } }, ctx),
+			refusedWith("forbidden", "scheduleNoAccess"),
+		);
+		await tasks.runNow({ id }, ctx);
+		const result = (await tasks.runs({ id }, ctx))[0]!;
+		assert.equal(result.status, "fired", result.error);
+		const info = (await ctx.get(Workspace, { workspace: result.session })).info.value;
+		assert.equal(info.parent, home);
+		assert.ok(info.present && info.private, "个人任务创建的会话默认私有");
+		assert.equal((await lastAnswer(result.session)).text, "hooty-answer");
+	});
+});
+
+/** 通过工作区共享界面使用的授权方法改权限，验证已打开的列表也会更新。 */
+async function changeRole(
+	member: PagePerson,
+	workspace: WorkspaceId,
+	role: "viewer" | "participant" | "editor" | "admin" | "none",
+) {
+	await as(owner, async (ctx) => {
+		const target = await ctx.get(Workspace, { workspace });
+		assert.ok(target.setRole);
+		await target.setRole({ party: { kind: "person", person: member.person }, role }, ctx);
+	});
+}
+
+it("团队任务仅在授权范围内展示，管理员能停用和删除，但不能以创建者身份运行", async () => {
+	const member = await person(t, { name: "Member", in: [home], role: "participant" }, context);
+	const other = await person(t, { name: "Other", in: [home] }, context);
+	const id = await create({ shared: true });
+	await as(owner, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		await tasks.create(input({ name: "仅自己", enabled: false }), ctx);
+		await tasks.create(input({ name: "全局团队", place: PI_WORKSPACE, shared: true, enabled: false }), ctx);
+		await assert.rejects(
+			tasks.update({ id, fields: { place: PI_WORKSPACE } }, ctx),
+			refusedWith("invalid", "scheduleFixedPlace"),
+		);
+	});
+	await as(other, async (ctx) => {
+		const team = await ctx.get(TeamSchedules, { screen: "editor" });
+		const list = await until(team.list, () => true, ctx);
+		assert.deepEqual(
+			list.rows.map((row) => row.name),
+			["日报"],
+		);
+		assert.ok(!("lastError" in list.rows[0]!));
+		await assert.rejects(team.pause({ id, place: home }, ctx), refusedWith("forbidden", "scheduleNoAccess"));
+	});
+	await as(member, async (ctx) => {
+		const team = await ctx.get(TeamSchedules, { screen: "member" });
+		const tasks = await ctx.get(Schedules, {});
+		const held = await team.list.watch(ctx);
+		assert.deepEqual(held.value.rows, []);
+		await assert.rejects(tasks.create(input(), ctx), refusedWith("forbidden", "scheduleNoAccess"));
+		await changeRole(member, home, "admin");
+		await until(team.list, (l) => l.rows.length === 1, within("team visible", ctx));
+		assert.equal(tasks.places.value[0]?.admin, true);
+		await assert.rejects(
+			tasks.update({ id, fields: { prompt: "更改内容" } }, ctx),
+			refusedWith("invalid", "scheduleNotFound"),
+		);
+		await assert.rejects(tasks.runNow({ id }, ctx), refusedWith("invalid", "scheduleNotFound"));
+		await assert.rejects(tasks.setEnabled({ id, enabled: true }, ctx), refusedWith("invalid", "scheduleNotFound"));
+		await assert.rejects(ctx.get(ScheduleHistory, { schedule: id, screen: "team" }), { code: "forbidden" });
+		await assert.rejects(team.remove({ id, place: PI_WORKSPACE }, ctx), refusedWith("forbidden", "scheduleNoAccess"));
+		const mine = await as(owner, async (c) =>
+			until((await c.get(Schedules, {})).list, (l) => l.rows.length === 3, c),
+		);
+		const privateId = mine.rows.find((r) => r.name === "仅自己")!.id;
+		await assert.rejects(
+			team.remove({ id: privateId, place: home }, ctx),
+			refusedWith("invalid", "scheduleNotFound"),
+		);
+		await team.pause({ id, place: home }, ctx);
+		assert.equal((await rowOf(id)).enabled, false);
+		await changeRole(member, home, "viewer");
+		await until(team.list, (l) => l.rows.length === 0, within("team revoked", ctx));
+		await assert.rejects(team.remove({ id, place: home }, ctx), refusedWith("forbidden", "scheduleNoAccess"));
+		await changeRole(member, home, "admin");
+		await team.remove({ id, place: home }, ctx);
+		await held.stop();
+	});
+	assert.equal(
+		await asServer(async (ctx) => (await ctx.get(ScheduleStore, {})).get({ id, owner: owner.person }, ctx)),
+		null,
+	);
+});
+
+it("团队列表按屏幕翻页，项目权限收回后仍可查看有权访问的全局任务", async () => {
+	const member = await person(t, { name: "Editor", in: [pi] }, context);
+	await as(owner, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		for (let i = 0; i < 21; i++) {
+			await tasks.create(input({ name: `任务 ${i}`, shared: true, enabled: false }), ctx);
+		}
+		await tasks.create(input({ place: PI_WORKSPACE, shared: true, enabled: false }), ctx);
+	});
+	await as(member, async (ctx) => {
+		const first = await ctx.get(TeamSchedules, { screen: "first" });
+		const second = await ctx.get(TeamSchedules, { screen: "second" });
+		const a = await first.list.watch(ctx);
+		const b = await second.list.watch(ctx);
+		assert.equal(a.value.rows.length, 20);
+		assert.equal(a.value.moreAfter, true);
+		await first.more(ctx);
+		const expanded = await until(first.list, (l) => l.rows.length === 22, within("next team page", ctx));
+		assert.equal(new Set(expanded.rows.map((r) => r.id)).size, 22);
+		assert.equal(expanded.moreAfter, false);
+		assert.equal(second.list.value.rows.length, 20);
+		await changeRole(member, home, "viewer");
+		for (const page of [first, second]) {
+			const visible = await until(page.list, (l) => l.rows.length === 1, within("only global remains", ctx));
+			assert.equal(visible.rows[0]!.place, PI_WORKSPACE);
+			assert.equal(visible.moreAfter, false);
+		}
+		await a.stop();
+		await b.stop();
+	});
+});
+
+it("最后一个项目撤权后，已打开的个人列表、团队任务和历史都停止提供内容", async () => {
+	const member = await person(t, { name: "Local", in: [home] }, context);
+	await create({ shared: true, enabled: false });
+	await as(member, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		const team = await ctx.get(TeamSchedules, { screen: "open" });
+		await tasks.create(input({ enabled: false }), ctx);
+		const own = await tasks.list.watch(ctx);
+		const shared = await team.list.watch(ctx);
+		assert.equal(shared.value.rows.length, 1);
+		const id = own.value.rows[0]!.id;
+		const history = await ctx.get(ScheduleHistory, { schedule: id, screen: "open" });
+		await changeRole(member, home, "none");
+		await until(history.state, (state) => state.kind !== "live", within("no history", ctx));
+		assert.throws(() => tasks.list.value, { code: "forbidden" });
+		assert.throws(() => team.list.value, { code: "forbidden" });
+		await assert.rejects(tasks.runNow({ id }, ctx), { code: "forbidden" });
+		await own.stop();
+		await shared.stop();
+	});
+});
+
+it("项目降为参与者，即使原会话仍有权限也不能自动或手动投递", async () => {
+	const member = await person(t, { name: "Project", in: [home] }, context);
+	await as(member, async (ctx) => {
+		const tasks = await ctx.get(Schedules, {});
+		await tasks.create(input({ mode: "same" }), ctx);
+		const { rows } = await until(tasks.list, (l) => l.rows.length === 1, within("created", ctx));
+		const id = rows[0]!.id;
+		await tasks.runNow({ id }, ctx);
+		const first = (await tasks.runs({ id }, ctx))[0]!;
+		assert.equal(first.status, "fired", first.error);
+		await lastAnswer(first.session);
+		const history = await ctx.get(ScheduleHistory, { schedule: id, screen: "member" });
+		await changeRole(member, home, "participant");
+		await until(history.state, (state) => state.kind !== "live", within("project history lost", ctx));
+		assert.deepEqual((await until(tasks.list, () => true, ctx)).rows, []);
+		await assert.rejects(tasks.runNow({ id }, ctx), refusedWith("forbidden", "scheduleNoAccess"));
+		await assert.rejects(
+			tasks.update({ id, fields: { name: "改名" } }, ctx),
+			refusedWith("forbidden", "scheduleNoAccess"),
+		);
+		await moveNextRun(id, epochNow(), member);
+		await tick();
+		const runs = await asServer(async (c) =>
+			(await c.get(ScheduleStore, {})).runRows({ owner: member.person, schedule: id }, c),
+		);
+		assert.equal(runs[0]!.status, "failed");
+		assert.match(runs[0]!.error, /cannot schedule/);
+		await changeRole(member, home, "editor");
+		const access = await ctx.get(SessionAccess, { session: first.session, callerKey: callerKey(member) });
+		// 创建者在 Agent 上有单独的角色，仅降低会话角色未必收回发送权限。
+		await changeRole(member, first.session, "viewer");
+		const agent = access.answer.value?.agentThing;
+		assert.ok(agent);
+		await as(owner, async (c) => {
+			const workspace = await c.get(Workspace, { workspace: first.session });
+			assert.ok(workspace.setRole);
+			await workspace.setRole({ party: { kind: "person", person: member.person }, role: "viewer", thing: agent }, c);
+		});
+		const canSend = await asServer(async (c) =>
+			(
+				await c.get(SessionAccess, { session: first.session, callerKey: callerKey(member) })
+			).answer.value?.ticks.includes("send"),
+		);
+		assert.equal(canSend, false, "撤销 Agent 的发送权限");
+
+		await tasks.runNow({ id }, ctx);
+		const denied = (await tasks.runs({ id }, ctx))[0]!;
+		assert.equal(denied.status, "failed");
+		assert.match(denied.error, /cannot schedule/);
 	});
 });
 
@@ -398,7 +626,7 @@ it("另一位所有者知道任务编号也不能订阅、读取或触发它", a
 });
 
 it("收回所有者权限后，已打开的任务列表和运行记录同步失效", async () => {
-	const other = await person(t, { name: "Other", in: [home] }, context);
+	const other = await person(t, { name: "Other", in: [home], role: "viewer" }, context);
 	const store = await thingsStore(t.host, context);
 	await store.setOwner({ person: other.person, owner: true }, context);
 	await as(other, async (ctx) => {
@@ -412,14 +640,14 @@ it("收回所有者权限后，已打开的任务列表和运行记录同步失�
 		await store.setOwner({ person: other.person, owner: false }, ctx);
 		await until(history.state, (value) => value.kind !== "live", within("history revoked", ctx));
 		await until(tasks.list, (value) => value.rows.length === 0, within("list cleared", ctx));
-		await assert.rejects(tasks.runs({ id }, ctx), refusedWith("forbidden", "scheduleOwnerOnly"));
+		await assert.rejects(tasks.runs({ id }, ctx), refusedWith("forbidden", "scheduleNoAccess"));
 		await watch.stop();
 		await list.stop();
 	});
 });
 
 it("撤权后不借用机器主人的身份投递，重新授权后只投递下一次计划", async () => {
-	const other = await person(t, { name: "Other", in: [home] }, context);
+	const other = await person(t, { name: "Other", in: [home], role: "viewer" }, context);
 	const people = await thingsStore(t.host, context);
 	await people.setOwner({ person: other.person, owner: true }, context);
 	const id = await as(other, async (ctx) => {
@@ -436,7 +664,7 @@ it("撤权后不借用机器主人的身份投递，重新授权后只投递下�
 	const first = (await runs())[0]!;
 	assert.equal(first.status, "failed");
 	assert.equal(first.session, "");
-	assert.match(first.error, /only the owner/);
+	assert.match(first.error, /cannot schedule/);
 	await people.setOwner({ person: other.person, owner: true }, context);
 	await moveNextRun(id, epochNow(), other);
 	await tick();
@@ -484,7 +712,11 @@ it("任务列表和归属查询走索引，运行记录首屏和翻页走主键�
 		}
 		return prepare.call(this, sql);
 	});
-	const id = await create({ enabled: false });
+	const id = await create({ enabled: false, shared: true });
+	await as(await person(t, { name: "editor", in: [pi] }, context), async (ctx) => {
+		const team = await ctx.get(TeamSchedules, { screen: "plans" });
+		assert.equal((await until(team.list, () => true, ctx)).rows.length, 1);
+	});
 	await asServer(async (ctx) => {
 		const store = await ctx.get(ScheduleStore, {});
 		const now = epochNow();
@@ -503,6 +735,7 @@ it("任务列表和归属查询走索引，运行记录首屏和翻页走主键�
 	});
 	const steps = plans.flat().join("\n");
 	assert.ok(steps.includes("by_owner (owner=?)"), steps);
+	assert.ok(steps.includes("by_team (scope=? AND place=?)"), steps);
 	assert.ok(steps.includes("USING PRIMARY KEY (id=?)"), steps);
 	assert.ok(steps.includes("USING PRIMARY KEY (schedule=?)"), steps);
 	assert.ok(steps.includes("USING PRIMARY KEY (schedule=? AND scheduledFor<?)"), steps);

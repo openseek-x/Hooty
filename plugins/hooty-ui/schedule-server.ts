@@ -1,9 +1,9 @@
-// 定时任务的服务端：任务表和运行记录表、常驻调度循环、以主人身份建会话并投递提示词，以及页面用的实时对象。
+// 定时任务的服务端：任务表和运行记录表、常驻调度循环、以创建者身份建会话并投递提示词，以及页面用的实时对象。
 //
 // 调度循环每 15 秒看一次到期的任务：先在一个事务里占住“这个计划时间”（运行记录的主键是任务加计划时间，重复的
-// 扫描、重启都不会触发两次），再以主人身份在任务选的地方建会话（或沿用同一个会话），通过 `SessionControl.send`
+// 扫描、重启都不会触发两次），再以创建者身份在任务选的地方建会话（或沿用同一个会话），通过 `SessionControl.send`
 // 把提示词交给 AI。关机或休眠期间错过的任务只记一条 missed 跳过；上一轮还在跑时记一条 skipped 跳过；没人看着时
-// 危险命令仍停在审批那里等主人回话，由现有的收件箱和通知提醒。
+// 危险命令仍停在审批那里等审批人回话，由现有的收件箱和通知提醒。
 
 import {
 	allow,
@@ -23,6 +23,7 @@ import {
 	epochOf,
 	epochPlus,
 	eq,
+	evolveTable,
 	type FacetHost,
 	forbidden,
 	gt,
@@ -31,17 +32,23 @@ import {
 	invalid,
 	isChordError,
 	lte,
+	mayMake,
 	method,
 	NO_TIME,
+	ne,
 	nul,
 	obj,
+	oneOf,
 	opt,
 	PersonId,
 	PI_WORKSPACE,
+	Pi,
 	type PiRoamPrincipal,
 	queries,
 	query,
 	type Reference,
+	type RolePlaceRow,
+	RolePlaces,
 	type RowOf,
 	reportError,
 	SessionId,
@@ -52,14 +59,16 @@ import {
 	uuidv7,
 	Workspace,
 	WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	callerKey,
-	makeWorkspace,
 	OwnerAccess,
 	People,
 	PersonsRemoved,
 	ServerRuntime,
+	SessionAccess,
 	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
@@ -75,10 +84,15 @@ import {
 	ScheduleHistory,
 	ScheduleInput,
 	ScheduleMode,
+	type SchedulePlace,
+	SchedulePlaces,
 	type ScheduleRow,
+	type ScheduleScope,
 	Schedules,
 	SchedulesKind,
 	ScheduleView,
+	TeamSchedules,
+	TeamTask,
 } from "./schedule.ts";
 import { localTimeLabel, nextOccurrence, parseCron, timezoneOk } from "./schedule-cron.ts";
 
@@ -92,7 +106,7 @@ const DUE_PAGE = 50;
 const RUNS_SHOWN = 20;
 
 /** 任务表：一个任务一行。 */
-const ScheduleTable = hooty.table("schedules", {
+export const ScheduleTableV1 = hooty.table("schedules", {
 	version: 1,
 	columns: {
 		id: str(),
@@ -119,6 +133,11 @@ const ScheduleTable = hooty.table("schedules", {
 	indexes: { by_owner: ["owner", "createdAt"], by_due: ["enabled", "nextRunAt"] },
 });
 
+/** 已有任务保留所有者限制，避免升级使早已失去所有者身份的人重新开始执行。 */
+export const ScheduleTable = evolveTable(ScheduleTableV1, (t) =>
+	t.add("scope", str<ScheduleScope>({ default: "owner" })).index("by_team", ["scope", "place", "createdAt", "id"]),
+);
+
 /** 运行记录表：主键是任务加计划时间，同一个计划时间只会有一次记录。 */
 const RunTable = hooty.table("schedule-runs", {
 	version: 1,
@@ -135,23 +154,28 @@ const RunTable = hooty.table("schedule-runs", {
 
 /** 本插件服务端自己用的存储对象。 */
 export const ScheduleStore = hooty.local("schedule-store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
-		/** 主人的全部任务，新的在前（页面实时列表）。 */
-		rows: queries(ScheduleView, { all: obj({ owners: arr(PersonId) }) }),
-		owners: queries(obj({ owner: PersonId }), { bySchedule: obj({ schedule: str() }) }),
+		/** 本人可用的任务按创建时间排序，共享任务按位置分页。 */
+		rows: queries(ScheduleView, { all: obj({ owner: PersonId, places: arr(WorkspaceId), legacy: bool() }) }),
+		team: queries(TeamTask, { visible: obj({ owner: PersonId, places: arr(WorkspaceId) }) }),
+		manageTeam: method(obj({ id: str(), place: WorkspaceId, action: oneOf("pause", "remove") }), nul()),
+		owners: queries(obj({ owner: PersonId, place: WorkspaceId, scope: str<ScheduleScope>() }), {
+			bySchedule: obj({ schedule: str() }),
+		}),
 		history: queries(RunRow, { bySchedule: obj({ schedule: str() }) }),
 		create: method(obj({ id: str(), input: ScheduleInput, owner: PersonId, nextRunAt: EpochMs }), nul()),
 		update: method(
 			obj({
 				change: ScheduleChange,
+				from: opt(WorkspaceId),
 				owner: PersonId,
 				plan: opt(obj({ cron: str(), timezone: str(), nextRunAt: EpochMs })),
 			}),
 			ScheduleView,
 		),
-		remove: method(obj({ id: str(), owner: PersonId }), nul()),
+		remove: method(obj({ id: str(), owner: PersonId, from: WorkspaceId }), nul()),
 		forget: method(obj({ owner: PersonId }), nul()),
 		get: method(obj({ id: str(), owner: PersonId }), union([ScheduleView, nul()])),
 		due: method(obj({ now: EpochMs }), arr(ScheduleView)),
@@ -163,6 +187,7 @@ export const ScheduleStore = hooty.local("schedule-store", {
 			obj({
 				id: str(),
 				owner: opt(PersonId),
+				from: opt(WorkspaceId),
 				scheduledFor: EpochMs,
 				status: str<RunStatus>(),
 				startedAt: EpochMs,
@@ -186,7 +211,7 @@ export const ScheduleStore = hooty.local("schedule-store", {
 			nul(),
 		),
 		/** 一个任务最近几次运行记录，新的在前。 */
-		runRows: method(obj({ schedule: str(), owner: PersonId }), arr(RunRow)),
+		runRows: method(obj({ schedule: str(), owner: PersonId, from: opt(WorkspaceId) }), arr(RunRow)),
 	},
 });
 
@@ -194,6 +219,7 @@ export const ScheduleStore = hooty.local("schedule-store", {
 function viewOf(row: ScheduleRow): ScheduleView {
 	return {
 		id: row.id,
+		scope: row.scope,
 		name: row.name,
 		prompt: row.prompt,
 		cron: row.cron,
@@ -228,8 +254,8 @@ function runsOf(schedule: string) {
 const notFound = () =>
 	invalid("args", "hooty: no such scheduled task", { message: messages.message("scheduleNotFound") });
 
-const notOwner = () =>
-	forbidden("hooty: only the owner manages scheduled tasks", { message: messages.message("scheduleOwnerOnly") });
+const noAccess = () =>
+	forbidden("hooty: cannot schedule at this place", { message: messages.message("scheduleNoAccess") });
 
 /** 注册定时任务的服务端：存储、页面对象和调度循环。 */
 export function serveSchedules(host: FacetHost<PiRoamPrincipal>): void {
@@ -238,6 +264,12 @@ export function serveSchedules(host: FacetHost<PiRoamPrincipal>): void {
 	serveStore(host);
 	serveRemote(host);
 	serveScheduler(host);
+}
+
+/** 同一毫秒的两次设置变更也要使旧扫描失效。 */
+function changedAt(previous: EpochMs) {
+	const now = epochNow();
+	return now > previous ? now : epochPlus(previous, 1);
 }
 
 function serveStore(host: FacetHost<PiRoamPrincipal>): void {
@@ -270,17 +302,58 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				table,
 				{ map: viewOf },
 				{
-					// by_owner，只有当前所有者自己的编号；权限撤销后不匹配任何行。
-					all: ({ owners }: { owners: PersonId[] }) =>
+					// by_owner 限定本人最多 50 条任务，再按实时可用位置过滤。
+					all: ({ owner, places, legacy }: { owner: PersonId; places: WorkspaceId[]; legacy: boolean }) =>
 						query(ScheduleTable)
-							.where((row) => inArray(row.owner, owners))
-							.orderBy((row) => row.owner, "desc")
+							.where((row) =>
+								and(
+									eq(row.owner, owner),
+									inArray(row.place, places),
+									...(legacy ? [] : [ne(row.scope, "owner")]),
+								),
+							)
 							.orderBy((row) => row.createdAt, "desc"),
 				},
 			),
+			team: self.queries(
+				table,
+				{
+					reads: ["id", "name", "prompt", "place", "enabled", "cron", "timezone", "nextRunAt"],
+					map: ({ id, name, prompt, place, enabled, cron, timezone, nextRunAt }) => ({
+						id,
+						name,
+						prompt,
+						place,
+						enabled,
+						cron,
+						timezone,
+						nextRunAt,
+					}),
+				},
+				{
+					// by_team 只看可创建会话的位置，自己的任务只在个人列表中出现。
+					visible: ({ owner, places }: { owner: PersonId; places: WorkspaceId[] }) =>
+						query(ScheduleTable)
+							.where((row) => and(eq(row.scope, "team"), inArray(row.place, places), ne(row.owner, owner)))
+							.orderBy((row) => row.place, "desc")
+							.orderBy((row) => row.createdAt, "desc"),
+				},
+			),
+			manageTeam: ({ id, place, action }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(table, { id });
+					if (!row || row.scope !== "team" || row.place !== place) throw notFound();
+					if (action === "remove") {
+						tx.delete(table, { id });
+						tx.deleteWhere(runs, (r) => eq(r.schedule, id));
+					} else if (row.enabled) {
+						tx.update(table, { id }, { enabled: false, nextRunAt: NO_TIME, updatedAt: changedAt(row.updatedAt) });
+					}
+					return null;
+				}, ctx),
 			owners: self.queries(
 				table,
-				{ reads: ["owner"], map: ({ owner }) => ({ owner }) },
+				{ reads: ["owner", "place", "scope"], map: ({ owner, place, scope }) => ({ owner, place, scope }) },
 				// 用任务主键检查归属，不读取提示词。
 				{
 					bySchedule: ({ schedule }: { schedule: string }) =>
@@ -305,6 +378,7 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.put(table, {
 						id,
 						owner,
+						scope: input.shared ? "team" : "personal",
 						name: input.name,
 						prompt: input.prompt,
 						cron: input.cron,
@@ -328,10 +402,15 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					await forget({ owner }, BACKGROUND_CONTEXT);
 				return null;
 			},
-			update: ({ change: { id, fields }, owner, plan }, ctx) =>
+			update: ({ change: { id, fields }, owner, from, plan }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
-					if (row === undefined || row.owner !== owner) throw notFound();
+					if (row === undefined || row.owner !== owner || (from !== undefined && from !== row.place))
+						throw notFound();
+					if (row.scope === "team" && fields.place !== undefined && fields.place !== row.place)
+						throw invalid("args", "hooty: a team task stays in its shared place", {
+							message: messages.message("scheduleFixedPlace"),
+						});
 					if (Object.keys(fields).length === 0) return viewOf(row);
 					const merged = { ...row, ...fields };
 					// 时区和频率在事务外计算，另一端改了计算依据就不能写回过期时间。
@@ -339,22 +418,20 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						throw invalid("args", "hooty: scheduled task timing changed", {
 							message: messages.message("scheduleTimingChanged"),
 						});
-					const now = epochNow();
 					const changes = {
 						...fields,
 						nextRunAt: merged.enabled ? (plan?.nextRunAt ?? row.nextRunAt) : NO_TIME,
-						// 同一毫秒内的两次设置变更也要让旧扫描失效。
-						updatedAt: now > row.updatedAt ? now : epochPlus(row.updatedAt, 1),
+						updatedAt: changedAt(row.updatedAt),
 						...(merged.place !== row.place || merged.mode !== row.mode ? { session: "", lastSession: "" } : {}),
 					};
 					tx.update(table, { id }, changes);
 					return viewOf({ ...row, ...changes });
 				}, ctx),
-			remove: ({ id, owner }, ctx) =>
+			remove: ({ id, owner, from }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
 					if (row === undefined) return null;
-					if (row.owner !== owner) throw notFound();
+					if (row.owner !== owner || row.place !== from) throw notFound();
 					tx.delete(table, { id });
 					tx.deleteWhere(runs, (row) => eq(row.schedule, id));
 					return null;
@@ -375,14 +452,14 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return page.items.map(viewOf);
 				}, ctx),
-			claim: ({ id, owner, scheduledFor, status, startedAt, plan }, ctx) =>
+			claim: ({ id, owner, from, scheduledFor, status, startedAt, plan }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(table, { id });
 					if (row === undefined) {
 						if (plan) return null;
 						throw notFound();
 					}
-					if (!plan && row.owner !== owner) throw notFound();
+					if (!plan && (row.owner !== owner || (from !== undefined && from !== row.place))) throw notFound();
 					// 扫描和判忙都发生在事务外。停用、改计划或另一轮运行后，旧扫描不再有效。
 					if (
 						plan &&
@@ -438,9 +515,10 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					);
 					return null;
 				}, ctx),
-			runRows: ({ schedule, owner }, ctx) =>
+			runRows: ({ schedule, owner, from }, ctx) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(table, { id: schedule }))?.owner !== owner) return [];
+					const row = await tx.get(table, { id: schedule });
+					if (row?.owner !== owner || (from !== undefined && from !== row.place)) return [];
 					const page = await tx.page(runs, runsOf(schedule), RUNS_SHOWN);
 					return page.items.map(runView);
 				}, ctx),
@@ -448,7 +526,90 @@ function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	});
 }
 
+/** 会话选择器的同一份实时权限。用整份列表决定访问，不截断项目。 */
+function schedulePlaces(rows: readonly RolePlaceRow[]): SchedulePlace[] {
+	return rows
+		.filter((row) => row.kind === Pi.name || row.kind === Project.name)
+		.map((row) => ({
+			place: row.kind === Pi.name ? PI_WORKSPACE : row.workspace,
+			name: row.name,
+			admin: row.role === "admin",
+		}));
+}
+
+/** 仅接受全局空标识或项目。提交时以调用人的实时 Workspace 复核，不能靠上一次列表放行。 */
+function checkPlace(ref: Reference<typeof Workspace>, place: WorkspaceId) {
+	const info = ref.info.value;
+	const made = withTicks(ref, "present", "make");
+	if (
+		ref.state.value.kind !== "live" ||
+		!info.present ||
+		info.kind !== (place === PI_WORKSPACE ? Pi.name : Project.name) ||
+		!made ||
+		!mayMake(made.makes.value, SessionWorkspace)
+	)
+		throw noAccess();
+	return made;
+}
+
+async function atPlace(place: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) {
+	let ref: Reference<typeof Workspace>;
+	try {
+		ref = await ctx.get(Workspace, { workspace: place });
+	} catch (error) {
+		if (isChordError(error, "forbidden")) throw noAccess();
+		throw error;
+	}
+	return checkPlace(ref, place);
+}
+
+/** 团队管理不修改他人的提示词，也不能以他人身份启动。 */
+async function manageTeam(
+	store: Reference<typeof ScheduleStore>,
+	target: { id: string; place: WorkspaceId },
+	action: "pause" | "remove",
+	ctx: Ctx<PiRoamPrincipal>,
+) {
+	const place = await atPlace(target.place, ctx);
+	if (!withTicks(place, "share")) throw noAccess();
+	return store.manageTeam({ ...target, action }, ctx);
+}
+
 function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
+	// Chord 先启动查询，再挂接 self.follow。独立的权限对象让首次打开页面也能读到已挂接的查询参数。
+	host.serve(
+		SchedulePlaces,
+		(_params, _principal, _admitted, self) => {
+			const targets = self.get(RolePlaces, {
+				under: PI_WORKSPACE,
+				kind: "",
+				containers: true,
+				makes: SessionWorkspace.name,
+				activity: false,
+			});
+			// listOf 只在跟随期间更新。失败时先清空范围，不能继续使用上一份授权。
+			const places = self.follow<SchedulePlace[]>(async (observer, ctx) => {
+				const watch = await targets.list.watch(ctx);
+				watch.start(async (call, context) => {
+					const value = call.kind === "value" ? schedulePlaces(call.value.rows) : [];
+					observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, context);
+					if (call.kind === "failed") observer.advance(call, context);
+				});
+				void watch.closed.then((end) => observer.end(end));
+				return {
+					value: schedulePlaces(watch.value.rows),
+					detach: () => {
+						void watch.stop();
+					},
+				};
+			});
+			return { places };
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({}) : deny("hooty: only people view schedule places")),
+		},
+	);
 	host.serve(
 		ScheduleHistory,
 		({ schedule }, _principal, _admitted, self) => {
@@ -458,78 +619,117 @@ function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		{
 			admit: ({ schedule }, principal, self) => {
-				const denied = deny("hooty: only the owner reads scheduled task history");
+				const denied = deny("hooty: only the creator reads scheduled task history");
 				if (principal.kind !== "person") return constant(denied);
 				const { owner } = self.get(OwnerAccess, { callerKey: callerKey(principal) });
+				const { places } = self.get(SchedulePlaces, {});
 				const store = self.get(ScheduleStore, {});
 				const task = self.liveQuery(store.owners.bySchedule, { schedule }, { first: 1 });
-				return self.derive([owner, task], ([is, { rows }]) =>
-					is && rows[0]?.owner === principal.person ? allow({}) : denied,
-				);
+				return self.derive([owner, places, task], ([is, allowed, { rows }]) => {
+					const row = rows[0];
+					return row?.owner === principal.person &&
+						(row.scope !== "owner" || is) &&
+						allowed.some((p) => p.place === row.place)
+						? allow({})
+						: denied;
+				});
 			},
+		},
+	);
+	host.serve(
+		TeamSchedules,
+		(_params, principal, _admitted, self) => {
+			if (principal.kind !== "person") throw noAccess();
+			const store = self.get(ScheduleStore, {});
+			const { places } = self.get(SchedulePlaces, {});
+			const visible = self.derive([places], ([allowed]) => ({
+				owner: principal.person,
+				places: allowed.map((p) => p.place),
+			}));
+			const list = self.list("team", [[store.team.visible, visible]], { first: RUNS_SHOWN });
+			return {
+				list: list.value,
+				more: (ctx) => list.more(ctx),
+				pause: (target, ctx) => manageTeam(store, target, "pause", ctx),
+				remove: (target, ctx) => manageTeam(store, target, "remove", ctx),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({}) : deny("hooty: only people view team schedules")),
 		},
 	);
 	host.serve(
 		Schedules,
 		(_params, principal, _admitted, self) => {
+			if (principal.kind !== "person") throw noAccess();
 			const store = self.get(ScheduleStore, {});
 			const things = self.get(Things, {});
 			const runtime = self.registry(ServerRuntime);
-			const person = principal.kind === "person" ? principal.person : undefined;
-			const owner =
-				person === undefined ? undefined : self.get(OwnerAccess, { callerKey: callerKey(principal) }).owner;
-			const editable = owner === undefined ? constant(false) : self.derive([owner], ([is]) => is === true);
-			const mine = self.derive([editable], ([can]) => ({ owners: can && person !== undefined ? [person] : [] }));
+			const person = principal.person;
+			const owner = self.get(OwnerAccess, { callerKey: callerKey(principal) }).owner;
+			const { places } = self.get(SchedulePlaces, {});
+			const editable = self.derive([places], ([allowed]) => allowed.length > 0);
+			const mine = self.derive([places, owner], ([allowed, legacy]) => ({
+				owner: person,
+				places: allowed.map((p) => p.place),
+				legacy,
+			}));
 			const list = self.list("list", [[store.rows.all, mine]]).value;
-			const ownerPerson = () => {
-				if (owner?.value !== true || person === undefined) throw notOwner();
-				return person;
-			};
 			const deps: Deps = { store, things, host: () => runtime.value.host };
-			const update = async ({ id, fields }: ScheduleChange, ctx: Context) => {
-				const owner = ownerPerson();
+			const own = async (id: string, ctx: Ctx<PiRoamPrincipal>) => {
+				const row = await store.get({ id, owner: person }, ctx);
+				if (!row) throw notFound();
+				await atPlace(row.place, ctx);
+				if (row.scope === "owner" && !owner.value) throw noAccess();
+				return row;
+			};
+			const update = async ({ id, fields }: ScheduleChange, ctx: Ctx<PiRoamPrincipal>) => {
 				const clean = checked(fields);
-				if (clean.place !== undefined) await checkPlace(things, clean.place, ctx);
-				const change = { id, fields: clean };
+				if (clean.place !== undefined) await atPlace(clean.place, ctx);
+				const row = await own(id, ctx);
+				const args = { owner: person, from: row.place, change: { id, fields: clean } };
 				if (clean.cron === undefined && clean.timezone === undefined && !clean.enabled)
-					return store.update({ owner, change }, ctx);
-				const row = await store.get({ id, owner }, ctx);
-				if (row === null) throw notFound();
+					return store.update(args, ctx);
 				const cron = clean.cron ?? row.cron;
 				const timezone = clean.timezone ?? row.timezone;
 				const plan = { cron, timezone, nextRunAt: nextAfter(cron, timezone) };
-				return store.update({ owner, change, plan }, ctx);
+				return store.update({ ...args, plan }, ctx);
 			};
 			return {
 				list,
 				editable,
+				places,
 				create: async (input, ctx) => {
-					const owner = ownerPerson();
 					const clean = checked(input);
 					const next = nextAfter(clean.cron, clean.timezone);
-					await checkPlace(things, clean.place, ctx);
+					await atPlace(clean.place, ctx);
 					await store.create(
-						{ id: uuidv7(), input: clean, owner, nextRunAt: clean.enabled ? next : NO_TIME },
+						{ id: uuidv7(), input: clean, owner: person, nextRunAt: clean.enabled ? next : NO_TIME },
 						ctx,
 					);
 					return null;
 				},
 				update,
 				remove: async ({ id }, ctx) => {
-					const owner = ownerPerson();
-					await store.remove({ id, owner }, ctx);
-					return null;
+					const row = await own(id, ctx);
+					return store.remove({ id, owner: person, from: row.place }, ctx);
 				},
 				setEnabled: async ({ id, enabled }, ctx) => {
 					await update({ id, fields: { enabled } }, ctx);
 					return null;
 				},
 				runNow: async ({ id }, ctx) => {
-					await runNow(deps, id, ownerPerson(), ctx);
+					const row = await own(id, ctx);
+					await runNow(deps, row, person, ctx);
 					return null;
 				},
 				runs: async ({ id }, ctx) => {
-					return store.runRows({ schedule: id, owner: ownerPerson() }, ctx);
+					const row = await store.get({ id, owner: person }, ctx);
+					if (!row) return [];
+					await atPlace(row.place, ctx);
+					if (row.scope === "owner" && !owner.value) throw noAccess();
+					return store.runRows({ schedule: id, owner: person, from: row.place }, ctx);
 				},
 			};
 		},
@@ -636,9 +836,12 @@ async function previousBusy(deps: Deps, row: ScheduleView, ctx: Context): Promis
 }
 
 /** 立即运行一次：不检查上一轮是否在跑，也不改下一次计划时间。 */
-async function runNow(deps: Deps, id: string, owner: PersonId, ctx: Context): Promise<void> {
+async function runNow(deps: Deps, row: ScheduleView, owner: PersonId, ctx: Context): Promise<void> {
 	const scheduledFor = epochNow();
-	const claimed = await deps.store.claim({ id, owner, scheduledFor, status: "fired", startedAt: scheduledFor }, ctx);
+	const claimed = await deps.store.claim(
+		{ id: row.id, from: row.place, owner, scheduledFor, status: "fired", startedAt: scheduledFor },
+		ctx,
+	);
 	if (claimed) await fire(deps, claimed, scheduledFor, ctx);
 }
 
@@ -656,38 +859,60 @@ async function fire(
 	let status: RunStatus = "fired";
 	let error = "";
 	try {
-		const workspace = row.place === PI_WORKSPACE ? await deps.things.pi({}, ctx) : row.place;
-		if (session !== "" && !(await belongsTo(deps, session, workspace, ctx))) session = "";
-		await deps.host().root(async (root) => {
-			const by = { kind: "person", person: owner } as const;
-			const access = await root.get(OwnerAccess, { callerKey: callerKeyOf(by) });
-			if (!access.owner.value) throw notOwner();
-			if (session === "") {
-				const made = await makeWorkspace(
-					deps.things,
-					SessionWorkspace,
-					{
-						workspace,
-						name: sessionName(row, scheduledFor),
-						input: {},
-						by,
-					},
-					root,
-				);
-				session = sessionOf(made.workspace);
-			}
-			const control = await root.get(SessionControl, { session });
-			// 建会话和取得控制对象期间可能撤权，发送前读取同一个实时权限。
-			if (!access.owner.value) throw notOwner();
-			await control.send(
-				{
-					text: row.prompt,
-					author: { kind: "plugin", plugin: hooty.name, name: row.name },
-					// 同一个任务、同一个计划时间只投一次；重试也落在这一个请求号上。
-					requestId: `hooty-schedule:${row.id}:${scheduledFor}`,
-					whenBusy: "followUp",
+		const host = deps.host();
+		await host.root(async (root) => {
+			const creator = await (await root.get(People, {})).named({ person: owner }, root);
+			if (!creator) throw noAccess();
+			const principal = { kind: "person", person: owner, name: creator.name } as const;
+			const callerKey = callerKeyOf({ kind: "person", person: owner });
+			const legacy = row.scope === "owner" ? await root.get(OwnerAccess, { callerKey }) : undefined;
+			// 和手动新建会话使用同一个入口，角色和机器权限在提交时由工作区检查。
+			await host.root(
+				async (person) => {
+					const parent = await atPlace(row.place, person);
+					const workspace = parent.info.value.workspace;
+					if (legacy && !legacy.owner.value) throw noAccess();
+					if (session !== "" && !(await belongsTo(deps, session, workspace, ctx))) session = "";
+					if (session === "") {
+						const made = await parent.makeWorkspace(
+							{
+								kind: SessionWorkspace.name,
+								name: sessionName(row, scheduledFor),
+								input: row.scope === "personal" ? { shared: false } : {},
+							},
+							person,
+						);
+						session = sessionOf(made.workspace);
+					}
+					const current = await person.get(Workspace, { workspace: session });
+					const access = await root.get(SessionAccess, { session, callerKey });
+					const ensureSend = () => {
+						checkPlace(parent, row.place);
+						if (legacy && (legacy.state.value.kind !== "live" || !legacy.owner.value)) throw noAccess();
+						if (
+							current.state.value.kind !== "live" ||
+							current.info.value.parent !== workspace ||
+							access.state.value.kind !== "live" ||
+							!access.answer.value?.ticks.includes("send")
+						)
+							throw noAccess();
+					};
+					ensureSend();
+					const control = await root.get(SessionControl, { session });
+					// 会话启动期间可能被移走或撤权，投递前再检查当前授权。
+					ensureSend();
+					await control.send(
+						{
+							text: row.prompt,
+							author: { kind: "plugin", plugin: hooty.name, name: row.name },
+							requestId: `hooty-schedule:${row.id}:${scheduledFor}`,
+							whenBusy: "followUp",
+						},
+						root,
+					);
 				},
 				root,
+				{ principal },
 			);
 		}, ctx);
 	} catch (cause) {
@@ -759,14 +984,4 @@ function nextAfter(cron: string, timezone: string): EpochMs {
 			message: messages.message("scheduleCronNever"),
 		});
 	return epochOf(next);
-}
-
-/** 选的地方得存在：全局（Pi），或一个还在的工作区。 */
-async function checkPlace(things: Reference<typeof Things>, place: WorkspaceId, ctx: Context): Promise<void> {
-	if (place === PI_WORKSPACE) return;
-	const facts = await things.factsOf({ rows: [place] }, ctx);
-	if (facts.length === 0)
-		throw invalid("args", "hooty: that place doesn't exist", {
-			message: messages.message("schedulePlaceMissing"),
-		});
 }

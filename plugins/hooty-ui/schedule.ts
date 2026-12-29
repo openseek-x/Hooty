@@ -1,6 +1,6 @@
 // 定时任务：服务端、网页和测试共用的约定。
 //
-// - `Schedules`：页面读写任务用的实时对象。列表只有主人看得到、改得了；任务以主人的身份建会话。
+// - `Schedules`：页面读写任务用的实时对象。位置跟随创建会话的权限，投递使用创建者的当前权限。
 // - 任务的频率用标准 5 段 cron（见 `schedule-cron.ts`），时间按任务自己的时区算。
 // - 一次运行的结果只记“有没有交给 AI”（fired）、失败（failed）、上次还没做完跳过（skipped）、错过（missed）；
 //   AI 之后的进展在会话里看。
@@ -26,7 +26,7 @@ import {
 import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 
-/** 每个主人最多建多少个任务。 */
+/** 每人最多建多少个任务。 */
 export const MAX_SCHEDULES = 50;
 export const NAME_MAX = 80;
 export const PROMPT_MAX = 4000;
@@ -56,7 +56,7 @@ const SCHEDULE_FIELDS = {
 };
 
 /** 新建或修改任务时填的内容。 */
-export const ScheduleInput = obj(SCHEDULE_FIELDS);
+export const ScheduleInput = obj({ ...SCHEDULE_FIELDS, shared: opt(bool()) });
 export type ScheduleInput = Static<typeof ScheduleInput>;
 
 /** 只传本次编辑过的字段，避免旧表单覆盖另一端刚保存的设置。 */
@@ -91,7 +91,11 @@ export function scheduleChange(id: string, before: ScheduleInput, after: Schedul
 }
 
 /** 一个任务，给页面看的样子。 */
+const Scope = oneOf("owner", "personal", "team");
+export type ScheduleScope = Static<typeof Scope>;
 const VIEW_FIELDS = {
+	/** 已升级的旧任务继续要求所有者身份，防止撤过权的任务自动恢复。 */
+	scope: Scope,
 	id: str(),
 	name: str(),
 	prompt: str(),
@@ -117,7 +121,7 @@ const VIEW_FIELDS = {
 export const ScheduleView = obj(VIEW_FIELDS);
 export type ScheduleView = Static<typeof ScheduleView>;
 
-/** 任务表里的一行：多一个主人；会话列存的是普通字符串（空串表示还没有），给页面看时再收窄成 SessionId。 */
+/** 任务表里的一行：多一个创建者；会话列存的是普通字符串（空串表示还没有），给页面看时再收窄成 SessionId。 */
 export const ScheduleRow = obj({ owner: PersonId, ...VIEW_FIELDS, session: str(), lastSession: str() });
 export type ScheduleRow = Static<typeof ScheduleRow>;
 
@@ -141,18 +145,54 @@ export const ScheduleHistory = hooty.remote("schedule-history", {
 	methods: { more: method() },
 });
 
-/**
- * 页面用的实时对象：主人自己的任务列表（新的在前）、能不能改（只有主人能）、以及增删改和立即运行。
- * 只有人能连；不是主人时列表为空、改不了。
- */
+/** 可创建会话的位置，管理员可在这里停用和删除团队任务。 */
+export const SchedulePlace = obj({ place: WorkspaceId, name: str(), admin: bool() });
+export type SchedulePlace = Static<typeof SchedulePlace>;
+
+/** 将按需订阅的工作区列表转成按调用人隔离的查询条件。 */
+export const SchedulePlaces = hooty.remote("schedule-places", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { places: arr(SchedulePlace) },
+	methods: {},
+});
+
+/** 任务详情只发给创建者。团队列表不带历史、会话地址和错误详情。 */
+export const TeamTask = obj({
+	id: str(),
+	name: str(),
+	prompt: str(),
+	place: WorkspaceId,
+	enabled: bool(),
+	cron: str(),
+	timezone: str(),
+	nextRunAt: EpochMs,
+});
+export type TeamTask = Static<typeof TeamTask>;
+const TeamTarget = obj({ id: str(), place: WorkspaceId });
+
+/** 团队任务按屏幕分页，管理动作从服务端重新取得当前位置的共享权限。 */
+export const TeamSchedules = hooty.remote("team-schedules", {
+	version: 1,
+	params: { screen: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(TeamTask) },
+	methods: { more: method(), pause: method(TeamTarget), remove: method(TeamTarget) },
+});
+
+/** 本人创建的任务和当前可创建会话的位置。 */
 export const Schedules = hooty.remote("schedules", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
 		list: listOf(ScheduleView),
 		editable: bool(),
+		places: arr(SchedulePlace),
 	},
 	methods: {
 		create: method(ScheduleInput),

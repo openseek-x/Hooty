@@ -7,6 +7,7 @@
 import { Button, Input, Switch, TextArea } from "@earendil-works/elanor-react";
 import { type FacetSelf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
 	ArrowBackIcon,
@@ -18,13 +19,14 @@ import {
 	ErrorLine,
 	HistoryIcon,
 	type RouteShape,
+	RowHeading,
 	RowNote,
 	thingPage,
 	useAction,
 	useHeld,
 	useLinks,
 	useMessages,
-	useNames,
+	useRolePlaces,
 	useScreenId,
 	useThings,
 	useWorkspace,
@@ -40,11 +42,15 @@ import {
 	type RunStatus,
 	ScheduleHistory,
 	type ScheduleMode,
+	type SchedulePlace,
+	type ScheduleScope,
 	Schedules,
 	SchedulesKind,
 	SchedulesView,
 	type ScheduleView,
 	scheduleChange,
+	TeamSchedules,
+	type TeamTask,
 	TIMEZONE_MAX,
 } from "./schedule.ts";
 import { localTimeLabel } from "./schedule-cron.ts";
@@ -111,19 +117,35 @@ export function registerSchedules(self: FacetSelf): void {
 /** 读 Pi 是什么用的那一项：它的编号。 */
 const PI_INFO = ["info"] as const;
 
-/** 侧边栏“新会话”下面的入口：打开 Pi 里那个定时任务事物，地址里带着当前应用（编码应用）。 */
+/** 只被邀请到项目时，全局是没有内容的上级，从可创建会话的项目打开继承的任务页。 */
 export function SchedulesEntry() {
+	const hold = useWorkspace(PI_WORKSPACE, PI_INFO);
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind !== "ready") return null;
+	const info = hold.held.data.info;
+	return info.present ? <ScheduleLink workspace={info.workspace} /> : <ProjectEntry />;
+}
+
+function ProjectEntry() {
+	const places = useRolePlaces(PI_WORKSPACE, { makes: SessionWorkspace });
+	if (places.kind === "failed") return <ErrorLine text={places.error} />;
+	if (places.kind !== "ready") return null;
+	const project = places.rows.find((p) => p.kind === Project.name);
+	return project ? <ScheduleLink workspace={project.workspace} /> : null;
+}
+
+function ScheduleLink({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const hold = useWorkspace(PI_WORKSPACE, PI_INFO);
-	const pi = hold.kind === "ready" && hold.held.data.info.present ? hold.held.data.info.workspace : undefined;
-	// 事物还没列出来（刚打开、正在建）时先画一个不带链接的占位，免得侧边栏跳一下。
-	const listed = useThings(pi ?? PI_WORKSPACE, { kind: SchedulesKind });
+	const listed = useThings(workspace, { kind: SchedulesKind });
+	if (listed.kind === "failed") return <ErrorLine text={listed.error} />;
+	if (listed.kind === "unavailable") return null;
 	const thing =
-		pi === undefined || listed.kind !== "ready"
-			? undefined
-			: listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined);
-	if (pi === undefined || thing === undefined)
+		listed.kind === "ready"
+			? listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined)
+			: undefined;
+	if (thing === undefined)
 		return (
 			<span aria-disabled="true" className={styles.entry} data-hooty-schedules="">
 				<CalendarMonthIcon />
@@ -131,15 +153,16 @@ export function SchedulesEntry() {
 			</span>
 		);
 	return (
-		<a className={styles.entry} data-hooty-schedules="" href={links.href({ kind: "thing", workspace: pi, thing })}>
+		<a className={styles.entry} data-hooty-schedules="" href={links.href({ kind: "thing", workspace, thing })}>
 			<CalendarMonthIcon />
 			<span className={styles.entryName}>{t("schedules")}</span>
 		</a>
 	);
 }
 
-const READ = ["list", "editable"] as const;
-const CHILDREN = ["children"] as const;
+const LIST = ["list"] as const;
+const READ = ["list", "editable", "places"] as const;
+const PLACES = ["places"] as const;
 
 /** 表单里正在填的内容；`id` 没有表示新建。`custom` 是页面上的状态：选了“自定义”就一直手写 cron，哪怕写出来正好是常用频率。 */
 type Draft = {
@@ -152,9 +175,10 @@ type Draft = {
 	readonly mode: ScheduleMode;
 	readonly place: WorkspaceId;
 	readonly enabled: boolean;
+	readonly scope: ScheduleScope;
 };
 
-function blank(): Draft {
+function blank(place: WorkspaceId): Draft {
 	return {
 		name: "",
 		prompt: "",
@@ -162,7 +186,8 @@ function blank(): Draft {
 		custom: false,
 		timezone: browserTimezone(),
 		mode: "new",
-		place: PI_WORKSPACE,
+		place,
+		scope: "personal",
 		enabled: true,
 	};
 }
@@ -177,6 +202,7 @@ function draftOf(row: ScheduleView): Draft {
 		timezone: row.timezone,
 		mode: row.mode,
 		place: row.place,
+		scope: row.scope,
 		enabled: row.enabled,
 	};
 }
@@ -190,25 +216,21 @@ function browserTimezone(): string {
 	}
 }
 
-/** 能选的工作位置：全局加上所有还存在的项目。 */
-function useProjects(): readonly { readonly id: WorkspaceId; readonly name: string }[] {
-	const names = useNames();
-	const hold = useWorkspace(PI_WORKSPACE, CHILDREN);
-	if (hold.kind !== "ready") return [];
-	return hold.held.data.children.rows
-		.filter((row) => row.kind === Project.name && row.presence.kind === "present")
-		.map((row) => ({ id: row.workspace, name: names.place(row.kind, row.name) }))
-		.sort((a, b) => a.name.localeCompare(b.name));
+/** 开始编辑时确定初始位置，撤权不把未提交的内容偷偷移到其他项目。 */
+function NewSchedule({ onDone }: { readonly onDone: () => void }) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(Schedules, {}, PLACES);
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleNoAccess")}</RowNote>;
+	const places = hold.held.data.places;
+	const first = places.find((p) => p.place === PI_WORKSPACE) ?? places[0];
+	if (!first) return <RowNote>{t("scheduleNoAccess")}</RowNote>;
+	return <ScheduleForm initial={blank(first.place)} onDone={onDone} />;
 }
 
-function placeLabel(
-	t: (key: "scheduleGlobal" | "schedulePlaceGone") => string,
-	place: WorkspaceId,
-	projects: readonly { readonly id: WorkspaceId; readonly name: string }[],
-): string {
-	if (place === PI_WORKSPACE) return t("scheduleGlobal");
-	return projects.find((project) => project.id === place)?.name ?? t("schedulePlaceGone");
-}
+const scopeLabel = { owner: "scheduleLegacy", personal: "schedulePersonal", team: "scheduleTeam" } as const;
+const scopeHint = { owner: "scheduleLegacyHint", personal: "schedulePersonalHint", team: "scheduleTeamHint" } as const;
 
 function statusWord(
 	t: (
@@ -321,7 +343,7 @@ function SchedulesPage({ route }: { readonly route: ViewRoute<SchedulesRoute> })
 			{value.kind === "new" ? (
 				<>
 					<h1 className={styles.title}>{t("scheduleNew")}</h1>
-					<ScheduleForm initial={blank()} onDone={toList} />
+					<NewSchedule onDone={toList} />
 				</>
 			) : (
 				<Existing id={value.id} kind={value.kind} onDone={toList} />
@@ -349,12 +371,12 @@ function Existing({
 	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(Schedules, {}, READ);
+	const hold = useHeld(Schedules, {}, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	if (hold.kind === "loading") return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleOwnerOnly")}</RowNote>;
-	if (held === undefined) return <RowNote>{t("scheduleOwnerOnly")}</RowNote>;
+	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleNoAccess")}</RowNote>;
+	if (held === undefined) return <RowNote>{t("scheduleNoAccess")}</RowNote>;
 	const row = held.data.list.rows.find((entry) => entry.id === id);
 	if (row === undefined)
 		return (
@@ -385,24 +407,20 @@ function ScheduleList({
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	const [deleting, setDeleting] = useState<ScheduleView>();
-	const projects = useProjects();
 	const links = useLinks();
 	if (hold.kind === "loading") return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleOwnerOnly")}</RowNote>;
-	if (held === undefined) return <RowNote>{t("scheduleOwnerOnly")}</RowNote>;
-	const { list, editable } = held.data;
+	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleNoAccess")}</RowNote>;
+	if (held === undefined) return <RowNote>{t("scheduleNoAccess")}</RowNote>;
+	const { list, editable, places: projects } = held.data;
+	if (!editable) return <RowNote>{t("scheduleNoAccess")}</RowNote>;
 	const rows = list.rows;
+	const byPlace = new Map(projects.map((p) => [p.place, p]));
 	return (
 		<div className={styles.list} data-hooty-schedules-list="">
 			<div className={styles.listHead}>
-				<Button
-					data-hooty-schedule-new=""
-					disabled={!editable}
-					hierarchy="primary"
-					iconStart={<AddIcon />}
-					onClick={onNew}
-				>
+				<RowHeading>{t("scheduleMine")}</RowHeading>
+				<Button data-hooty-schedule-new="" hierarchy="primary" iconStart={<AddIcon />} onClick={onNew}>
 					{t("scheduleNew")}
 				</Button>
 			</div>
@@ -417,13 +435,14 @@ function ScheduleList({
 							<header className={styles.cardHead}>
 								<div className={styles.cardTitle}>
 									<h3 className={styles.name}>{row.name}</h3>
+									<span className={styles.hint}>{t(scopeLabel[row.scope])}</span>
 									<p className={styles.prompt}>{row.prompt}</p>
 								</div>
 								<Switch.Root
 									aria-label={t("scheduleEnabled")}
 									checked={row.enabled}
 									data-hooty-schedule-toggle={row.id}
-									disabled={!editable || action.pending}
+									disabled={action.pending}
 									onCheckedChange={(on) =>
 										void action.run((ctx) => held.plain.setEnabled({ id: row.id, enabled: on }, ctx))
 									}
@@ -442,7 +461,9 @@ function ScheduleList({
 								<div className={styles.metaItem}>
 									<dt>{t("scheduleWhere")}</dt>
 									<dd>
-										{placeLabel(t, row.place, projects)}
+										{row.place === PI_WORKSPACE
+											? t("scheduleGlobal")
+											: (byPlace.get(row.place)?.name ?? t("schedulePlaceGone"))}
 										<span className={styles.metaSub}>
 											{t(row.mode === "same" ? "scheduleModeSame" : "scheduleModeNew")}
 										</span>
@@ -489,7 +510,6 @@ function ScheduleList({
 								<Button
 									data-hooty-schedule-edit={row.id}
 									density="compact"
-									disabled={!editable}
 									hierarchy="tertiary"
 									iconStart={<EditIcon />}
 									onClick={() => onEdit(row)}
@@ -499,7 +519,7 @@ function ScheduleList({
 								<Button
 									data-hooty-schedule-run={row.id}
 									density="compact"
-									disabled={!editable || action.pending}
+									disabled={action.pending}
 									hierarchy="tertiary"
 									iconStart={<BoltIcon />}
 									onClick={() => void action.run((ctx) => held.plain.runNow({ id: row.id }, ctx))}
@@ -518,7 +538,6 @@ function ScheduleList({
 								<Button
 									data-hooty-schedule-delete={row.id}
 									density="compact"
-									disabled={!editable}
 									hierarchy="tertiary"
 									iconStart={<DeleteIcon />}
 									onClick={() => setDeleting(row)}
@@ -530,7 +549,8 @@ function ScheduleList({
 					);
 				})
 			)}
-			{deleting === undefined ? null : (
+			<TeamList byPlace={byPlace} />
+			{deleting === undefined || !rows.some((row) => row.id === deleting.id) ? null : (
 				<ConfirmSheet
 					act={t("scheduleDelete")}
 					data={{ "data-hooty-schedule-confirm": deleting.id }}
@@ -546,6 +566,102 @@ function ScheduleList({
 	);
 }
 
+/** 他人主动共享的任务只展示摘要，管理员也不能代替创建者启动或修改。 */
+function TeamList({ byPlace }: { readonly byPlace: ReadonlyMap<WorkspaceId, SchedulePlace> }) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(TeamSchedules, { screen: useScreenId() }, LIST);
+	const [deleting, setDeleting] = useState<string>();
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held);
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (!held) return <RowNote>{t("scheduleNoAccess")}</RowNote>;
+	const { list } = held.data;
+	if (!list.rows.length) return null;
+
+	const canManage = (task: TeamTask) => byPlace.get(task.place)?.admin === true;
+	const removing = list.rows.find((row) => row.id === deleting && canManage(row));
+	return (
+		<>
+			<RowHeading>{t("scheduleFromTeam")}</RowHeading>
+			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
+			{list.rows.map((row) => {
+				const place = byPlace.get(row.place);
+				if (!place) return null;
+				return (
+					<article key={row.id} className={styles.card} data-hooty-team-task={row.id}>
+						<header className={styles.cardTitle}>
+							<h3 className={styles.name}>{row.name}</h3>
+							<span className={styles.hint}>
+								{row.place === PI_WORKSPACE ? t("scheduleGlobal") : place.name}
+							</span>
+							<details className={styles.teamPrompt}>
+								<summary>{t("schedulePrompt")}</summary>
+								<p>{row.prompt}</p>
+							</details>
+						</header>
+						<p className={styles.status}>
+							<FrequencyText cron={row.cron} /> · {row.timezone} ·{" "}
+							{!row.enabled
+								? t("scheduleOff")
+								: row.nextRunAt > 0
+									? localTimeLabel(row.nextRunAt, row.timezone)
+									: t("scheduleNever")}
+						</p>
+						{canManage(row) ? (
+							<footer className={styles.cardActions}>
+								{row.enabled ? (
+									<Button
+										hierarchy="tertiary"
+										density="compact"
+										data-hooty-team-pause={row.id}
+										disabled={action.pending}
+										onClick={() =>
+											void action.run((ctx) => held.plain.pause({ id: row.id, place: row.place }, ctx))
+										}
+									>
+										{t("schedulePause")}
+									</Button>
+								) : null}
+								<Button
+									hierarchy="tertiary"
+									density="compact"
+									iconStart={<DeleteIcon />}
+									data-hooty-team-delete={row.id}
+									disabled={action.pending}
+									onClick={() => setDeleting(row.id)}
+								>
+									{t("scheduleDelete")}
+								</Button>
+							</footer>
+						) : null}
+					</article>
+				);
+			})}
+			{list.moreAfter ? (
+				<Button
+					hierarchy="tertiary"
+					disabled={action.pending}
+					onClick={() => action.run((ctx) => held.plain.more(ctx))}
+				>
+					{t("scheduleMore")}
+				</Button>
+			) : null}
+			{removing ? (
+				<ConfirmSheet
+					act={t("scheduleDelete")}
+					onClose={() => setDeleting(undefined)}
+					onConfirm={async (ctx) => {
+						await held.plain.remove({ id: removing.id, place: removing.place }, ctx);
+					}}
+					text={t("scheduleDeleteText")}
+					title={t("scheduleDeleteTitle", removing.name)}
+				/>
+			) : null}
+		</>
+	);
+}
+
 function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly onDone: () => void }) {
 	const { t } = useMessages(messages);
 	const [opened] = useState(initial);
@@ -558,12 +674,15 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 			shown.current = false;
 		};
 	}, []);
-	const hold = useHeld(Schedules, {}, READ);
+	const hold = useHeld(Schedules, {}, PLACES);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
-	const editable = held?.data.editable === true;
-	const projects = useProjects();
-	const gone = draft.place !== PI_WORKSPACE && !projects.some((project) => project.id === draft.place);
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "unavailable" || !held) return <RowNote>{t("scheduleNoAccess")}</RowNote>;
+	const projects = held.data.places;
+	const gone = !projects.some((project) => project.place === draft.place);
+	const editable = !gone;
 	const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((now) => ({ ...now, [key]: value }));
 	const frequency: Frequency = draft.custom ? { kind: "custom", cron: draft.cron } : frequencyOf(draft.cron);
 	const setFrequency = (next: Frequency) =>
@@ -590,7 +709,7 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 		const { id } = opened;
 		const result =
 			id === undefined
-				? await action.run((ctx) => held.plain.create(fields, ctx))
+				? await action.run((ctx) => held.plain.create({ ...fields, shared: draft.scope === "team" }, ctx))
 				: await action.run((ctx) => held.plain.update(scheduleChange(id, opened, fields), ctx));
 		if (result.kind === "done" && shown.current) onDone();
 	};
@@ -764,18 +883,26 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 					<select
 						className={styles.select}
 						data-hooty-schedule-field="place"
+						disabled={opened.id !== undefined && opened.scope === "team"}
 						onChange={(event) => set("place", event.target.value as WorkspaceId)}
 						value={draft.place}
 					>
-						<option value={PI_WORKSPACE}>{t("scheduleGlobal")}</option>
 						{gone ? <option value={draft.place}>{t("schedulePlaceGone")}</option> : null}
 						{projects.map((project) => (
-							<option key={project.id} value={project.id}>
-								{project.name}
+							<option key={project.place} value={project.place}>
+								{project.place === PI_WORKSPACE ? t("scheduleGlobal") : project.name}
 							</option>
 						))}
 					</select>
-					<span className={styles.hint}>{t("scheduleWhereHint")}</span>
+					<span className={styles.hint}>
+						{gone
+							? t("scheduleAccessLost")
+							: t(
+									opened.id !== undefined && opened.scope === "team"
+										? "scheduleFixedPlace"
+										: "scheduleWhereHint",
+								)}
+					</span>
 				</label>
 			</div>
 			<label className={styles.field}>
@@ -791,6 +918,24 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 				</select>
 				<span className={styles.hint}>{t("scheduleModeHint")}</span>
 			</label>
+			{opened.id === undefined ? (
+				<label className={styles.toggle} htmlFor={`${formId}-shared`}>
+					<Switch.Root
+						id={`${formId}-shared`}
+						checked={draft.scope === "team"}
+						data-hooty-schedule-field="shared"
+						onCheckedChange={(on) => set("scope", on ? "team" : "personal")}
+					>
+						<Switch.Thumb />
+					</Switch.Root>
+					<span className={styles.toggleText}>
+						<span className={styles.label}>{t("scheduleShare")}</span>
+						<span className={styles.hint}>{t(scopeHint[draft.scope])}</span>
+					</span>
+				</label>
+			) : (
+				<RowNote>{t(scopeHint[opened.scope])}</RowNote>
+			)}
 			<label className={styles.toggle} htmlFor={`${formId}-enabled`}>
 				<Switch.Root
 					checked={draft.enabled}
@@ -824,16 +969,14 @@ function ScheduleForm({ initial, onDone }: { readonly initial: Draft; readonly o
 	);
 }
 
-const HISTORY = ["list"] as const;
-
 function Runs({ row }: { readonly row: ScheduleView }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(ScheduleHistory, { schedule: row.id, screen: useScreenId() }, HISTORY);
+	const hold = useHeld(ScheduleHistory, { schedule: row.id, screen: useScreenId() }, LIST);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	const links = useLinks();
 	if (hold.kind === "loading") return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleOwnerOnly")}</RowNote>;
+	if (hold.kind === "unavailable") return <RowNote>{hold.why ?? t("scheduleNoAccess")}</RowNote>;
 	const { list } = hold.held.data;
 	return (
 		<div className={styles.runs} data-hooty-schedule-runs={row.id}>

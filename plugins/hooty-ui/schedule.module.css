@@ -124,12 +124,14 @@
 .listHead {
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
+	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 12px;
 }
 
 /* ---------- 一个任务一张卡片 ---------- */
 .card {
+	overflow-wrap: anywhere;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -171,6 +173,28 @@
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	line-clamp: 2;
+}
+
+.teamPrompt {
+	color: var(--semantic-color-text-secondary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+}
+
+.teamPrompt summary {
+	cursor: pointer;
+}
+
+.teamPrompt summary:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.teamPrompt summary:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.teamPrompt p {
+	white-space: pre-wrap;
+	margin: 0;
 }
 
 .meta {

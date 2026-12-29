@@ -1,8 +1,20 @@
 // 用整页验证侧栏各形态下的入口、悬停时主区域的位置，以及定时任务的创建、启停、查看记录和删除。
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, epochNow, epochOf, PI_WORKSPACE, until } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, within } from "@earendil-works/pi-roam/v1/testing";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	DESKTOP,
+	openPage,
+	owner,
+	PHONE,
+	person,
+	thingsStore,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
 import { Schedules } from "../schedule.ts";
 import { ScheduleStore } from "../schedule-server.ts";
 import { has, open, q, START } from "./open.ts";
@@ -282,6 +294,120 @@ for (const viewport of [DESKTOP, PHONE]) {
 					assert.equal(await b.evaluate(`${q(CARD)}.querySelector("p").textContent`), prompt);
 					assert.deepEqual(b.errors, []);
 				}, context);
+			} finally {
+				await page.close(context);
+			}
+		},
+	);
+}
+
+for (const viewport of [DESKTOP, PHONE]) {
+	it(
+		`${viewport === PHONE ? "手机" : "桌面"}：仅有项目编辑权限时能从侧栏新建共享任务，不能选全局`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const page = await openPage(
+				{
+					viewport,
+					colorScheme: viewport === PHONE ? "dark" : "light",
+					plugins: [join(import.meta.dirname, "..")],
+					as: async (server, ctx) => {
+						const by = await owner(server, ctx);
+						const store = await thingsStore(server.host, ctx);
+						const workspace = await store.makeWorkspace(
+							{
+								kind: Project.name,
+								workspace: store.pi,
+								name: "Project A",
+								input: { folder: server.home },
+								by: { kind: "person", person: by.person },
+							},
+							ctx,
+						);
+						return person(server, { name: "Editor", in: [workspace] }, ctx);
+					},
+				},
+				context,
+			);
+			const b = page.browser;
+			try {
+				await page.open("/");
+				if (viewport === PHONE) await b.click("[data-coding-rail-open]");
+				await b.click("a[data-hooty-schedules]");
+				await b.click("[data-hooty-schedule-new]");
+				const place = "[data-hooty-schedule-field=place]";
+				const share = "[data-hooty-schedule-field=shared]";
+				await b.wait(has(share));
+				assert.deepEqual(await b.evaluate(`Array.from(${q(place)}.options,o=>o.text)`), ["Project A"]);
+				assert.equal(await b.evaluate(`${q(share)}.getAttribute("aria-checked")`), "false");
+				await b.type(NAME, "项目日报");
+				await b.type(PROMPT, "汇总今天的进展");
+				await b.click(share);
+				await b.click("[data-hooty-schedule-field=enabled]");
+				await b.click("[data-hooty-schedule-submit]");
+				await b.wait(has(CARD));
+				await b.click("[data-hooty-schedule-edit]");
+				await b.wait(has(place));
+				assert.equal(await b.evaluate(`${q(place)}.disabled`), true);
+				assert.deepEqual(b.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		},
+	);
+}
+
+for (const viewport of [DESKTOP, PHONE]) {
+	it(
+		`${viewport === PHONE ? "手机" : "桌面"}：管理员能查看共享提示词、停用和确认删除，不能编辑或代发`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const page = await open(viewport);
+			const b = page.browser;
+			try {
+				const { pi } = await thingsStore(page.server.host, context);
+				const author = await person(page.server, { name: "Editor", in: [pi] }, context);
+				const longText = "weekly-report-".repeat(45);
+				await (await page.server.client(author, context)).root(async (ctx) => {
+					const tasks = await ctx.get(Schedules, {});
+					const fields = {
+						name: "项目日报",
+						prompt: longText,
+						place: PI_WORKSPACE,
+						mode: "new",
+						cron: "0 8 * * 1",
+						timezone: "UTC",
+						enabled: true,
+					} as const;
+					await tasks.create({ ...fields, shared: true }, ctx);
+					await tasks.create({ ...fields, name: "个人提醒", prompt: "仅限个人" }, ctx);
+				}, context);
+				await page.open("/");
+				await b.wait(has(START));
+				if (viewport === PHONE) await b.click("[data-coding-rail-open]");
+				await b.click(ENTRY);
+				const shared = "[data-hooty-team-task]";
+				const pause = "[data-hooty-team-pause]";
+				await b.click(`${shared} summary`);
+				await b.wait(has(`${shared} details[open]`));
+				assert.equal(await b.evaluate(`${q(`${shared} details p`)}.textContent`), longText);
+				assert.ok(await b.evaluate(`${q(PAGE)}.scrollWidth <= ${q(PAGE)}.clientWidth`));
+				assert.equal(await b.evaluate(`${q(PAGE)}.textContent.includes("仅限个人")`), false);
+				assert.equal(
+					await b.evaluate(
+						has("[data-hooty-schedule-edit],[data-hooty-schedule-run],[data-hooty-schedule-history]"),
+					),
+					false,
+				);
+				await b.click(`${shared} summary`);
+				await b.click(pause);
+				await b.wait(`!${has(pause)}`);
+				await b.click("[data-hooty-team-delete]");
+				await b.click("[data-things-confirm-go]");
+				await b.wait(`!${has(shared)} && !${has("[data-things-confirm-go]")}`);
+				assert.deepEqual(b.errors, []);
+				assert.deepEqual(page.server.errors, []);
 			} finally {
 				await page.close(context);
 			}
