@@ -1,9 +1,12 @@
 // This is the allowlist for the desktop app, not a scan of the developer's plugins or local runtime.
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import {
 	copyFile,
 	cp,
 	lstat,
 	mkdir,
+	readdir,
 	readFile,
 	writeFile,
 } from "node:fs/promises";
@@ -61,44 +64,91 @@ export async function bundleHootyPlugins(
 	installedRoam: string,
 	version: string,
 ) {
+	await bundleWebPlugins(repository, installedRoam, version);
+	const plugins = join(installedRoam, "plugins");
+	const computer = join(plugins, "hooty-computer");
+	await bundleComputer(join(repository, "plugins/hooty-computer"), computer);
+	await checkManifest(computer, "hooty.computer");
+}
+
+async function checkManifest(dest: string, id: string) {
+	const manifest = JSON.parse(
+		await readFile(join(dest, "plugin.json"), "utf8"),
+	);
+	if (manifest.name !== id) throw Error(`Expected ${id} in the desktop build`);
+}
+
+// Windows 没有 Mac 的运行包快照。对已核验的 ZIP 解压结果建立同格式清单，随插件固定下来。
+export async function bundleWindowsPlugins(
+	repository: string,
+	installedRoam: string,
+	version: string,
+	chromium: string,
+) {
+	const lines: string[] = [];
+	for (const file of await readdir(chromium, {
+		recursive: true,
+		withFileTypes: true,
+	})) {
+		if (file.isDirectory()) continue;
+		if (!file.isFile()) throw Error(`Unexpected Chromium entry: ${file.name}`);
+		const path = join(file.parentPath, file.name);
+		const name = relative(chromium, path).split(sep).join("/");
+		const hash = createHash("sha256");
+		const stream = createReadStream(path);
+		for await (const chunk of stream) hash.update(chunk);
+		lines.push(`${hash.digest("hex")} ${stream.bytesRead} chromium/${name}`);
+	}
+	if (
+		!lines.some((line) => line.endsWith(" chromium/chrome-headless-shell.exe"))
+	)
+		throw Error("Missing Windows Chromium");
+	await bundleWebPlugins(
+		repository,
+		installedRoam,
+		version,
+		lines.sort().join("\n"),
+	);
+}
+
+// 两端共用界面和浏览器插件。只有 Mac 携带原生电脑控制组件。
+async function bundleWebPlugins(
+	repository: string,
+	installedRoam: string,
+	version: string,
+	windowsManifest?: string,
+) {
 	if (!/^\d+\.\d+\.\d+\.\d+$/.test(version))
 		throw new Error("Invalid Chromium version");
 	for (const [name, id] of [
 		["hooty-ui", "hooty.ui"],
 		["hooty-browser", "hooty.browser"],
-		["hooty-computer", "hooty.computer"],
 	] as const) {
 		const src = join(repository, "plugins", name);
 		const dest = join(installedRoam, "plugins", name);
-		if (name === "hooty-computer") await bundleComputer(src, dest);
-		else
-			await cp(src, dest, {
-				recursive: true,
-				force: false,
-				errorOnExist: true,
-				filter: async (path) => {
-					const first = relative(src, path).split(sep)[0];
-					if (
-						[
-							"test",
-							"package.json",
-							"tsconfig.json",
-							"node_modules",
-							".DS_Store",
-						].includes(first)
-					)
-						return false;
-					const entry = await lstat(path);
-					if (!entry.isDirectory() && !entry.isFile())
-						throw Error(`Unexpected entry in ${name}: ${path}`);
-					return true;
-				},
-			});
-		const manifest = JSON.parse(
-			await readFile(join(dest, "plugin.json"), "utf8"),
-		);
-		if (manifest.name !== id)
-			throw Error(`Expected ${id} in the desktop build`);
+		await cp(src, dest, {
+			recursive: true,
+			force: false,
+			errorOnExist: true,
+			filter: async (path) => {
+				const first = relative(src, path).split(sep)[0];
+				if (
+					[
+						"test",
+						"package.json",
+						"tsconfig.json",
+						"node_modules",
+						".DS_Store",
+					].includes(first)
+				)
+					return false;
+				const entry = await lstat(path);
+				if (!entry.isDirectory() && !entry.isFile())
+					throw Error(`Unexpected entry in ${name}: ${path}`);
+				return true;
+			},
+		});
+		await checkManifest(dest, id);
 		if (name === "hooty-browser") {
 			for (const file of [
 				"server.ts",
@@ -108,10 +158,10 @@ export async function bundleHootyPlugins(
 			])
 				if (!(await lstat(join(dest, file))).isFile())
 					throw Error(`Missing ${file}`);
-			await writeFile(
-				join(dest, "host/embedded.ts"),
-				`// This runtime and its browser are one versioned unit.\nexport const embeddedVersion: string | undefined = ${JSON.stringify(version)};\n`,
-			);
 		}
 	}
+	await writeFile(
+		join(installedRoam, "plugins/hooty-browser/host/embedded.ts"),
+		`// 版本和文件清单由打包脚本固定。\nexport const embeddedVersion: string | undefined = ${JSON.stringify(version)};\nexport const windowsManifest: string | undefined = ${JSON.stringify(windowsManifest)};\n`,
+	);
 }

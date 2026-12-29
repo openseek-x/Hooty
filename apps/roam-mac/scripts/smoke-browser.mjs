@@ -1,5 +1,4 @@
-// Run only with the signed copy's Node, in smoke-app.sh's throwaway HOME. Compile the actual packaged Host entry
-// (not this checkout's source); Node doesn't strip TS under node_modules. No WebDriver, HTTP or debug socket.
+// 使用两端成品中的 Node、插件和 Chromium。直接编译包内入口，避免误测开发目录的源码。
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -7,8 +6,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const copy = resolve(dirname(process.execPath), "../..");
-const modules = join(copy, "pi-roam/node_modules");
+const windows = process.platform === "win32";
+const copy = windows
+	? dirname(process.execPath)
+	: resolve(dirname(process.execPath), "../..");
+const modules = join(copy, windows ? "node_modules" : "pi-roam/node_modules");
 const entry = join(
 	modules,
 	"@earendil-works/pi-roam/plugins/hooty-browser/host/chromium.ts",
@@ -28,9 +30,13 @@ try {
 	const { findChromium, launchChromium, stopChromium } = await import(
 		pathToFileURL(outfile).href
 	);
-	const executable = findChromium();
-	assert.equal(executable, join(copy, "chromium/chrome-headless-shell"));
-	// Even existing paths that override source builds must not divert a packaged engine.
+	const executable = join(
+		copy,
+		"chromium",
+		windows ? "chrome-headless-shell.exe" : "chrome-headless-shell",
+	);
+	assert.equal(findChromium(), executable);
+	// 两端的运行包都必须忽略指向外部程序的环境变量。
 	process.env.HOOTY_CHROMIUM_BIN = process.execPath;
 	assert.equal(findChromium(), executable);
 	delete process.env.HOOTY_CHROMIUM_BIN;
