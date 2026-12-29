@@ -239,7 +239,8 @@
 .field {
 	gap: var(--space);
 }
-.line > .field {
+.line > .field,
+.line > [data-room-identity] {
 	flex: 1;
 }
 .members {

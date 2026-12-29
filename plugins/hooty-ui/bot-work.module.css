@@ -56,10 +56,7 @@
 	min-inline-size: 0;
 	flex: none;
 }
-.head > strong {
-	font-weight: var(--semantic-font-weight-ui-emphasis);
-}
-.head > button {
+.head > button:not([data-room-identity]) {
 	margin-inline-start: auto;
 	max-inline-size: 45%;
 	min-inline-size: 0;

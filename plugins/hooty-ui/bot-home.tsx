@@ -22,6 +22,7 @@ import s from "./bot-work.module.css";
 import { type Card, draftOf, heading, Notebook } from "./bot-work.ts";
 import { type Bot, type BotId, MAIN, visibleBot } from "./bots.ts";
 import { messages } from "./messages.ts";
+import { ProfileButton, ProfileCards } from "./room-profile.tsx";
 
 const info = ["info"] as const;
 function Source({ session }: { session: SessionId }) {
@@ -72,8 +73,9 @@ function SuggestionCard({ card, held, item, target }: { card: Card; held: Offer;
 	return (
 		<article className={s.card} aria-label={t("workSuggestions")} data-work-card={item.bot}>
 			<div className={s.head}>
-				<BotFace profile={visibleBot(item)} />
-				<strong className={s.truncate}>{item.profile.name}</strong>
+				<ProfileCards>
+					<ProfileButton speaker={visibleBot(item)} />
+				</ProfileCards>
 				<small className={s.status}>{t(ready ? "workFollow" : "workQuestion")}</small>
 				{card.session !== target.session && <Source session={card.session} />}
 			</div>

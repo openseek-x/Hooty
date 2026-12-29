@@ -16,8 +16,99 @@ const text = `${q(input)}?.value`;
 const send = "[data-room-send]:not(:disabled)";
 const thread = "[data-room-lane=group]";
 const reply = "[data-room-entry=reply]";
+const profile = "[data-room-profile][data-open]";
+const shortCode = `${q("[data-bot-room] [data-room-code]")}.textContent`;
+
+async function openTeam(page: Awaited<ReturnType<typeof open>>, phone: boolean, body: string) {
+	const b = page.browser;
+	const mate = await person(page.server, { name: "小周", in: [] }, context);
+	const host = await page.server.client(page.as, context);
+	const { session } = await host.root(
+		async (ctx) =>
+			(await ctx.get(Bots, {})).createRoom(
+				{ name: "一起写", people: [mate.person], bots: [MAIN], model: null },
+				ctx,
+			),
+		context,
+	);
+	const guest = await page.server.client(mate, context);
+	await guest.root(
+		async (ctx) =>
+			(await ctx.get(Discussion, { session })).send({ text: body, request: uuidv7(), privately: false }, ctx),
+		context,
+	);
+	await page.open("/");
+	if (phone) {
+		await b.wait(has("[data-coding-rail-open]"));
+		await b.click("[data-coding-rail-open]");
+		await b.wait(`${q("[data-coding-drawer]")}.getBoundingClientRect().left===0`);
+	}
+	const row = `[data-room-open='${session}']`;
+	await b.wait(has(row));
+	await b.click(row);
+	return { mate, host, session };
+}
+
 for (const size of [DESKTOP, PHONE]) {
 	const phone = size === PHONE;
+	it(
+		`群聊头像与名字共用资料卡，权限变更和移除同步生效 ${phone ? "手机" : "桌面"}`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const page = await open(size);
+			const b = page.browser;
+			try {
+				const { mate, host, session } = await openTeam(page, phone, "你好");
+				const member = "[data-room-entry=post] [data-room-identity=person]";
+				await b.wait(has(member));
+				await b.settled(member);
+				const { x, y, width, height } = await b.box(`${member} > [aria-hidden]`);
+				const point = { x: x + width / 2, y: y + height / 2 };
+				if (phone) {
+					await b.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+					await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				} else {
+					await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+					await b.wait(has(profile));
+					await b.click(`${member} strong`);
+					await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+				}
+				await b.wait(has(profile));
+				assert.ok((await b.text(profile)).includes("小周"));
+				assert.ok((await b.text(profile)).includes(await b.evaluate<string>(shortCode)));
+				const access = q(`${profile} dd:last-child`);
+				const before = await b.evaluate(`${access}.textContent`);
+				await host.root(
+					async (ctx) =>
+						(await ctx.get(Discussion, { session })).paperAccess({ person: mate.person, write: false }, ctx),
+					context,
+				);
+				await b.wait(`${access} && ${access}.textContent!==${JSON.stringify(before)}`);
+				await b.escape();
+				await b.wait(`!${q(profile)}`);
+				await b.click("[data-room-bots]");
+				const bot = "[data-room-member=hooty] [data-room-identity]";
+				await b.wait(has(bot));
+				await b.click(`${bot} strong`);
+				await b.wait(has(profile));
+				assert.ok((await b.text(profile)).includes("Hooty"));
+				await b.escape();
+				await b.wait(`!${q(profile)}`);
+				assert.ok(await b.evaluate(has(bot)));
+				await b.click(bot);
+				await b.wait(has(profile));
+				await host.root(
+					async (ctx) => (await ctx.get(Discussion, { session })).removeBot({ bot: MAIN }, ctx),
+					context,
+				);
+				await b.wait(`!${q(bot)} && !${q(profile)}`);
+				assert.deepEqual(b.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		},
+	);
+
 	it(`群聊点名、采纳与私聊带回 ${phone ? "手机" : "桌面"}`, { skip: BROWSER_SKIP }, async () => {
 		const page = await open(size, ["**模型的回答**\n\n- 核实时间\n- ![附件](https://example.invalid/mock.png)"]);
 		const b = page.browser;
@@ -75,10 +166,7 @@ for (const size of [DESKTOP, PHONE]) {
 			await b.click("[data-room-paper]");
 			await b.wait(`${q("[data-room-note]")}?.innerText.includes('小周 · 明天交初稿')`);
 			const code = q("[data-hooty-bot-dialog] [data-room-code]");
-			assert.equal(
-				await b.evaluate(`${code}.textContent`),
-				await b.evaluate(`${q("[data-bot-room] [data-room-code]")}.textContent`),
-			);
+			assert.equal(await b.evaluate(`${code}.textContent`), await b.evaluate(shortCode));
 			assert.ok(await b.evaluate(`${code}.clientWidth > 0 && ${code}.scrollWidth <= ${code}.clientWidth`));
 			await b.escape();
 			await b.wait(`!${q("[data-room-note]")}`);
@@ -379,6 +467,17 @@ it("CLI 结构化点名在手机深色群聊中显示，长名字不挤出视口
 		await b.click(group);
 		await b.wait(has("[data-room-mention]"));
 		assert.ok(await b.evaluate(`${q("[data-room-targets]")}.textContent.startsWith('@同名成员')`));
+		await b.click("[data-room-targets] [data-room-identity]");
+		await b.wait(has(profile));
+		await b.settled(profile);
+		assert.ok((await b.text(profile)).includes(page.as.name));
+		assert.ok(await b.evaluate(`${q(profile)}.scrollWidth <= ${q(profile)}.clientWidth`));
+		await b.click("[data-room-profile-close]");
+		await b.wait(`!${q(profile)}`);
+		await b.click("[data-room-entry=post] [data-room-identity=person]");
+		await b.wait(has(profile));
+		assert.ok((await b.text(profile)).includes(me.name));
+		assert.equal(await b.evaluate(`${q(profile)}.querySelectorAll('dd').length`), 1);
 		assert.ok(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"));
 		assert.deepEqual(b.errors, []);
 	} finally {

@@ -100,10 +100,8 @@
 .details strong {
 	font-weight: var(--semantic-font-weight-ui-emphasis);
 }
-.row > svg {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
+.row {
+	--portrait: var(--semantic-dimension-size-small);
 }
 .row > span {
 	color: var(--soft);

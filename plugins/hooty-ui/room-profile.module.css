@@ -1,0 +1,109 @@
+.trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 100%;
+	min-inline-size: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0;
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	text-align: start;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+	cursor: pointer;
+}
+.trigger:is(:hover, [aria-expanded="true"]) {
+	color: var(--semantic-color-text-information);
+}
+.trigger:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-space-gap-xx-small);
+}
+.trigger strong {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.trigger > [aria-hidden],
+.head > [aria-hidden] {
+	flex: none;
+	inline-size: var(--portrait, var(--semantic-dimension-size-medium));
+	block-size: var(--portrait, var(--semantic-dimension-size-medium));
+}
+.card.card {
+	--pad: var(--semantic-dimension-space-padding-large);
+	--gap: var(--semantic-dimension-space-gap-medium);
+	--soft: var(--semantic-color-text-secondary);
+	--portrait: var(--semantic-dimension-size-x-large);
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--gap);
+	padding: var(--pad);
+	inline-size: min(34ch, var(--available-width));
+	max-block-size: var(--available-height);
+	overflow: auto;
+	overscroll-behavior: contain;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+.card [data-selectable] {
+	-webkit-user-select: text;
+	user-select: text;
+	margin: 0;
+}
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.head > [aria-hidden] {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.title {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	flex: 1;
+	min-inline-size: 0;
+}
+.title small,
+.facts dd span {
+	color: var(--soft);
+	font: var(--semantic-typography-ui-tertiary);
+}
+@media (any-pointer: coarse) {
+	.head button {
+		min-inline-size: var(--semantic-dimension-size-medium);
+		min-block-size: var(--semantic-dimension-size-medium);
+	}
+}
+.facts {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small) var(--gap);
+	padding-block-start: var(--gap);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+.facts dt {
+	color: var(--soft);
+}
+.facts dd {
+	margin: 0;
+	text-align: end;
+}
+.facts dd span {
+	display: inline-block;
+	font-variant-numeric: tabular-nums;
+	background: var(--semantic-color-background-fill-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+}

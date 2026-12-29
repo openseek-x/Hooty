@@ -22,7 +22,6 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import modal from "./bot.module.css";
 import { Dialog } from "./bot-editor.tsx";
-import { BotFace } from "./bot-face.tsx";
 import { BotHome } from "./bot-home.tsx";
 import { Invite } from "./bot-library.tsx";
 import { heading, PAPER_LIMIT } from "./bot-work.ts";
@@ -35,6 +34,7 @@ import { RoomAvatar } from "./room-avatar.tsx";
 import { quoted, RoomComposer, useDraft } from "./room-composer.tsx";
 import { type Management, ManageRoom } from "./room-management.tsx";
 import { mentioned, sameAudience } from "./room-mentions.ts";
+import { ProfileButton, ProfileCards } from "./room-profile.tsx";
 
 const status = ["discussion"] as const;
 const fields = ["info", "thread", "branch", "paper"] as const;
@@ -187,7 +187,8 @@ function Entry({
 	const offer = line.kind === "offer";
 	const fromBot = offer || line.kind === "reply";
 	const bot = fromBot ? info.bots.find((b) => b.bot === line.bot) : undefined;
-	const name = fromBot ? (bot?.name ?? t("roomRemoved")) : line.author.name;
+	const speaker = fromBot ? bot : info.people.find((p) => p.person === line.author.person);
+	const target = line.kind === "post" && line.target && info.bots.find((b) => b.bot === line.target);
 	const own = !fromBot && line.author.person === info.me;
 	const canBranch =
 		info.send && info.team && !privateChat && (info.bots.length > 0 || held.data.branch.rows.length > 0);
@@ -201,18 +202,26 @@ function Entry({
 	if (offer && line.state === "dismissed") return null;
 	return (
 		<article className={s.entry} data-room-entry={line.kind} data-own={own} data-card={offer}>
-			<div className={s.avatar}>
-				{fromBot && !bot ? <SmartToyIcon /> : <RoomAvatar speaker={bot ?? line.author} />}
-			</div>
 			<div className={s.byline}>
-				<strong className={s.clip} title={name}>
-					{name}
-				</strong>
+				{speaker ? (
+					<ProfileButton className={s.author} speaker={speaker} room={info} />
+				) : (
+					<span className={`${s.author} ${s.former}`}>
+						{fromBot ? <SmartToyIcon /> : <RoomAvatar speaker={line.author} />}
+						<strong className={s.clip}>{fromBot ? t("roomRemoved") : line.author.name}</strong>
+					</span>
+				)}
 				{line.kind === "excerpt" && <small>{t("roomExcerpt")}</small>}
 				{line.kind === "return" && <small>{t("roomReturned")}</small>}
 				{line.kind === "post" && line.target && (
 					<small className={s.clip} data-room-target="">
-						@{info.bots.find((b) => b.bot === line.target)?.name ?? t("roomRemoved")}
+						{target ? (
+							<ProfileButton speaker={target} room={info}>
+								@{target.name}
+							</ProfileButton>
+						) : (
+							`@${t("roomRemoved")}`
+						)}
 					</small>
 				)}
 				{offer && (
@@ -222,9 +231,16 @@ function Entry({
 				)}
 				{line.kind === "post" && line.structured && line.mentions.length > 0 && (
 					<small data-room-targets="" className={s.clip}>
-						{line.mentions
-							.map((id) => `@${info.people.find((p) => p.person === id)?.name ?? t("roomMissingMember")}`)
-							.join(" ")}
+						{line.mentions.map((id) => {
+							const person = info.people.find((p) => p.person === id);
+							return person ? (
+								<ProfileButton key={id} speaker={person} room={info}>
+									@{person.name}
+								</ProfileButton>
+							) : (
+								<span key={id}>@{t("roomMissingMember")}</span>
+							);
+						})}
 					</small>
 				)}
 				{!own && line.mentions.includes(info.me) && !source?.mentions.includes(info.me) && (
@@ -386,14 +402,17 @@ function Paper({ session, held, close }: { session: SessionId; held: RoomHold; c
 				</div>
 				<More held={held} lane="paper" />
 				{!notes.length && <small>{t("paperEmpty")}</small>}
-				{notes.map((note) => (
-					<div className={s.note} key={note.id} data-room-note="">
-						<small>{note.author.name}</small>
-						<div className={s.body} data-selectable="">
-							{note.text}
+				{notes.map((note) => {
+					const author = info.people.find((p) => p.person === note.author.person);
+					return (
+						<div className={s.note} key={note.id} data-room-note="">
+							<small>{author ? <ProfileButton speaker={author} room={info} /> : note.author.name}</small>
+							<div className={s.body} data-selectable="">
+								{note.text}
+							</div>
 						</div>
-					</div>
-				))}
+					);
+				})}
 				{!info.write && <small>{t("roomReadOnly")}</small>}
 				{info.write && (
 					<>
@@ -432,7 +451,6 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	const close = () => show({ kind: "closed" });
 	const rows = privateChat ? branch.rows : thread.rows;
 	const latest = rows[0];
-	const members = info.people.map((p) => p.name).join("、");
 	const area = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (!latest) return;
@@ -440,26 +458,19 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 		if (el) el.scrollTop = el.scrollHeight;
 	}, [latest]);
 	return (
-		<>
+		<ProfileCards>
 			<div
 				className={s.header}
 				data-bot-room={session}
 				data-bot-active={info.bots[0]?.bot}
 				data-private={privateChat}
 			>
-				<div className={s.title} title={info.title}>
-					<div className={s.identity}>
-						{privateChat ? <LockIcon /> : info.team ? <GroupIcon /> : <ForumIcon />}
-						<strong>{privateChat ? t("roomOnlyMe") : t(info.team ? "roomTeam" : "roomPersonal")}</strong>
-						<small className={s.code} data-room-code="">
-							{roomParts(info.title).code}
-						</small>
-					</div>
-					{!privateChat && (
-						<small className={s.clip} title={members}>
-							{members}
-						</small>
-					)}
+				<div className={s.identity} title={info.title}>
+					{privateChat ? <LockIcon /> : info.team ? <GroupIcon /> : <ForumIcon />}
+					<strong>{privateChat ? t("roomOnlyMe") : t(info.team ? "roomTeam" : "roomPersonal")}</strong>
+					<small className={s.code} data-room-code="">
+						{roomParts(info.title).code}
+					</small>
 				</div>
 				<div className={s.actions}>
 					{privateChat ? (
@@ -498,6 +509,16 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 						</>
 					)}
 				</div>
+				{!privateChat && (
+					<small className={s.members} data-room-people="">
+						{info.people.map((p) => (
+							<ProfileButton key={p.person} speaker={p} room={info}>
+								<RoomAvatar speaker={p} />
+								<span className={s.clip}>{p.name}</span>
+							</ProfileButton>
+						))}
+					</small>
+				)}
 			</div>
 			<div ref={area} className={s.feed} data-room-lane={privateChat ? "private" : "group"}>
 				<More held={held} lane={privateChat ? "branch" : "thread"} />
@@ -515,10 +536,7 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 						<strong className={s.wrap}>{roomParts(info.title).name}</strong>
 						<div className={s.faces}>
 							{info.bots.map((bot) => (
-								<span key={bot.bot} title={bot.role}>
-									<BotFace profile={bot} />
-									<b className={s.clip}>{bot.name}</b>
-								</span>
+								<ProfileButton key={bot.bot} speaker={bot} room={info} />
 							))}
 						</div>
 						<small>{t(!info.bots.length ? "roomNoBots" : info.team ? "roomTeamHint" : "roomSoloHint")}</small>
@@ -559,6 +577,6 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 					}}
 				/>
 			)}
-		</>
+		</ProfileCards>
 	);
 }

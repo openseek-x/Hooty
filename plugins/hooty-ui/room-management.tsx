@@ -11,6 +11,7 @@ import { messages } from "./messages.ts";
 import s from "./room.module.css";
 import { roomParts } from "./room.ts";
 import type { RoomHold } from "./room-panel.tsx";
+import { ProfileButton } from "./room-profile.tsx";
 
 export type Management =
 	| { kind: "member"; previous?: PublicBot }
@@ -77,11 +78,13 @@ export function ManageRoom({
 						{info.bots.length === 0 && <small data-room-no-bots="">{t("roomNoBots")}</small>}
 						{info.bots.map((bot) => (
 							<div className={modal.line} key={bot.bot} data-room-member={bot.bot}>
-								<BotFace profile={bot} />
-								<span className={modal.info}>
-									<b title={bot.name}>{bot.name}</b>
-									<small title={bot.role}>{bot.role}</small>
-								</span>
+								<ProfileButton speaker={bot} room={info}>
+									<BotFace profile={bot} />
+									<span className={modal.info}>
+										<strong>{bot.name}</strong>
+										{bot.role && <small>{bot.role}</small>}
+									</span>
+								</ProfileButton>
 								{info.editBots && bot.bot !== MAIN && (
 									<Button
 										type="button"
@@ -138,9 +141,7 @@ export function ManageRoom({
 									const readOnly = !!info.readOnly?.includes(p.person);
 									return (
 										<div className={modal.line} key={p.person}>
-											<span className={modal.info}>
-												<b title={p.name}>{p.name}</b>
-											</span>
+											<ProfileButton speaker={p} room={info} />
 											<Button
 												type="button"
 												density="compact"

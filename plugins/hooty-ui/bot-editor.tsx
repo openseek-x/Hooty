@@ -72,7 +72,7 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 }
 
 const templates = { botCustom: blank, botCreative: ideas, botPlanner: plan, botCoach: coach };
-const modes = { explore: "botExplore", organize: "botOrganize", ask: "botAsk" } as const;
+export const modes = { explore: "botExplore", organize: "botOrganize", ask: "botAsk" } as const;
 const samples = { explore: "botTrialExplore", organize: "botTrialOrganize", ask: "botTrialAsk" } as const;
 
 function Preview({ profile }: { profile: Profile }) {

@@ -18,6 +18,7 @@ import { AddReply } from "./bot-paper.tsx";
 import s from "./dispatch.module.css";
 import { composite, type Progress, retryable, WorkItem } from "./dispatch.ts";
 import { messages } from "./messages.ts";
+import { ProfileButton, ProfileCards } from "./room-profile.tsx";
 
 const status = {
 	queued: "dispatchQueued",
@@ -127,7 +128,11 @@ export function DispatchProgress({ progress, result, pending, stop, retry }: Con
 					</Button>
 				)}
 			</div>
-			{open && <Steps progress={progress} result={result} />}
+			{open && (
+				<ProfileCards>
+					<Steps progress={progress} result={result} />
+				</ProfileCards>
+			)}
 		</section>
 	);
 }
@@ -139,8 +144,7 @@ function Steps({ progress, result }: { progress: Progress; result: string }) {
 			{steps.map((step, i) => (
 				<div key={step.bot.bot} data-dispatch-step={step.state}>
 					<div className={s.row}>
-						<BotFace profile={step.bot} />
-						<strong>{step.bot.name}</strong>
+						<ProfileButton speaker={step.bot} />
 						<span>{step.task ?? t(goals[step.goal])}</span>
 						<small>
 							{t(
