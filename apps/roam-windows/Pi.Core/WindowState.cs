@@ -157,7 +157,7 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 	{
 		// One sign-in at a time: a sign-in under way goes on.
 		WindowEvent.SignInStarted started => State.SigningIn ? Unchanged : SignIn(started.Route),
-		WindowEvent.Connected or WindowEvent.NoPi or WindowEvent.Waited or WindowEvent.Checked
+		WindowEvent.Connected or WindowEvent.IncompatibleService or WindowEvent.NoPi or WindowEvent.Waited or WindowEvent.Checked
 			or WindowEvent.Redeemed => SigningIn(@event),
 		// Told by number, as `ready`: one answering an older `hello` is a document before's.
 		WindowEvent.SignedOut signedOut => LatestHello is { } latest && signedOut.Sequence >= latest
@@ -249,6 +249,8 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 		(WindowState.Connecting, WindowEvent.Connected connected) => (
 			this with { State = new WindowState.Opening(connected.Origin, false) },
 			[new WindowEffect.Open(connected.Origin)]),
+		(WindowState.Connecting, WindowEvent.IncompatibleService) =>
+			Fallback(FallbackReason.IncompatibleService, document: false, []),
 		// Waiting for the Pi's channel is not a recovery: it spends nothing and sets nothing.
 		(WindowState.Connecting, WindowEvent.NoPi) => (
 			this with { State = new WindowState.WaitingForPi() }, [new WindowEffect.Wait()]),
@@ -830,6 +832,7 @@ public abstract record WindowState
 		{
 			FallbackReason.Crashed => "crashed",
 			FallbackReason.Unreachable => "unreachable",
+			FallbackReason.IncompatibleService => "incompatibleService",
 			FallbackReason.SignInRefused => "signInRefused",
 			FallbackReason.NotReady => "notReady",
 			_ => fallback.Reason.ToString(),
@@ -917,6 +920,9 @@ public enum FallbackReason
 
 	/// <summary>A covered page's fresh <c>hello</c> failed too.</summary>
 	NotReady,
+
+	/// <summary>默认实例与当前运行包不兼容。</summary>
+	IncompatibleService,
 }
 
 /// <summary>What the script that checks the sign-in kept found (<see cref="WindowEffect.Check"/>).</summary>
@@ -959,6 +965,9 @@ public abstract record WindowEvent
 
 	/// <summary>The channel answered the Pi's <paramref name="Origin"/>.</summary>
 	public sealed record Connected(Uri Origin) : WindowEvent;
+
+	/// <summary>服务已经响应，但不符合当前运行包的要求。</summary>
+	public sealed record IncompatibleService : WindowEvent;
 
 	/// <summary>No Pi answered the channel.</summary>
 	public sealed record NoPi : WindowEvent;

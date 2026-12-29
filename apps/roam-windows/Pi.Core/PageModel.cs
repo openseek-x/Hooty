@@ -737,6 +737,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 		{
 			answer = new WindowEvent.Connected(await channel.ConnectAsync(closed.Token));
 		}
+		catch (LocalPiException error) when (error.Failure is LocalPiFailure.DifferentBuild or LocalPiFailure.InvalidRuntime)
+		{
+			// 已认证的服务在启动完成后才能报告版本和插件状态。继续等待无法解决运行包不匹配。
+			answer = new WindowEvent.IncompatibleService();
+		}
 		catch (Exception)
 		{
 			// No Pi answers yet (a trust boundary: whatever the channel met, its own timeout among it).

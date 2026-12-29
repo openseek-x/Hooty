@@ -10,28 +10,28 @@ namespace Pi.Core.Tests;
 public sealed class AppVariantTests
 {
 	[TestMethod]
-	public void TheDevVariantIsPiRoamDev()
+	public void TheDevVariantIsHootyDev()
 	{
 		Assert.AreEqual(
-			new AppVariant("Earendil.PiRoamDev", "Pi Roam Dev", "pi-roam-dev-app", "PiDev.ico"), AppVariant.Dev);
+			new AppVariant("Hooty.DesktopDev", "Hooty Dev", "hooty-dev-app", "PiDev.ico"), AppVariant.Dev);
 	}
 
 	[TestMethod]
-	public void ThePublicVariantIsPiRoam()
+	public void ThePublicVariantIsHooty()
 	{
-		Assert.AreEqual(new AppVariant("Earendil.PiRoam", "Pi Roam", "pi-roam-app", "Pi.ico"), AppVariant.Public);
+		Assert.AreEqual(new AppVariant("Hooty.Desktop", "Hooty", "hooty-app", "Pi.ico"), AppVariant.Public);
 	}
 
 	[TestMethod]
 	public void ThePublicPackageRunsThePublicVariant()
 	{
-		Assert.AreSame(AppVariant.Public, AppVariant.Running("Earendil.PiRoam"));
+		Assert.AreSame(AppVariant.Public, AppVariant.Running("Hooty.Desktop"));
 	}
 
 	[TestMethod]
 	public void EveryOtherPackageAndAnUnpackagedBuildRunTheDevVariant()
 	{
-		Assert.AreSame(AppVariant.Dev, AppVariant.Running("Earendil.PiRoamDev"));
+		Assert.AreSame(AppVariant.Dev, AppVariant.Running("Hooty.DesktopDev"));
 		Assert.AreSame(AppVariant.Dev, AppVariant.Running(null));
 		Assert.AreSame(AppVariant.Dev, AppVariant.Running("Earendil.PiDev"));
 	}

@@ -8,20 +8,20 @@ source Package/variant.sh
 
 test_each_variant_has_its_file_name() {
 	PI_VARIANT=dev load_variant
-	[ "$variant $file_name" = "dev Pi-Roam-Dev" ] || fail "dev: $variant $file_name"
+	[ "$variant $file_name" = "dev Hooty-Dev" ] || fail "dev: $variant $file_name"
 	PI_VARIANT=public load_variant
-	[ "$variant $file_name" = "public Pi-Roam" ] || fail "public: $variant $file_name"
+	[ "$variant $file_name" = "public Hooty" ] || fail "public: $variant $file_name"
 }
 
 test_no_variant_is_dev() {
 	unset PI_VARIANT
 	load_variant
-	[ "$variant $file_name" = "dev Pi-Roam-Dev" ] || fail "unset: $variant $file_name"
+	[ "$variant $file_name" = "dev Hooty-Dev" ] || fail "unset: $variant $file_name"
 }
 
 test_a_value_is_the_variants() {
-	[ "$(variant_value NAME dev)" = Earendil.PiRoamDev ] || fail "dev's name: $(variant_value NAME dev)"
-	[ "$(variant_value NAME public)" = Earendil.PiRoam ] || fail "public's name: $(variant_value NAME public)"
+	[ "$(variant_value NAME dev)" = Hooty.DesktopDev ] || fail "dev's name: $(variant_value NAME dev)"
+	[ "$(variant_value NAME public)" = Hooty.Desktop ] || fail "public's name: $(variant_value NAME public)"
 }
 
 test_another_variant_or_a_missing_value_fails() {
@@ -32,7 +32,7 @@ test_another_variant_or_a_missing_value_fails() {
 test_each_channel_is_one_variants_on_its_dl_app() {
 	[ "$(channel_variant nightly) $(channel_variant test) $(channel_variant stable)" = "dev dev public" ] ||
 		fail "channels: $(channel_variant nightly) $(channel_variant test) $(channel_variant stable)"
-	[ "$(variant_value DL_APP dev) $(variant_value DL_APP public)" = "pi-roam-windows-dev pi-roam-windows" ] ||
+	[ "$(variant_value DL_APP dev) $(variant_value DL_APP public)" = "hooty-windows-dev hooty-windows" ] ||
 		fail "dl apps: $(variant_value DL_APP dev) $(variant_value DL_APP public)"
 	expect_failure "variant: beta is a channel of neither variant" channel_variant beta
 	expect_failure "variant: night is a channel of neither variant" channel_variant night

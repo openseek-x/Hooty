@@ -36,6 +36,12 @@ public enum LocalPiFailure
 
 	/// <summary>An answer the app cannot use: one Pi Roam does not give, or a refusal.</summary>
 	Unexpected,
+
+	/// <summary>已有服务的构建号与当前窗口的运行包不匹配。</summary>
+	DifferentBuild,
+
+	/// <summary>默认实例的监听地址、状态或内置插件不符合运行包约定。</summary>
+	InvalidRuntime,
 }
 
 /// <summary>The channel to a Pi on this PC gave no answer the app can use, and why.</summary>
@@ -49,7 +55,7 @@ public sealed class LocalPiException(LocalPiFailure failure, string message) : E
 /// The channel to the Pi whose data directory's real path is <paramref name="dataDirectory"/> (as Pi Roam resolves it),
 /// with the profile key <paramref name="key"/>.
 /// </summary>
-public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChannel
+public sealed class LocalPiChannel(string dataDirectory, string key, string? expectedBuild = null) : IPiChannel
 {
 	/// <summary>How long one question may take, connecting included: as long as <c>pi-roam</c> gives its server.</summary>
 	public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
@@ -83,6 +89,7 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 		if (kind != "running" || !root.TryGetProperty("port", out var port) || port.ValueKind != JsonValueKind.Number ||
 			!port.TryGetInt32(out int number) || number is < 1 or > 65535)
 			throw new LocalPiException(LocalPiFailure.Unexpected, $"status {kind ?? "without kind"}");
+		if (expectedBuild is not null) HootyRuntime.CheckStatus(root, expectedBuild);
 		return new Uri($"http://127.0.0.1:{number}");
 	}
 

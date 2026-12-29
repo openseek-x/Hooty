@@ -789,6 +789,26 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void AnIncompatibleServerAfterStartupStopsWaitingAndNeverReceivesALogin() => TestThread.Run(thread =>
+	{
+		channel.Answer = _ => throw new LocalPiException(LocalPiFailure.Starting, "starting");
+		model.Start();
+		thread.Drain();
+		Assert.IsTrue(Waiting);
+		channel.Answer = _ => throw new LocalPiException(LocalPiFailure.DifferentBuild, "different build");
+		Waited(thread);
+		Assert.AreEqual(FallbackReason.IncompatibleService, model.State.Trouble);
+		Assert.IsFalse(model.State.OffersShowAnyway);
+		Assert.AreEqual(0, clock.Waiting(PageTimes.App.AskAgain));
+		Assert.AreEqual(0, channel.Links);
+		Assert.AreEqual(0, view.Navigated.Count);
+		channel.Answer = _ => Task.FromResult(Pi);
+		Assert.IsTrue(model.SignIn());
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { SignInDocument }, view.Navigated);
+	});
+
+	[TestMethod]
 	public void AChannelsOwnTimeoutIsNoPiAndTheModelAsksAgainUntilTheWindowCloses() => TestThread.Run(thread =>
 	{
 		// The channel's own cancellation, not the window's (Opus, Astra, review round 1: it ended the asking).

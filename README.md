@@ -91,6 +91,8 @@ npm run dev
 
 用浏览器打开终端输出的 `Open` 链接。**该链接拥有本机开发实例的所有者权限，请勿分享。**
 
+Windows 11 x64 和 ARM64 的开发版构建入口见 [Windows 客户端](apps/roam-windows/README.md)。目前没有已发布的 Windows 安装包。
+
 <details>
 <summary>运行 Mac 客户端、热加载和测试</summary>
 
@@ -111,8 +113,16 @@ npm run dev
 <details>
 <summary>对上游的改动</summary>
 
+| Windows 客户端文件（相对 `apps/roam-windows/`） | 改动 | 需要在原生端实现的原因 |
+| --- | --- | --- |
+| `Pi/{PiWindow.xaml,PiWindow.xaml.cs,Pi.csproj,AppPackage.cs,app.manifest}`、`Pi.Core/{AppVariant,PiChoice,PiChannel,LocalPiChannel,HootyRuntime}.cs` | 默认使用 Hooty 或 Hooty Dev 各自的实例，拒绝目录联接，先认证并复用已运行的服务。显式选择时连接指定 Pi | 页面加载前就要确定数据目录、服务身份和 WebView2 配置 |
+| `Pi.Core/{PageModel,WindowState}.cs` | 连接到不兼容的服务时停止等待，允许恢复后重新加载 | 服务就绪前没有版本信息，窗口在登录前处理连接结果 |
+| `Package/{variants.conf,AppxManifest.xml,logos.sh,Assets,build.ps1,runtime.ts}`、`Pi/Assets/` | 准备 Windows 图标、包名和别名，组装 Node、Pi、界面、浏览器和 MSIX | 安装身份、系统架构和随包程序由 Windows 构建确定 |
+| `Pi.Core.Tests/`、`Pi.UITests/`、`tools/vm`、`ci/test/`、根目录 `.github/workflows/windows.yml`、`package.json`、`scripts/{dev.sh,test/windows-runtime.test.mjs}` | 检查两种架构、打包边界、启动与登录，分开真实窗口和上游演示页测试 | 网页测试覆盖不到原生启动和打包流程 |
+
 | Mac 客户端文件（相对 `apps/roam-mac/`） | 改动 | 需要在原生端实现的原因 |
 | --- | --- | --- |
+| `scripts/{hooty-plugins.ts,smoke-browser.mjs}` | 两端共用界面和浏览器打包、点击与截图验证。Windows 生成内置浏览器文件清单，Mac 保留快照校验和电脑控制 | 两个平台使用不同的安装目录和原生组件 |
 | `PiKit/Sources/Window/` 下的 `PiPage.swift`、`PiWindow.swift`、`WindowCover.swift`、`LaunchScreen.swift` | 本机窗口首次加载时显示晨光动画，页面就绪后退场 | 启动时网页插件尚未加载，窗口负责呈现等待与恢复操作 |
 | `PiKit/Package.swift`、`PiKit/Sources/Resources/` | 随包提供字标字体子集和许可 | 首帧需要直接读取本地字形 |
 | `PiKit/Tests/Window/LaunchScreenTests.swift`、`UITests/Support/PiRoam.swift` | 验证启动状态和实际绘制，按当前命令行输出识别测试服务 | 网页测试覆盖不到 SwiftUI 和 Mac 启动流程 |

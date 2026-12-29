@@ -6,17 +6,17 @@
 # a channel another run moved fails it, and so does a feed dl serves otherwise than published. It refuses, before any
 # request, a channel file that does not name this bundle, the variant's identity and the release's publisher (a test
 # package's), a bundle not named as pack.ps1 names the variant's (PI_VARIANT, Package/variants.conf), a channel not of
-# the variant (dev: pi-roam-windows-dev's nightly and test; public: pi-roam-windows' stable), and a job without an OIDC
+# the variant (dev: hooty-windows-dev's nightly and test; public: hooty-windows' stable), and a job without an OIDC
 # token.
 
 sha="$(printf 'a%.0s' {1..40})"
 version=2026.1210.314.0
-bundle="Pi-Roam-Dev_$version.msixbundle"
+bundle="Hooty-Dev_$version.msixbundle"
 # The stand-in's channel publish publishes to.
-channel_path=pi-roam-windows-dev/nightly
+channel_path=hooty-windows-dev/nightly
 # The release's publisher, which publish.sh is given; and the identity and publisher the channel's file names.
 release_publisher="CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
-feed_name=Earendil.PiRoamDev
+feed_name=Hooty.DesktopDev
 feed_publisher="$release_publisher"
 
 # What publish.sh says publishing a bundle and a channel file naming it (or the bundle file $2 names) to the stand-in's
@@ -42,7 +42,7 @@ publish() {
 }
 
 test_the_bundle_goes_first_then_the_feed_each_with_a_token_of_its_own_and_a_503_is_tried_again() {
-	local channel=pi-roam-windows-dev/nightly
+	local channel=hooty-windows-dev/nightly
 	stand_in_dl
 	mkdir -p "$scratch/dl/failures"
 	echo 503 >"$scratch/dl/failures/$bundle"
@@ -60,7 +60,7 @@ test_another_failure_fails_at_once_and_publishes_no_feed() {
 	stand_in_dl
 	mkdir -p "$scratch/dl/failures"
 	echo 409 >"$scratch/dl/failures/$bundle"
-	expect_failure "PUT $dl/pi-roam-windows-dev/nightly/files/$bundle: 409" publish
+	expect_failure "PUT $dl/hooty-windows-dev/nightly/files/$bundle: 409" publish
 	! grep -q Pi.appinstaller "$scratch/dl/log" || fail "a feed was published"
 }
 
@@ -74,8 +74,8 @@ test_a_channel_another_run_moved_fails() {
 
 test_a_feed_dl_serves_otherwise_than_published_fails() {
 	stand_in_dl
-	mkdir -p "$scratch/dl/pi-roam-windows-dev/nightly"
-	echo "<AppInstaller/>" >"$scratch/dl/pi-roam-windows-dev/nightly/Pi.appinstaller.serve"
+	mkdir -p "$scratch/dl/hooty-windows-dev/nightly"
+	echo "<AppInstaller/>" >"$scratch/dl/hooty-windows-dev/nightly/Pi.appinstaller.serve"
 	expect_failure "is not the file published" publish
 }
 
@@ -83,15 +83,15 @@ test_what_it_cannot_tie_to_this_bundle_or_run_is_refused_before_any_request() {
 	stand_in_dl
 	cp /dev/null "$scratch/dl/log"
 	mkdir -p "$scratch/out"
-	echo other >"$scratch/out/Pi-Roam-Dev_2026.1210.315.0.msixbundle"
-	expect_failure "does not name $dl/pi-roam-windows-dev/nightly/files/Pi-Roam-Dev_2026.1210.315.0.msixbundle" \
-		publish "" Pi-Roam-Dev_2026.1210.315.0.msixbundle
-	echo other >"$scratch/out/Pi-Roam-Dev.msixbundle"
-	expect_failure "is no dev bundle of pack.ps1's" publish "" Pi-Roam-Dev.msixbundle
+	echo other >"$scratch/out/Hooty-Dev_2026.1210.315.0.msixbundle"
+	expect_failure "does not name $dl/hooty-windows-dev/nightly/files/Hooty-Dev_2026.1210.315.0.msixbundle" \
+		publish "" Hooty-Dev_2026.1210.315.0.msixbundle
+	echo other >"$scratch/out/Hooty-Dev.msixbundle"
+	expect_failure "is no dev bundle of pack.ps1's" publish "" Hooty-Dev.msixbundle
 	# The other variant's bundle, and a bundle of the earlier package's name.
-	echo other >"$scratch/out/Pi-Roam_$version.msixbundle"
-	expect_failure "is no dev bundle of pack.ps1's" publish "" "Pi-Roam_$version.msixbundle"
-	channel_path=pi-roam-windows/stable PI_VARIANT=public expect_failure "is no public bundle of pack.ps1's" publish
+	echo other >"$scratch/out/Hooty_$version.msixbundle"
+	expect_failure "is no dev bundle of pack.ps1's" publish "" "Hooty_$version.msixbundle"
+	channel_path=hooty-windows/stable PI_VARIANT=public expect_failure "is no public bundle of pack.ps1's" publish
 	echo other >"$scratch/out/Pi_$version.msixbundle"
 	expect_failure "is no dev bundle of pack.ps1's" publish "" "Pi_$version.msixbundle"
 	PI_VARIANT=stable expect_failure "variant: stable is not dev or public" publish
@@ -100,7 +100,7 @@ test_what_it_cannot_tie_to_this_bundle_or_run_is_refused_before_any_request() {
 }
 
 test_a_public_bundle_publishes_to_the_stable_channel_as_the_public_variant() {
-	local bundle="Pi-Roam_$version.msixbundle" channel_path=pi-roam-windows/stable feed_name=Earendil.PiRoam
+	local bundle="Hooty_$version.msixbundle" channel_path=hooty-windows/stable feed_name=Hooty.Desktop
 	stand_in_dl
 	PI_VARIANT=public expect_success publish | grep -qF "publish: $bundle (" || fail "the public bundle not published"
 	[ -s "$scratch/dl/$channel_path/files/$bundle" ] || fail "no bundle stored: $(cat "$scratch/dl/log")"
@@ -109,17 +109,17 @@ test_a_public_bundle_publishes_to_the_stable_channel_as_the_public_variant() {
 test_a_channel_of_the_other_variant_or_app_is_refused_before_any_request() {
 	stand_in_dl
 	: >"$scratch/dl/log"
-	channel_path=pi-roam-windows/stable \
-		expect_failure "pi-roam-windows/stable is no channel of the dev variant" publish
-	channel_path=pi-roam-windows-dev/stable \
-		expect_failure "pi-roam-windows-dev/stable is no channel of the dev variant" publish
+	channel_path=hooty-windows/stable \
+		expect_failure "hooty-windows/stable is no channel of the dev variant" publish
+	channel_path=hooty-windows-dev/stable \
+		expect_failure "hooty-windows-dev/stable is no channel of the dev variant" publish
 	channel_path=pi-windows-dev/nightly \
 		expect_failure "pi-windows-dev/nightly is no channel of the dev variant" publish
-	local bundle="Pi-Roam_$version.msixbundle"
-	channel_path=pi-roam-windows-dev/nightly PI_VARIANT=public \
-		expect_failure "pi-roam-windows-dev/nightly is no channel of the public variant" publish
-	channel_path=pi-roam-windows/nightly PI_VARIANT=public \
-		expect_failure "pi-roam-windows/nightly is no channel of the public variant" publish
+	local bundle="Hooty_$version.msixbundle"
+	channel_path=hooty-windows-dev/nightly PI_VARIANT=public \
+		expect_failure "hooty-windows-dev/nightly is no channel of the public variant" publish
+	channel_path=hooty-windows/nightly PI_VARIANT=public \
+		expect_failure "hooty-windows/nightly is no channel of the public variant" publish
 	[ ! -s "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }
 
@@ -128,10 +128,10 @@ test_a_channel_file_of_a_test_package_or_another_identity_is_refused_before_any_
 	: >"$scratch/dl/log"
 	feed_publisher="CN=Earendil Inc, O=Earendil Inc (test signing), C=US" \
 		expect_failure "does not name the publisher $release_publisher" publish
-	feed_name=Earendil.PiDev expect_failure "does not name the dev variant's Earendil.PiRoamDev" publish
-	feed_name=Earendil.PiRoam expect_failure "does not name the dev variant's Earendil.PiRoamDev" publish
-	local bundle="Pi-Roam_$version.msixbundle"
-	channel_path=pi-roam-windows/stable PI_VARIANT=public \
-		expect_failure "does not name the public variant's Earendil.PiRoam" publish
+	feed_name=Earendil.PiDev expect_failure "does not name the dev variant's Hooty.DesktopDev" publish
+	feed_name=Hooty.Desktop expect_failure "does not name the dev variant's Hooty.DesktopDev" publish
+	local bundle="Hooty_$version.msixbundle"
+	channel_path=hooty-windows/stable PI_VARIANT=public \
+		expect_failure "does not name the public variant's Hooty.Desktop" publish
 	[ ! -s "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }

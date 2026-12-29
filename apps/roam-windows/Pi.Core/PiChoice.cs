@@ -1,7 +1,4 @@
-// The Pi the app shows, named on its command line as pi-roam names it (`apps/roam/src/bin.ts`): `--pi <name>` (the Pi of
-// that name, `%LOCALAPPDATA%\Pi\pis\<name>`; Pi Roam's `isPiName`), `--dir <path>` (the Pi kept in that one directory),
-// or neither: the default Pi (`%LOCALAPPDATA%\Pi\pis\default`). The macOS app chooses a Pi by its data directory too
-// (PiChoice.swift: the default Pi, or a directory); there it is the launch argument `-PiDataDirectory`, a user default.
+// 显式的 --pi 和 --dir 沿用 Pi 的目录语义。没有选择时由窗口启动 Hooty 自有的实例。
 //
 // The last one given wins, as in pi-roam. Where pi-roam refuses a command line, so does the app, saying why in a
 // sentence of its own (PiWindow shows it): `--pi` and `--dir` together, a name pi-roam refuses, an option with no value
@@ -11,9 +8,8 @@
 // A path's environment variables are expanded (`%LOCALAPPDATA%\Pi\pis\dev` from PowerShell, which leaves them as
 // written), as the macOS app expands a `~`; a relative one is taken from the working directory, as pi-roam takes it.
 //
-// The packaged app (MSIX) gets no command line from Start or the taskbar; its variant's app execution alias
-// (Package/variants.conf, AppVariant) starts it with one: `pi-roam-dev-app --pi dev`, `pi-roam-app --pi dev`. Restart
-// to Update starts it again with the same choice (Arguments).
+// 从开始菜单启动时没有参数。安装后可以通过 hooty-dev-app 或 hooty-app 显式选择 Pi。
+// 重启更新沿用相同的选择。
 //
 // TODO: decide whether a choice outlives one launch (the macOS app's `defaults write … PiDataDirectory`: a stored
 // setting).
