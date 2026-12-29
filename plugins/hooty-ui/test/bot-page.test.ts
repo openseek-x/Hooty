@@ -35,7 +35,9 @@ for (const size of [DESKTOP, PHONE]) {
 				);
 				await b.wait(`${q("[data-bot-byline]")}?.textContent.includes('小步')`);
 				const original = await b.evaluate<string>(session);
-				await b.click("[data-bot-picker]");
+				// 手机端回复结束时停止控件收起，回答者按钮会下移。等发送控件恢复后再点。
+				await b.wait(has("[data-coding-session] [data-composer-send]"));
+				await b.click("[data-bot-active] [data-bot-picker]");
 				await b.click("[data-bot-pick=hooty]");
 				await b.wait(`${chosen}==='hooty'`);
 				await b.reload();

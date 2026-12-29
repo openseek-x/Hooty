@@ -167,9 +167,13 @@ for (const size of [DESKTOP, PHONE]) {
 			}
 			await b.click("[data-bot-add]");
 			await b.click("[data-bot-group]");
-			await b.type("[data-bot-room-name]", "一起写".repeat(24));
-			await b.click("[data-room-bot=plan]");
+			// 成员列表加载后弹窗会重新居中，先等列表就绪再定位群名输入框。
 			await b.wait(has("[data-room-person]"));
+			await b.settled("[data-hooty-bot-dialog]");
+			const name = "一起写".repeat(24);
+			await b.type("[data-bot-room-name]", name);
+			assert.equal(await b.evaluate(`${q("[data-bot-room-name]")}.value`), name);
+			await b.click("[data-room-bot=plan]");
 			await b.click("[data-room-person]");
 			await b.click("[data-bot-room-create]");
 			await b.wait(ready);
@@ -303,7 +307,8 @@ it("个人回复只带入可编辑摘录，取消不建群", { skip: BROWSER_SKI
 		await b.wait(`!${q("[data-room-excerpt]")}`);
 		assert.equal(await b.evaluate(has(thread)), false);
 		await b.click("[data-transcript-action=invite]");
-		await b.wait(has("[data-room-excerpt]"));
+		await b.wait(`${has("[data-room-excerpt]")} && ${has("[data-room-person]")}`);
+		await b.settled("[data-hooty-bot-dialog]");
 		await b.type("[data-bot-room-name]", "新讨论");
 		await b.click("[data-room-person]");
 		await b.evaluate(`${q("[data-room-excerpt]")}.select()`);
