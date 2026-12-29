@@ -5,12 +5,15 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	ChevronRightIcon,
 	ErrorLine,
+	ExpandMoreIcon,
 	FolderIcon,
 	type Held,
 	homePath,
 	InboxIcon,
+	PolicyIcon,
 	RequestSheet,
 	RowNote,
+	TaskAltIcon,
 	useAction,
 	useHeld,
 	useLinkHref,
@@ -21,7 +24,7 @@ import {
 import { useEffect, useState } from "react";
 import { messages } from "./messages.ts";
 import styles from "./mobile.module.css";
-import { historyStatus, requestPlace } from "./mobile-list.ts";
+import { badgeText, historyStatus, requestPlace } from "./mobile-list.ts";
 import type { Asking, useWaiting } from "./waiting.tsx";
 
 type Section = "mobilePending" | "mobileHistory";
@@ -31,6 +34,7 @@ export function Inbox({ waiting }: { readonly waiting: ReturnType<typeof useWait
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
 	const [section, show] = useState<Section>("mobilePending");
+	const pendingCount = asking?.length ?? 0;
 	return (
 		<>
 			<h1>{t("mobileInbox")}</h1>
@@ -43,7 +47,8 @@ export function Inbox({ waiting }: { readonly waiting: ReturnType<typeof useWait
 				}}
 			>
 				<SegmentedControl.Item value="mobilePending" data-hooty-mobile-waiting="">
-					{t("mobilePending")} {asking?.length}
+					<span>{t("mobilePending")}</span>
+					{pendingCount > 0 ? <span className={styles.tabCount}>{badgeText(pendingCount)}</span> : null}
 				</SegmentedControl.Item>
 				<SegmentedControl.Item value="mobileHistory" data-hooty-mobile-history="">
 					{t("mobileHistory")}
@@ -58,12 +63,23 @@ export function Inbox({ waiting }: { readonly waiting: ReturnType<typeof useWait
 			) : asking === undefined ? (
 				<RowNote>{t("mobileLoading")}</RowNote>
 			) : asking.length === 0 ? (
-				<RowNote>{t("mobileNoWaiting")}</RowNote>
+				<div className={styles.emptyCard} data-hooty-mobile-inbox-empty="">
+					<span className={styles.emptyGlyph} data-tone="success">
+						<TaskAltIcon />
+					</span>
+					<strong>{t("mobileAllHandled")}</strong>
+					<small>{t("mobileNoWaiting")}</small>
+					<Button hierarchy="secondary" onClick={() => show("mobileHistory")}>
+						{t("mobileViewHistory")}
+					</Button>
+				</div>
 			) : (
 				<Waiting rows={asking} />
 			)}
 			<a className={styles.row} data-hooty-mobile-inbox="" href={href(homePath(["~inbox"], CodingApp))}>
-				<InboxIcon />
+				<span className={styles.glyph} data-tone="soft">
+					<InboxIcon />
+				</span>
 				<strong>{t("mobileInboxAll")}</strong>
 				<ChevronRightIcon />
 			</a>
@@ -72,13 +88,28 @@ export function Inbox({ waiting }: { readonly waiting: ReturnType<typeof useWait
 }
 
 function Waiting({ rows }: { readonly rows: readonly Asking[] }) {
-	// 只展开进入时的第一条。处理完或电脑撤回时不在同一位置自动放上下一条的允许按钮。
-	const [opened] = useState(rows[0]?.request);
+	// 只默认展开进入时的第一条。处理完或电脑撤回时不在同一位置自动放上下一条的允许按钮；其余项由用户主动点击展开。
+	const [opened, setOpened] = useState<RequestId | undefined>(() => rows[0]?.request);
 	return rows.map((row) =>
 		row.request === opened ? (
 			<OpenRequest key={row.request} row={row} />
 		) : (
-			<RequestRow key={row.request} request={row.request} name={row.name} what={row.what} />
+			<button
+				type="button"
+				key={row.request}
+				className={styles.row}
+				data-hooty-mobile-request=""
+				onClick={() => setOpened(row.request)}
+			>
+				<span className={styles.glyph} data-tone="warn">
+					<PolicyIcon />
+				</span>
+				<span className={styles.copy}>
+					<strong>{row.name}</strong>
+					<small className={styles.clamp2}>{row.what}</small>
+				</span>
+				<ExpandMoreIcon />
+			</button>
 		),
 	);
 }
@@ -95,7 +126,7 @@ function OpenRequest({ row }: { readonly row: Asking }) {
 			) : (
 				<RequestSheet
 					state={state}
-					requester={<RequestRow request={row.request} name={row.name} what={t("waiting")} />}
+					requester={<RequestRow request={row.request} name={row.name} what={t("waiting")} tone="warn" />}
 				/>
 			)}
 		</section>
@@ -106,24 +137,34 @@ function RequestRow({
 	request,
 	name,
 	what,
+	tone = "info",
 }: {
 	readonly request: RequestId;
 	readonly name: string;
 	readonly what: string;
+	readonly tone?: "info" | "success" | "warn" | "danger" | "soft";
 }) {
 	const href = useLinkHref();
 	return (
 		<a className={styles.row} data-hooty-mobile-request="" href={href(homePath(["~inbox", request], CodingApp))}>
-			<span className={styles.glyph}>
+			<span className={styles.glyph} data-tone={tone}>
 				<FolderIcon />
 			</span>
 			<span className={styles.copy}>
 				<strong>{name}</strong>
-				<small>{what}</small>
+				<small className={styles.clamp2}>{what}</small>
 			</span>
 			<ChevronRightIcon />
 		</a>
 	);
+}
+
+function historyTone(
+	kind: NonNullable<Static<typeof RequestInboxPage>["rows"][number]["outcome"]>["kind"] | undefined,
+) {
+	if (kind === "resolved") return "success" as const;
+	if (kind === "declined") return "danger" as const;
+	return "soft" as const;
 }
 
 const REVISION = ["revision"] as const;
@@ -162,17 +203,22 @@ function Records({ inbox }: { readonly inbox: Held<typeof RequestInbox, typeof R
 		<>
 			{page === undefined && error === undefined ? <RowNote>{t("mobileLoading")}</RowNote> : null}
 			{page?.rows.length === 0 ? <RowNote>{t("mobileNoHistory")}</RowNote> : null}
-			{page?.rows.map((row) => {
-				const label = historyStatus(row.outcome?.kind);
-				return (
-					<RequestRow
-						key={row.request}
-						request={row.request}
-						name={requestPlace(row.place)}
-						what={label === undefined ? row.description : `${t(label)} · ${row.description}`}
-					/>
-				);
-			})}
+			{page && page.rows.length > 0 ? (
+				<div className={styles.card}>
+					{page.rows.map((row) => {
+						const label = historyStatus(row.outcome?.kind);
+						return (
+							<RequestRow
+								key={row.request}
+								request={row.request}
+								name={requestPlace(row.place)}
+								tone={historyTone(row.outcome?.kind)}
+								what={label === undefined ? row.description : `${t(label)} · ${row.description}`}
+							/>
+						);
+					})}
+				</div>
+			) : null}
 			<ErrorLine text={error} />
 			{page?.next !== undefined || error !== undefined ? (
 				<Button hierarchy="tertiary" pending={pending} onClick={more}>

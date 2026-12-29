@@ -37,6 +37,25 @@
 	--glass-selected: var(--glass-light), color-mix(in oklab, var(--glass-highlight) 74%, transparent);
 	--glass-blur: saturate(165%) blur(var(--semantic-dimension-space-gap-medium));
 	--glass-sky: oklch(from var(--semantic-color-text-information) 0.7 0.128 h);
+	--glass-tide: oklch(from var(--semantic-color-border-positive) 0.69 0.112 calc(h + 35));
+	--glass-gold: oklch(from var(--semantic-color-background-fill-primary-warning) 0.85 0.142 h);
+	--glass-danger: oklch(from var(--semantic-color-text-negative) 0.68 0.14 h);
+	--mobile-sheet-bg:
+		radial-gradient(
+			ellipse 80% 24% at 15% 0%,
+			color-mix(in oklab, var(--glass-tide) 16%, transparent),
+			transparent 72%
+		),
+		radial-gradient(
+			ellipse 75% 22% at 88% 0%,
+			color-mix(in oklab, var(--glass-gold) 12%, transparent),
+			transparent 72%
+		),
+		radial-gradient(
+			ellipse 80% 22% at 60% 100%,
+			color-mix(in oklab, var(--glass-sky) 14%, transparent),
+			transparent 72%
+		), var(--mobile-canvas);
 }
 
 /* 仅当网页与设备的深浅模式一致时透出原生底色，手动切换主题也要保证文字对比。 */
@@ -51,14 +70,13 @@
 	--base: var(--semantic-color-background-canvas);
 	--ink: var(--semantic-color-text-primary);
 	--soft: color-mix(in oklab, var(--semantic-color-text-secondary) 60%, var(--ink));
-	--tide: oklch(from var(--semantic-color-border-positive) 0.69 0.112 calc(h + 35));
-	--gold: oklch(from var(--semantic-color-background-fill-primary-warning) 0.85 0.142 h);
 	--space: var(--semantic-dimension-space-gap-small);
 	--gap: var(--semantic-dimension-space-gap-medium);
 	--inset: var(--semantic-dimension-space-padding-large);
 	--target: calc(var(--semantic-dimension-size-large) + var(--semantic-dimension-space-gap-x-small));
 	--pill: var(--semantic-dimension-radius-full);
-	--line: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	--line: var(--semantic-dimension-border-width-small) solid color-mix(in oklab, var(--ink) 9%, transparent);
+	--safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 	display: flex;
 	flex-direction: column;
 	position: relative;
@@ -72,14 +90,28 @@
 	background: var(--mobile-canvas);
 }
 
+/* 底部悬浮导航下方的柔和渐隐衬底，避免列表文字从缝隙中硬切穿出。 */
+.page::after {
+	content: "";
+	position: absolute;
+	inset: auto 0 0;
+	block-size: calc(var(--target) + var(--gap) + var(--safe-bottom));
+	background: linear-gradient(to top, color-mix(in oklab, var(--mobile-canvas) 62%, transparent), transparent);
+	pointer-events: none;
+}
+
 .body {
 	inline-size: min(100%, 40rem);
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
-	scroll-padding-block-end: calc(var(--target) * 2 + var(--gap));
-	padding: var(--gap) calc(var(--inset) + var(--space)) calc(var(--target) * 2 + var(--gap));
+	scroll-padding-block-end: calc(var(--target) * 2 + var(--gap) + var(--safe-bottom));
+	padding: var(--gap) calc(var(--inset) + var(--space)) calc(var(--target) * 2 + var(--gap) + var(--safe-bottom));
 	overscroll-behavior-y: contain;
+}
+
+.body :is(a, button) {
+	scroll-margin-block-end: calc(var(--target) * 2 + var(--gap) + var(--safe-bottom));
 }
 
 .page h1,
@@ -91,7 +123,28 @@
 
 .page h2 {
 	margin-block-start: var(--semantic-dimension-space-gap-large);
-	font-size: 1.0625rem;
+	margin-block-end: var(--space);
+	padding-inline: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 620;
+	color: var(--soft);
+}
+
+.offline {
+	display: flex;
+	align-items: center;
+	gap: var(--space);
+	margin-block-end: var(--gap);
+	padding: var(--space) var(--inset);
+	border-radius: var(--semantic-dimension-radius-large);
+	border: var(--glass-hair) solid color-mix(in oklab, var(--semantic-color-text-warning) 35%, transparent);
+	background:
+		var(--glass-light),
+		color-mix(in oklab, var(--semantic-color-background-fill-secondary-warning) 75%, var(--glass-paper));
+	box-shadow: var(--glass-depth);
+	color: var(--semantic-color-text-warning);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 550;
 }
 
 .header,
@@ -100,7 +153,14 @@
 .project,
 .tabs,
 .new,
-.glyph {
+.glyph,
+.sectionHead,
+.botRow,
+.titleRow,
+.toolTrigger,
+.toolChip,
+.backChip,
+.searchBox {
 	display: flex;
 	align-items: center;
 	gap: var(--inset);
@@ -121,6 +181,37 @@
 	background: var(--hooty-logo) left center / contain no-repeat;
 }
 
+.searchBox {
+	gap: var(--space);
+	margin-block-end: var(--gap);
+	padding-inline: var(--inset) var(--space);
+	min-block-size: var(--target);
+	border-radius: var(--pill);
+	background: var(--glass-pane);
+	border: var(--glass-edge);
+	box-shadow: var(--glass-depth);
+	color: var(--soft);
+}
+
+.searchBox:focus-within {
+	outline: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-focus-ring);
+}
+
+.searchBox > div {
+	flex: 1;
+	min-inline-size: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.searchBox input {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	font-size: 1rem;
+}
+
 .page a,
 .tabs button {
 	color: inherit;
@@ -131,11 +222,17 @@
 
 .header button,
 .header .settings,
-.project a:last-child {
+.projectNew {
 	display: grid;
 	place-items: center;
 	min-inline-size: var(--target);
 	min-block-size: var(--target);
+	flex: none;
+}
+
+.projectNew {
+	border-radius: var(--pill);
+	color: var(--soft);
 }
 
 .page .new,
@@ -179,38 +276,71 @@
 	border-radius: var(--semantic-dimension-radius-large);
 }
 
-.notice .glyph {
-	color: light-dark(var(--ink), var(--base));
-	background: var(--gold);
-}
-
 .row {
 	position: relative;
 	padding-block: var(--gap);
+	width: 100%;
+	appearance: none;
+	border: 0;
+	background: transparent;
+	text-align: start;
+	font: inherit;
+	color: inherit;
+	box-sizing: border-box;
 }
 
-.row::after {
+.row::after,
+.session::after,
+.project::after,
+.botRow::after {
 	content: "";
 	position: absolute;
 	inset: auto 0 0 calc(var(--target) + var(--inset));
 	border-block-end: var(--line);
+	pointer-events: none;
 }
 
-.glyph {
+/* 语义化图标玻璃底块：按语义固定色板，不再依赖 DOM 顺序轮换。 */
+.glyph,
+.tileIcon,
+.emptyGlyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	color: var(--semantic-color-text-information);
 	background: var(--glass-light), color-mix(in oklab, var(--glass-sky) 16%, var(--glass-paper));
 	box-shadow: var(--glass-bevel);
 }
 
-.row:nth-of-type(3n + 2) .glyph {
+:is(.glyph, .tileIcon, .emptyGlyph)[data-tone="success"] {
 	color: var(--semantic-color-text-positive);
-	background: var(--glass-light), color-mix(in oklab, var(--tide) 16%, var(--glass-paper));
+	background: var(--glass-light), color-mix(in oklab, var(--glass-tide) 18%, var(--glass-paper));
 }
 
-.row:nth-of-type(3n) .glyph,
-.project .glyph {
+:is(.glyph, .tileIcon, .emptyGlyph)[data-tone="warn"] {
 	color: var(--semantic-color-text-warning);
-	background: var(--semantic-color-background-fill-secondary-warning);
+	background: var(--glass-light), color-mix(in oklab, var(--glass-gold) 26%, var(--glass-paper));
+}
+
+:is(.glyph, .tileIcon, .emptyGlyph)[data-tone="danger"] {
+	color: var(--semantic-color-text-negative);
+	background: var(--glass-light), color-mix(in oklab, var(--glass-danger) 18%, var(--glass-paper));
+}
+
+:is(.glyph, .tileIcon, .emptyGlyph)[data-tone="soft"] {
+	color: var(--soft);
+	background: var(--glass-light), color-mix(in oklab, var(--ink) 8%, var(--glass-paper));
+}
+
+.notice .glyph {
+	color: light-dark(var(--ink), var(--base));
+	background: var(--glass-gold);
+}
+
+.glyph[data-working] {
+	box-shadow:
+		var(--glass-bevel),
+		0 0 0 2px color-mix(in oklab, var(--glass-sky) 32%, transparent);
 }
 
 .copy,
@@ -242,6 +372,15 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+.page .clamp2,
+.notice small {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 .notice small,
 .notice > svg {
 	color: var(--semantic-color-text-warning);
@@ -251,35 +390,103 @@
 	display: grid;
 	justify-items: end;
 	gap: var(--space);
+	flex: none;
 	font: var(--semantic-typography-ui-tertiary);
 	color: var(--soft);
+	font-variant-numeric: tabular-nums;
 }
 
-.session {
+.session,
+.project,
+.botRow {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: var(--space);
-	border-block-end: var(--line);
 }
 
-.session .row {
+.session .row,
+.project .row,
+.botRow .row {
 	flex: 1;
 	min-inline-size: 0;
 }
 
-.session .row::after {
-	display: none;
-}
-
 .session button,
+.botRow > button:last-child,
 .page [data-hooty-mobile-move] {
 	min-block-size: var(--target);
 	min-inline-size: var(--target);
 }
 
+.titleRow {
+	gap: var(--space);
+	min-inline-size: 0;
+}
+
+.titleRow strong {
+	flex: 0 1 auto;
+}
+
+.pillTag {
+	flex: none;
+	padding: 1px var(--space);
+	border-radius: var(--pill);
+	background: color-mix(in oklab, var(--ink) 8%, transparent);
+	color: var(--soft);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 550;
+}
+
+.botAvatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	inline-size: var(--target);
+	block-size: var(--target);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--glass-face);
+	border: var(--glass-edge);
+	box-shadow: var(--glass-bevel);
+}
+
+.sectionHead {
+	justify-content: space-between;
+	gap: var(--space);
+	margin-block-start: var(--gap);
+	margin-block-end: var(--space);
+}
+
+.sectionHead h2 {
+	margin: 0;
+}
+
+.sectionHead button,
+.emptyCard button {
+	border-radius: var(--pill);
+	background: var(--glass-face);
+	border: var(--glass-edge);
+	box-shadow: var(--glass-depth);
+}
+
+.sectionAction {
+	margin-block-end: var(--gap);
+}
+
+.cta {
+	inline-size: 100%;
+	min-block-size: var(--target);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--glass-pane);
+	border: var(--glass-edge);
+	box-shadow: var(--glass-depth);
+}
+
 .tabs {
 	position: absolute;
-	inset-block-end: var(--gap);
+	z-index: 2;
+	inset-block-end: max(var(--gap), var(--safe-bottom));
 	inline-size: min(calc(100% - 2 * var(--inset)), 36rem);
 	gap: 0;
 	padding: var(--semantic-dimension-space-gap-x-small);
@@ -287,6 +494,7 @@
 	background: var(--glass-face);
 	box-shadow: var(--glass-float);
 	border: var(--glass-edge);
+	-webkit-backdrop-filter: var(--glass-blur);
 	backdrop-filter: var(--glass-blur);
 }
 
@@ -297,6 +505,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	justify-content: center;
 	position: relative;
 	flex: 1;
 	gap: var(--semantic-dimension-space-gap-x-small);
@@ -304,6 +513,10 @@
 	border-radius: var(--pill);
 	color: var(--soft);
 	font: var(--semantic-typography-ui-tertiary);
+	transition:
+		background-color 140ms,
+		color 140ms,
+		transform 120ms;
 }
 
 .tabs [aria-current],
@@ -316,24 +529,310 @@
 
 .badge {
 	position: absolute;
-	inset: 0 auto auto 56%;
+	inset: 2px auto auto 54%;
+	padding-inline: 0.3125rem;
+	box-sizing: border-box;
 	background: var(--semantic-color-text-negative);
 	color: var(--base);
 	border-radius: var(--pill);
 	min-inline-size: 1.125rem;
 	line-height: 1.125rem;
+	text-align: center;
+	font-size: 0.6875rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	box-shadow: 0 1px 4px color-mix(in oklab, var(--glass-shade) 24%, transparent);
+}
+
+.tabCount {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: 1.25rem;
+	padding-inline: 0.3125rem;
+	border-radius: var(--pill);
+	background: color-mix(in oklab, var(--semantic-color-text-warning) 18%, transparent);
+	color: var(--semantic-color-text-warning);
+	font-size: 0.75rem;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+
+.shortcuts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space);
+	margin-block-end: var(--gap);
+}
+
+.tile,
+.card,
+.toolGroup,
+.emptyCard,
+.backChip,
+.page [data-hooty-mobile-person],
+.page [data-hooty-mobile-inbox],
+.page [data-hooty-mobile-request],
+.page .approval,
+.page .segment {
+	background: var(--glass-pane);
+	border: var(--glass-edge);
+	border-radius: var(--semantic-dimension-radius-large);
+	padding-inline: var(--inset);
+	margin-block: var(--space);
+	box-shadow: var(--glass-depth);
+}
+
+.tile {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--space);
+	min-inline-size: 0;
+	min-block-size: calc(var(--target) + var(--inset));
+	margin-block: 0;
+	padding: var(--space) var(--inset);
+	color: var(--ink);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.tileIcon {
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	flex: none;
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.tileIcon svg {
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
+}
+
+.tile[aria-pressed="true"] {
+	background: var(--glass-selected);
+	color: var(--semantic-color-text-information);
+	border-color: color-mix(in oklab, var(--semantic-color-text-information) 55%, transparent);
+}
+
+.tilePending {
+	opacity: 0.52;
+	cursor: default;
+	pointer-events: none;
+}
+
+.panelHead {
+	display: flex;
+	align-items: center;
+	margin-block: var(--space) 0;
+}
+
+.backChip {
+	appearance: none;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-block: 0;
+	padding: var(--space) var(--inset) var(--space) var(--space);
+	min-block-size: var(--target);
+	border-radius: var(--pill);
+	color: var(--ink);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.toolList {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space);
+}
+
+.toolGroup {
+	margin-block: 0;
+	padding-inline: 0;
+	overflow: hidden;
+}
+
+.toolTrigger {
+	appearance: none;
+	width: 100%;
+	border: 0;
+	background: transparent;
+	padding: var(--gap) var(--inset);
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	min-block-size: var(--target);
+	cursor: pointer;
+}
+
+.toolParts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space);
+	padding: var(--gap) var(--inset) var(--inset);
+	border-block-start: var(--line);
+}
+
+.toolChip {
+	gap: var(--space);
+	min-inline-size: 0;
+	min-block-size: var(--target);
+	padding: var(--space) var(--gap);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--glass-face);
+	border: var(--glass-edge);
+	box-shadow: var(--glass-bevel);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+}
+
+.emptyCard {
+	display: grid;
+	justify-items: center;
+	text-align: center;
+	gap: var(--space);
+	padding: var(--semantic-dimension-space-padding-xx-large) var(--inset);
+	margin-block: var(--gap);
+}
+
+.emptyGlyph {
+	inline-size: 3.25rem;
+	block-size: 3.25rem;
+	border-radius: var(--pill);
+}
+
+.emptyGlyph svg {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+}
+
+.emptyCard small {
+	white-space: normal;
+	margin-block-end: var(--space);
+}
+
+.page .segment {
+	display: flex;
+	inline-size: 100%;
+	overflow-x: auto;
+	scrollbar-width: none;
+	padding: var(--semantic-dimension-space-gap-x-small);
+	margin-block-end: var(--inset);
+	border-radius: var(--pill);
+}
+
+.page .segment::-webkit-scrollbar {
+	display: none;
+}
+
+.page .segment button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	flex: 1 0 auto;
+	padding-inline: var(--space);
+	white-space: nowrap;
+	min-block-size: var(--target);
+	border-radius: var(--pill);
+	background: transparent;
+	font-size: 0.875rem;
+}
+
+.page .segment button[aria-pressed="true"] {
+	background: var(--glass-selected);
+	box-shadow: var(--glass-depth);
+}
+
+.page .themeSegment {
+	margin-block-end: var(--space);
+}
+
+.page .approval {
+	display: grid;
+	gap: var(--gap);
+	grid-template-columns: minmax(0, 1fr);
+	padding-block-end: var(--inset);
+	overflow-wrap: anywhere;
+}
+
+.page .approval:has([data-hooty-allow][data-semantic="negative"]) {
+	border-color: var(--semantic-color-border-negative);
+}
+
+.page .approval [data-hooty-mobile-request] {
+	inline-size: 100%;
+	margin: 0;
+	border: none;
+	box-shadow: none;
+	background: transparent;
+	padding-inline: 0;
+}
+
+.approval :is([data-hooty-allow], [data-hooty-refuse]) {
+	min-block-size: var(--target);
+}
+
+.page .approval h2 {
+	margin: 0;
+	padding-inline: 0;
+	color: var(--ink);
+	font-size: 1.0625rem;
+}
+
+/* 独立卡片和容器内的行不再产生多余底线。 */
+.card [data-hooty-mobile-request] {
+	margin-block: 0;
+	padding-inline: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
+.session .row::after,
+.project .row::after,
+.botRow .row::after,
+.row:last-child::after,
+.session:last-child::after,
+.project:last-child::after,
+.botRow:last-child::after,
+.page [data-hooty-mobile-person]::after,
+.page [data-hooty-mobile-inbox]::after,
+.page > .body > [data-hooty-mobile-request]::after,
+.page .approval [data-hooty-mobile-request]::after {
+	display: none;
+}
+
+.page [data-hooty-mobile-person] {
+	margin-block-end: var(--gap);
+}
+
+.page [data-hooty-mobile-inbox] {
+	margin-block-start: var(--gap);
 }
 
 .page :is(a, button):focus-visible {
 	outline: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-focus-ring);
 }
 
-.page :is(a, button):active {
-	opacity: 0.67;
+.page :is(a, button):active:not(:disabled) {
+	transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.page :is(a, button):active:not(:disabled) {
+		transform: none;
+	}
 }
 
 @media (hover: hover) {
-	.page :is(a, button):hover {
+	.page :is(.tile, .notice, .backChip, .new, .cta):hover {
 		box-shadow: var(--glass-float);
 	}
 }
@@ -343,6 +842,7 @@
 	.page,
 	:root[data-hooty-iphone] {
 		--mobile-backdrop: var(--mobile-canvas);
+		--mobile-sheet-bg: var(--mobile-canvas);
 		--glass-light: none;
 		--glass-blur: none;
 		--glass-face: var(--glass-paper);
@@ -351,15 +851,128 @@
 		--glass-edge: var(--glass-hair) solid var(--semantic-color-border-secondary);
 		--glass-highlight: transparent;
 	}
+
+	.page::after {
+		display: none;
+	}
 }
 
-/* 对话、新会话和首页使用同一底色，桌面窗口继续沿用原有主题。 */
-:root[data-hooty-iphone]:has(:is([data-hooty-mobile], [data-coding-session], [data-coding-start-composer])) {
+/* 设置全屏抽屉、底部操作抽屉、菜单与弹窗在 iPhone 壳内共用同一套玻璃材质与中性深色底。
+ * 全屏抽屉覆盖在原页面上方，必须保持不透明底色并叠加匹配晨光氛围，避免底层页面文字透出重叠。 */
+:root[data-hooty-iphone] {
+	[data-me="sheet"],
+	[data-sheet-frame="drawer"] {
+		background: var(--mobile-sheet-bg);
+	}
+
+	[data-coding-drawer] {
+		background: var(--glass-pane);
+		-webkit-backdrop-filter: var(--glass-blur);
+		backdrop-filter: var(--glass-blur);
+	}
+
+	[data-me="sheet"] :is([data-me-shown=""], [data-me-shown="preferences"]) ul[class*="rows_list"] {
+		-webkit-backdrop-filter: var(--glass-blur);
+		backdrop-filter: var(--glass-blur);
+	}
+
+	:is([data-me="sheet"], [data-sheet-frame="drawer"], [role="dialog"], [role="alertdialog"]) {
+		ul[class*="rows_list"] {
+			background: var(--glass-face);
+			border: var(--glass-edge);
+			border-radius: var(--semantic-dimension-radius-large);
+			box-shadow: var(--glass-depth);
+		}
+
+		ul[class*="rows_list"] > li:not(:last-child) {
+			border-color: color-mix(in oklab, var(--semantic-color-text-primary) 9%, transparent);
+		}
+
+		:is([class*="input-module_control"], [class*="text-area-module_textarea"], [class*="search-module_root"]) {
+			background: var(--glass-pane);
+			border: var(--glass-edge);
+		}
+	}
+
+	/* 设置目录内前导图标按语义配彩色玻璃小底块。 */
+	[data-me="sheet"] [data-me-sections] [data-me-section] {
+		--section-accent: var(--semantic-color-text-information);
+	}
+
+	[data-me="sheet"]
+		[data-me-sections]
+		:is(
+			[data-me-section="skills"],
+			[data-me-section="cloud"],
+			[data-me-section="instructions"],
+			[data-me-section="sign-ins"]
+		) {
+		--section-accent: var(--semantic-color-text-positive);
+	}
+
+	[data-me="sheet"]
+		[data-me-sections]
+		:is([data-me-section="bots"], [data-me-section="projects"], [data-me-section="prompts"]) {
+		--section-accent: var(--semantic-color-text-warning);
+	}
+
+	[data-me="sheet"]
+		[data-me-sections]
+		:is([data-me-section="keys"], [data-me-section="advanced"], [data-me-section="external-tools"]) {
+		--section-accent: var(--semantic-color-text-secondary);
+	}
+
+	[data-me="sheet"] [data-me-sections] [data-me-section] > :first-child {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		inline-size: var(--semantic-dimension-size-medium);
+		block-size: var(--semantic-dimension-size-medium);
+		border-radius: var(--semantic-dimension-radius-medium);
+		background: var(--glass-light), color-mix(in oklab, var(--section-accent) 16%, transparent);
+		box-shadow: var(--glass-bevel);
+		color: var(--section-accent);
+	}
+
+	[data-me="sheet"] [data-me-sections] [data-me-section] > :first-child > svg {
+		inline-size: 1.125rem;
+		block-size: 1.125rem;
+	}
+
+	:is(
+			[role="dialog"]:not([data-me="sheet"], [data-sheet-frame="drawer"], [data-coding-drawer]),
+			[role="alertdialog"],
+			[role="menu"],
+			[role="listbox"],
+			[data-things-row-sheet],
+			[data-things-confirm],
+			[data-hooty-bot-dialog]
+		) {
+		background: var(--glass-pane);
+		border: var(--glass-edge);
+		box-shadow: var(--glass-float);
+		-webkit-backdrop-filter: var(--glass-blur);
+		backdrop-filter: var(--glass-blur);
+	}
+
+	[data-things-add-thing] footer[data-narrow] {
+		position: static;
+		margin-inline: 0;
+		padding-inline: 0;
+		background: transparent;
+	}
+}
+
+/* ---------- 全站 iPhone 玻璃材质统一：首页、单聊、群聊、定时任务 ---------- */
+:root[data-hooty-iphone]:has(
+		:is([data-hooty-mobile], [data-coding-session], [data-coding-start-composer], [data-hooty-schedules-page])
+	) {
 	&,
 	body,
 	[data-frame],
 	[data-hooty-mobile],
-	[data-coding-session] {
+	[data-coding-session],
+	[data-hooty-schedules-page] {
 		background: var(--mobile-backdrop);
 	}
 
@@ -375,8 +988,10 @@
 	}
 
 	[data-standalone-phone-bar],
-	[data-composer-field] {
+	[data-composer-field],
+	[data-bot-room] form {
 		background: var(--glass-face);
+		-webkit-backdrop-filter: var(--glass-blur);
 		backdrop-filter: var(--glass-blur);
 	}
 
@@ -385,17 +1000,26 @@
 		box-shadow: var(--hooty-lift);
 	}
 
-	[data-composer-field] {
+	[data-composer-field],
+	[data-bot-room] form {
 		border: var(--glass-edge);
 		box-shadow: var(--glass-float);
 	}
 
-	[data-composer-field]:focus-within {
+	[data-composer-field]:focus-within,
+	[data-bot-room] form:focus-within {
 		outline: var(--glass-hair) solid var(--semantic-color-focus-ring);
 	}
 
-	[data-transcript-user="own"] > :first-child {
+	[data-transcript-user="own"] > :first-child,
+	[data-bot-room] [data-own="true"] [data-selectable] {
 		background: var(--glass-light), color-mix(in oklab, var(--glass-sky) 15%, var(--glass-paper));
+		box-shadow: var(--glass-depth);
+	}
+
+	[data-hooty-schedule] {
+		background: var(--glass-pane);
+		border: var(--glass-edge);
 		box-shadow: var(--glass-depth);
 	}
 }
@@ -403,101 +1027,4 @@
 /* 小于 16px 时 WebKit 聚焦编辑器会自动放大整页。 */
 :root[data-hooty-iphone] [data-frame] :is([data-message], input, textarea) {
 	font-size: max(1rem, 16px);
-}
-
-.shortcuts {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--space);
-}
-.page .shortcuts :is(a, button),
-.card,
-.project,
-.page [data-hooty-mobile-person],
-.page [data-hooty-mobile-inbox],
-.page [data-hooty-mobile-request],
-.page .approval,
-.page .segment {
-	background: var(--glass-pane);
-	border: var(--glass-edge);
-	border-radius: var(--semantic-dimension-radius-large);
-	padding-inline: var(--inset);
-	margin-block: var(--space);
-	box-shadow: var(--glass-depth);
-}
-
-.page .segment {
-	display: flex;
-	inline-size: 100%;
-	overflow-x: auto;
-	padding: var(--semantic-dimension-space-gap-x-small);
-	margin-block-end: var(--inset);
-	border-radius: var(--pill);
-}
-.page .segment button {
-	flex: 1;
-	padding-inline: var(--space);
-	white-space: nowrap;
-	min-block-size: var(--target);
-	border-radius: var(--pill);
-}
-.page .approval {
-	display: grid;
-	gap: var(--gap);
-	grid-template-columns: minmax(0, 1fr);
-	padding-block-end: var(--inset);
-	overflow-wrap: anywhere;
-}
-.page .approval:has([data-hooty-allow][data-semantic="negative"]) {
-	border-color: var(--semantic-color-border-negative);
-}
-.page .approval [data-hooty-mobile-request] {
-	inline-size: 100%;
-	margin: 0;
-	border: none;
-	box-shadow: none;
-	background: transparent;
-	padding-inline: 0;
-}
-.approval :is([data-hooty-allow], [data-hooty-refuse]) {
-	min-block-size: var(--target);
-}
-.page .approval h2 {
-	margin: 0;
-}
-.page .shortcuts :is(a, button) {
-	display: flex;
-	justify-content: flex-start;
-	min-inline-size: 0;
-	font-size: 1rem;
-	white-space: normal;
-	align-items: center;
-	gap: var(--space);
-	min-block-size: calc(var(--target) + var(--inset));
-	font-weight: 600;
-	overflow-wrap: anywhere;
-}
-
-.page .shortcuts button[aria-pressed="true"] {
-	color: var(--semantic-color-text-information);
-	border-color: currentColor;
-}
-
-.page [data-hooty-mobile-tools] {
-	inline-size: 100%;
-	min-block-size: var(--target);
-	justify-content: flex-start;
-	white-space: normal;
-	overflow-wrap: anywhere;
-	text-align: start;
-}
-
-.page [data-hooty-mobile-person] {
-	margin-block-end: var(--semantic-dimension-space-gap-large);
-}
-
-.project .row::after,
-.row:last-child::after,
-.page [data-hooty-mobile-person]::after {
-	display: none;
 }

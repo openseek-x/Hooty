@@ -5,7 +5,7 @@
 // 存下来的仍是 cron 表达式。页面只管填写和展示；频率、时区、权限和数量上限都由服务端再检查一遍。
 
 import { Button, Input, Switch, TextArea } from "@earendil-works/elanor-react";
-import { type FacetSelf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type FacetSelf, idOf, PI_WORKSPACE, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	AddIcon,
@@ -111,17 +111,28 @@ export function registerSchedules(self: FacetSelf): void {
 /** 读 Pi 是什么用的那一项：它的编号。 */
 const PI_INFO = ["info"] as const;
 
-/** 侧栏和手机工作区都从当前账号能看到的事物里找定时任务。 */
-export function useSchedulesTarget() {
+/** 侧栏和手机工作区都从当前账号能看到的事物里找定时任务，区分加载中与不存在避免宫格跳动。 */
+export function useSchedulesState():
+	| { readonly kind: "loading" }
+	| { readonly kind: "absent" }
+	| {
+			readonly kind: "ready";
+			readonly target: { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
+	  } {
 	const hold = useWorkspace(PI_WORKSPACE, PI_INFO);
 	const pi = hold.kind === "ready" && hold.held.data.info.present ? hold.held.data.info.workspace : undefined;
-	// 事物还没列出来时没有可打开的目标，侧边栏保留占位，手机入口等加载完成再显示。
 	const listed = useThings(pi ?? PI_WORKSPACE, { kind: SchedulesKind });
-	const thing =
-		pi === undefined || listed.kind !== "ready"
-			? undefined
-			: listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined);
-	return pi === undefined || thing === undefined ? undefined : ({ kind: "thing", workspace: pi, thing } as const);
+	if (hold.kind === "loading") return { kind: "loading" };
+	if (pi === undefined) return { kind: "absent" };
+	if (listed.kind === "loading") return { kind: "loading" };
+	if (listed.kind !== "ready") return { kind: "absent" };
+	const thing = listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined);
+	return thing === undefined ? { kind: "absent" } : { kind: "ready", target: { kind: "thing", workspace: pi, thing } };
+}
+
+export function useSchedulesTarget() {
+	const state = useSchedulesState();
+	return state.kind === "ready" ? state.target : undefined;
 }
 
 export function SchedulesEntry() {

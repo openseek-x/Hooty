@@ -5,7 +5,15 @@ import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
 import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { BROWSER_SKIP, callAnswer, DESKTOP, owner, PHONE, thingsStore } from "@earendil-works/pi-roam/v1/testing";
-import { historyStatus, matching, requestPlace, sessionDetail, timeOptions } from "../mobile-list.ts";
+import {
+	badgeText,
+	historyStatus,
+	matching,
+	requestPlace,
+	sessionDetail,
+	sessionSubtitle,
+	timeOptions,
+} from "../mobile-list.ts";
 import { css, has, open, q, START } from "./open.ts";
 
 const HOME = "/?app=hooty.ui.mobile";
@@ -60,6 +68,22 @@ it("iPhone 透出原生背景，降低透明度时关闭玻璃反光与模糊", 
 		assert.notEqual(await b.evaluate(css(composer, "backgroundImage")), "none");
 		assert.notEqual(await b.evaluate(css(composer, "backdropFilter")), "none");
 		assert.notEqual(await b.evaluate(css(composer, "boxShadow")), "none");
+		// 设置全屏抽屉保持不透明晨光底（不透出下层页面），分组列表用玻璃质感，降低透明度时一并退回纯实色。
+		await b.back();
+		await b.wait(has(home));
+		await b.click("[data-hooty-mobile-tab=mobileMe]");
+		await b.wait(has("[data-hooty-mobile-settings]"));
+		await b.click("[data-hooty-mobile-settings]");
+		await b.wait(has('[data-me="sheet"] [data-me-sections]'));
+		assert.notEqual(await b.evaluate(css('[data-me="sheet"]', "backgroundColor")), clear);
+		assert.notEqual(await b.evaluate(css('[data-me="sheet"]', "backgroundImage")), "none");
+		assert.notEqual(await b.evaluate(css('[data-me="sheet"] [data-me-sections]', "backgroundImage")), "none");
+		assert.notEqual(await b.evaluate(css('[data-me="sheet"] [data-me-sections]', "backdropFilter")), "none");
+		await transparency("reduce");
+		assert.equal(await b.evaluate(css('[data-me="sheet"]', "backgroundColor")), dark);
+		assert.equal(await b.evaluate(css('[data-me="sheet"]', "backgroundImage")), "none");
+		assert.equal(await b.evaluate(css('[data-me="sheet"] [data-me-sections]', "backdropFilter")), "none");
+		assert.equal(await b.evaluate(css('[data-me="sheet"] [data-me-sections]', "backgroundImage")), "none");
 	} finally {
 		await page.close(context);
 	}
@@ -99,6 +123,14 @@ it("会话摘要能区分未回复、中止、失败与正在运行", () => {
 	assert.equal(sessionDetail("idle", { run: "stopped", answeredAt: 4 }), "mobileStopped");
 	assert.equal(sessionDetail("working", { answeredAt: 4 }), "mobileWorking");
 	assert.equal(sessionDetail("failed", null), "notifyFailed");
+});
+
+it("角标超过 99 显示 99+，项目会话副标题带项目名", () => {
+	assert.equal(badgeText(1), "1");
+	assert.equal(badgeText(99), "99");
+	assert.equal(badgeText(100), "99+");
+	assert.equal(sessionSubtitle(undefined, "已回复"), "已回复");
+	assert.equal(sessionSubtitle("P", "已回复"), "P · 已回复");
 });
 
 for (const size of [PHONE, DESKTOP]) {
@@ -188,6 +220,13 @@ it("手机按项目筛选，归档后能在归档列表恢复同一个会话", {
 		await b.click("[data-hooty-filter=mobileAll]");
 		await b.wait(has(SESSION));
 		await b.click("[data-hooty-mobile-actions]");
+		await b.wait(has("[data-hooty-mobile-sheet]"));
+		await b.settled("[data-hooty-mobile-sheet]");
+		await b.click("[data-hooty-mobile-rename]");
+		await b.wait(has("[data-things-row-rename]"));
+		await b.type("[data-things-row-rename]", "-改名");
+		await b.enter();
+		await b.wait(`${q(`${SESSION} strong`)}?.textContent === "S-改名"`);
 		await b.click("[data-hooty-mobile-move=archive]");
 		await b.wait(`!${q(SESSION)}`);
 		await b.click("[data-hooty-filter=mobileArchive]");
@@ -202,6 +241,59 @@ it("手机按项目筛选，归档后能在归档列表恢复同一个会话", {
 		await page.close(context);
 	}
 });
+
+it(
+	"手机四栏交互：搜索清空与跨栏保留、Bot 独立目录、工作区返回、空收件箱与外观切换",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const page = await open(PHONE);
+		const b = page.browser;
+		try {
+			await page.open(HOME);
+			await b.wait(has(SESSION));
+			// 搜索自动聚焦，切去其他底栏再回来仍保留搜索词，一键清空恢复列表。
+			await b.click("[data-hooty-mobile-search]");
+			await b.wait(has("[data-hooty-mobile-query]"));
+			await b.type("[data-hooty-mobile-query]", "missing");
+			await b.wait(`!${q(SESSION)} && ${has("[data-hooty-mobile-clear]")}`);
+			await b.click("[data-hooty-mobile-tab=mobileInbox]");
+			await b.wait(has("[data-hooty-mobile-inbox-empty]"));
+			// 无待办时可一键跳转已处理记录。
+			await b.click("[data-hooty-mobile-inbox-empty] button");
+			await b.wait(has('[data-hooty-mobile-history][aria-pressed="true"]'));
+			await b.click("[data-hooty-mobile-tab=mobileSessions]");
+			await b.wait(`${q("[data-hooty-mobile-query]")}?.value === "missing"`);
+			await b.click("[data-hooty-mobile-clear]");
+			await b.wait(has(SESSION));
+			await b.click("[data-hooty-mobile-search]");
+			// Bot 分段使用手机独立目录，不混入群聊列表。
+			await b.click("[data-hooty-filter=mobileBots]");
+			await b.wait(has('[data-bot-list="mobile"] [data-bot-chat=hooty]'));
+			assert.equal(await b.evaluate(has("[data-hooty-mobile-rooms]")), false);
+			assert.equal(await b.evaluate(has("[data-hooty-mobile-group]")), false);
+			// 工作区进入快捷面板后可明确返回项目列表。
+			await b.click("[data-hooty-mobile-tab=mobileWork]");
+			await b.wait(has("[data-hooty-mobile-project]"));
+			await b.click("[data-hooty-work=mobileFiles]");
+			await b.wait(has("[data-hooty-work-back]"));
+			await b.click("[data-hooty-work-back]");
+			await b.wait(has("[data-hooty-mobile-project]"));
+			// 我的页个人资料卡直达 profile 分区，外观切换即时生效且不撑宽页面。
+			await b.click("[data-hooty-mobile-tab=mobileMe]");
+			await b.wait(has("[data-hooty-mobile-theme]"));
+			await b.click('[data-hooty-theme-choice="dark"]');
+			await b.wait('document.documentElement.dataset.colorScheme === "dark"');
+			await b.click('[data-hooty-theme-choice="system"]');
+			await b.wait("document.documentElement.dataset.colorScheme === undefined");
+			await b.click("[data-hooty-mobile-person]");
+			await b.wait(has('[data-me-shown="profile"]'));
+			assert.ok(await b.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+			assert.deepEqual(b.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	},
+);
 
 it("手机从 Bot 目录进入主聊天，返回后建群并从群聊列表重新打开", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(PHONE, ["回答"]);

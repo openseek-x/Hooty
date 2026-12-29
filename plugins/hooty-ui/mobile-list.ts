@@ -41,3 +41,13 @@ export function historyStatus(kind: NonNullable<RequestView["outcome"]>["kind"] 
 			return "mobileClosed";
 	}
 }
+
+/** 角标超过 99 时压缩成 99+，避免窄底栏里撑变形。 */
+export function badgeText(count: number): string {
+	return count > 99 ? "99+" : String(count);
+}
+
+/** 会话属于某个项目时在副标题前标出项目名，便于区分同名会话。 */
+export function sessionSubtitle(project: string | undefined, status: string): string {
+	return project ? `${project} · ${status}` : status;
+}

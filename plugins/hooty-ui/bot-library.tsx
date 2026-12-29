@@ -11,6 +11,7 @@ import {
 	GroupIcon,
 	KeyboardArrowDownIcon,
 	Menu,
+	RowNote,
 	SmartToyIcon,
 	useAction,
 	useHeld,
@@ -34,6 +35,7 @@ import { Badge, usePending } from "./bot-inbox.tsx";
 import { PAPER_LIMIT } from "./bot-work.ts";
 import { BOT_LIMIT, type Bot, type BotId, MAIN, type PublicBot, visibleBot } from "./bots.ts";
 import { messages } from "./messages.ts";
+import mobile from "./mobile.module.css";
 import { RoomList } from "./room-list.tsx";
 
 export function useOpen(library: Library) {
@@ -497,6 +499,92 @@ export function BotSettings() {
 	return <BotDirectory at="settings" />;
 }
 
+/** 手机端 Bot 分段：复用个人 Bot 数据，使用手机玻璃卡片排版，不重复渲染群聊和桌面按钮。 */
+export function MobileBots() {
+	const { t } = useMessages(messages);
+	return (
+		<LibraryView withoutWorkspace={<RowNote>{t("mobileNoAccess")}</RowNote>}>
+			{(library, bots) => <MobileBotList library={library} bots={bots} />}
+		</LibraryView>
+	);
+}
+
+function MobileBotList({ library, bots }: { library: Library; bots: Bot[] }) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	const [editing, edit] = useState<Bot>();
+	const { busy, open, error } = useOpen(library);
+	const { byBot, error: inboxError } = usePending();
+	return (
+		<section aria-label={t("botSettings")} data-bot-list="mobile">
+			<div className={mobile.sectionHead}>
+				<h2>{t("botPersonal")}</h2>
+				<Button
+					density="compact"
+					data-bot-settings-new=""
+					hierarchy="secondary"
+					iconStart={<AddIcon />}
+					onClick={() => sheet.open("new")}
+				>
+					{t("botCreate")}
+				</Button>
+			</div>
+			<div className={mobile.card}>
+				{bots.map((item) => (
+					<div className={mobile.botRow} key={item.bot}>
+						<button
+							type="button"
+							className={mobile.row}
+							data-bot-chat={item.bot}
+							disabled={busy}
+							aria-label={`${t("botChat")} · ${item.profile.name}`}
+							onClick={() => void open({ kind: "home", bot: item.bot })}
+						>
+							<span className={mobile.botAvatar}>
+								<BotFace profile={visibleBot(item)} />
+							</span>
+							<span className={mobile.copy}>
+								<span className={mobile.titleRow}>
+									<strong>{item.profile.name}</strong>
+									{item.bot === MAIN && <span className={mobile.pillTag}>{t("botMain")}</span>}
+									{byBot.has(item.bot) && <Badge bot={item.bot} tickets={byBot.get(item.bot)!} />}
+								</span>
+								{item.profile.role && <small>{item.profile.role}</small>}
+							</span>
+							{item.bot === MAIN && <ChevronRightIcon />}
+						</button>
+						{item.bot !== MAIN && (
+							<IconButton
+								aria-label={`${t("botEdit")} · ${item.profile.name}`}
+								data-bot-edit={item.bot}
+								onClick={() => {
+									edit(item);
+									sheet.open("edit");
+								}}
+							>
+								<EditIcon />
+							</IconButton>
+						)}
+					</div>
+				))}
+			</div>
+			<ErrorLine text={error ?? inboxError} />
+			{(sheet.isOpen("new") || sheet.isOpen("edit")) && (
+				<BotEditor
+					library={library}
+					bots={bots}
+					editing={sheet.isOpen("edit") ? editing : undefined}
+					close={sheet.close}
+					saved={() => {
+						if (!sheet.isOpen("new") && !sheet.isOpen("edit")) return;
+						sheet.close();
+					}}
+				/>
+			)}
+		</section>
+	);
+}
+
 export function MobileGroups() {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
@@ -504,8 +592,9 @@ export function MobileGroups() {
 		<>
 			<LibraryView>
 				{(library, bots) => (
-					<>
+					<div className={mobile.sectionAction}>
 						<Button
+							className={mobile.cta}
 							hierarchy="secondary"
 							data-hooty-mobile-group=""
 							iconStart={<GroupIcon />}
@@ -516,7 +605,7 @@ export function MobileGroups() {
 						{sheet.isOpen("room") && (
 							<NewRoom library={library} bots={bots.map(visibleBot)} close={sheet.close} />
 						)}
-					</>
+					</div>
 				)}
 			</LibraryView>
 			<RoomList at="mobile" />
