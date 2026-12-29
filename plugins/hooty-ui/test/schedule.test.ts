@@ -601,6 +601,8 @@ it("两端分别停用和改名，且改名不推迟已到期的任务", async (
 		assert.equal(manual.lastStatus, "fired");
 		assert.equal(manual.nextRunAt, 0);
 		assert.equal(manual.enabled, false);
+		// fired 只说明任务已投递。等本轮结束后再关闭测试宿主。
+		assert.equal((await lastAnswer(manual.lastSession)).text, "hooty-answer");
 	});
 });
 
@@ -805,6 +807,7 @@ it("同一个计划时间只占一次：重复扫描不会触发两次", async (
 	assert.equal(runs.length, 1);
 	assert.equal(runs[0]!.status, "fired");
 	assert.equal(runs[0]!.scheduledFor, at);
+	assert.equal((await lastAnswer(row.lastSession)).text, "hooty-answer");
 });
 
 it("错过就跳过并记 missed；停用后不运行", async () => {

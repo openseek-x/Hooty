@@ -11,10 +11,14 @@ import {
 	type ComposerFooterViewProps,
 	composerPart,
 	MessageFoot,
+	SessionParts,
 	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect } from "react";
 import { approvals } from "./approval.tsx";
+import { BotRail } from "./bot-library.tsx";
+import { paperPart } from "./bot-paper.tsx";
+import { BotPicker } from "./bot-picker.tsx";
 import chat from "./chat.module.css";
 import { StartHint } from "./hint.tsx";
 import { Mark, Working } from "./marks.tsx";
@@ -22,6 +26,7 @@ import { AnswerActions, SentActions } from "./message-actions.tsx";
 import { messages } from "./messages.ts";
 import { ModePicker } from "./mode-picker.tsx";
 import { Notifier, NotifyNudge } from "./notify.tsx";
+import { SessionContent } from "./room-panel.tsx";
 import "./pages.module.css";
 import { hooty } from "./plugin.ts";
 import { preferenceRows } from "./preferences.tsx";
@@ -43,12 +48,23 @@ export default defineFacet((_host, self) => {
 		componentOf(TitleBarView, TitleBar, { replaces: true }),
 		componentOf(RailFootView, RailFoot, { replaces: true }),
 		componentOf(SessionRowMark, RowMark, { replaces: true }),
-		componentOf(SessionHere, SessionShare, { replaces: true }),
+		componentOf(
+			SessionHere,
+			(props) => (
+				<>
+					<SessionShare {...props} />
+					<SessionContent session={props.session} />
+				</>
+			),
+			{ replaces: true },
+		),
 		componentOf(ComposerFooterView, ComposerFooter, { replaces: true }),
 		componentOf(WorkingMark, Working, { replaces: true }),
 		componentOf(SessionMark, Mark, { replaces: true }),
 	]);
+	self.contribute(SessionParts, [paperPart]);
 	self.contribute(CodingRailSections, [
+		{ slot: "body", part: hooty.id("bots"), order: 20, component: BotRail },
 		{ slot: "header", part: hooty.id("rail-head"), order: 0, component: RailHead },
 		// “新会话”下面、搜索上面。
 		{ slot: "header", part: hooty.id("schedules"), order: 1, component: SchedulesEntry },
@@ -60,6 +76,7 @@ export default defineFacet((_host, self) => {
 	searchCards(self);
 	publishCards(self);
 	composerPart(self, { slot: "footer", part: hooty.id("mode"), component: ModePicker });
+	composerPart(self, { slot: "below", part: hooty.id("bot-picker"), component: BotPicker });
 	composerPart(self, { slot: "below", part: hooty.id("start-hint"), component: StartHint });
 	composerPart(self, { slot: "below", part: hooty.id("notify-nudge"), component: NotifyNudge });
 });

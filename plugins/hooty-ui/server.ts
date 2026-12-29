@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { BACK_IN } from "./back-in.ts";
+import { removeBotSession, serveBots } from "./bot-server.ts";
 import {
 	type Choice,
 	CommandApproval,
@@ -68,9 +69,12 @@ export default defineFacet((host, self) => {
 	servePublishing(host);
 	servePublishedPage(host);
 	serveSchedules(host);
+	serveBots(host);
+
 	serveSelections(host, [RecentSessions]);
 	self.contribute(PageHeadScripts, { source: BACK_IN, when: "signedOut" });
 	self.contribute(SessionRemoved, async (session, ctx) => {
+		await removeBotSession(session, ctx);
 		await (await ctx.get(SettingsStore, {})).set({ session, value: "inherit" }, ctx);
 	});
 	host.serve(SettingsStore, (_params, own) => {

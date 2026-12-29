@@ -24,6 +24,8 @@ import {
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useHostedView } from "@earendil-works/pi-roam/v1/web/kit";
 import { useMemo } from "react";
+import { Invite } from "./bot-library.tsx";
+import { SessionBot } from "./bots.ts";
 import { messages } from "./messages.ts";
 import styles from "./shell.module.css";
 
@@ -116,6 +118,8 @@ function ShareButton({ session }: { readonly session: SessionId }) {
 
 /** 上游的共享面板，加上谁正在看（只在打开时才读整份名单）。 */
 function SharePanel({ session, reader }: { readonly session: SessionId; readonly reader: PersonId | undefined }) {
+	const { t } = useMessages(messages);
+	const bot = useHeld(SessionBot, { session }, ["chat", "discussion"] as const);
 	const hold = useHeld(Here, { session }, LIST);
 	const rows = hold.kind === "ready" ? hold.held.data.list.rows : undefined;
 	const here = useMemo(
@@ -125,6 +129,8 @@ function SharePanel({ session, reader }: { readonly session: SessionId; readonly
 	return (
 		<>
 			<ErrorLine text={hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? hold.why : undefined} />
+			{bot.kind === "ready" && !bot.held.data.chat.group && <Invite source={{ session, excerpt: "" }} />}
+			{bot.kind === "ready" && bot.held.data.discussion !== "none" && <p>{t("roomAccess")}</p>}
 			<Share here={here} inSheet workspace={session} />
 		</>
 	);

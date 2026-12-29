@@ -24,6 +24,7 @@ import {
 	RowHeading,
 	RowNote,
 	SettingsIcon,
+	SmartToyIcon,
 	useHeld,
 	useManagedThings,
 	useMessages,
@@ -36,6 +37,7 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { type PreferenceSectionProps, preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { WorkspaceSettingsPane } from "@earendil-works/pi-roam/v1/web/things";
 import { type ReactNode, useMemo } from "react";
+import { BotSettings } from "./bot-library.tsx";
 import { InstructionsSection } from "./instructions-settings.tsx";
 import { McpServers, McpToolsPreview } from "./mcp-settings.tsx";
 import { messages } from "./messages.ts";
@@ -56,6 +58,7 @@ const BACKUP = "pi.backup.backup" as KindName;
 /** 左边多出来的栏目，按这个顺序排。 */
 const SECTIONS = [
 	{ name: "models", title: "models", group: "ai", icon: NeurologyIcon, component: Models },
+	{ name: "bots", title: "botSettings", group: "ai", icon: SmartToyIcon, component: BotSettings },
 	{ name: "instructions", title: "instructions", group: "ai", icon: DescriptionIcon, component: Instructions },
 	{ name: "skills", title: "skills", group: "ai", icon: BuildIcon, component: Skills },
 	{ name: "prompts", title: "prompts", group: "ai", icon: DraftIcon, component: Prompts },

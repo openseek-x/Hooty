@@ -31,6 +31,7 @@ import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { hostNameOf } from "./api/v1/shared/host-name.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
+import { isBotCommand, runBotCommand } from "./bot-command.ts";
 import { ComputerLaunch } from "./computer-launch.ts";
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
 import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
@@ -102,6 +103,9 @@ const USAGE = HOOTY
   list | paths                List instances or show this instance's folders [--json]
   login [--link | --radius]   Sign in locally or through Hooty Cloud
   logout                      Disconnect Hooty Cloud
+  bot login|logout|list|create|run   Personal and group bots [--help]
+  room list|send              List rooms or post as a signed-in member
+  task list|status|stop       Inspect or stop one task [--help]
   config [check]              Show or check configuration [--json]
   apply                       Reload changed plugins
   plugin list | sources       Show plugins or plugin sources [--json]
@@ -337,11 +341,15 @@ type Flags = {
 type StartListen = { readonly port?: number; readonly host?: ListenHost; readonly publicHost?: string };
 
 const computer = new ComputerLaunch("command", COMMAND);
-const { values, positionals } = commandLine();
-if (values.help === true) console.log(USAGE);
-else if (values.version === true)
-	console.log(HOOTY ? `Hooty ${process.env.HOOTY_APP_VERSION}\nEngine ${version()}` : version());
-else await run(positionals, values);
+const args = process.argv.slice(2);
+if (HOOTY && isBotCommand(args)) await runBotCommand(args);
+else {
+	const { values, positionals } = commandLine();
+	if (values.help === true) console.log(USAGE);
+	else if (values.version === true)
+		console.log(HOOTY ? `Hooty ${process.env.HOOTY_APP_VERSION}\nEngine ${version()}` : version());
+	else await run(positionals, values);
+}
 
 /** The command line, parsed; one that names an unknown option is refused. */
 function commandLine() {

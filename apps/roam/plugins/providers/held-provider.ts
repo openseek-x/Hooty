@@ -278,12 +278,18 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProvider>, source: 
 				code.stream(sent, context, retained(sentOptions)),
 			),
 		streamSimple: (model, context, options) => {
-			const asked = retained(options);
+			// A request with private chat material must pass the audience check in afterResponse before
+			// any text or tool call is visible. Keep it out of cache warming and Durable's partial log.
+			const privateTurn = context.messages.some(
+				(m) => m.role === "system" && m.sections?.["hooty-private"] !== undefined,
+			);
+			const asked = privateTurn ? { ...options, cacheRetention: "none" as const } : retained(options);
 			const binding: RequestBinding | undefined = bound ? {} : undefined;
 			const stream = later(model, asked, binding, (code, sent, sentOptions) => {
 				const level = clampThinkingLevel(sent, asked.reasoning ?? "off");
 				return code.streamSimple(sent, context, { ...sentOptions, reasoning: level === "off" ? undefined : level });
 			});
+			if (privateTurn) return lazyStream(model, async () => terminalOnly(stream), undefined, asked.signal);
 			source.sent(stream, { provider: thing, model, messages: context.messages, options: asked, binding });
 			return stream;
 		},
@@ -328,6 +334,10 @@ const UNSENDABLE_TEXT = "A configured key or header holds a character a request 
 
 /** The shortest value taken out of an error text. */
 const SECRET_MIN = 4;
+
+async function* terminalOnly(events: AsyncIterable<AssistantMessageEvent>): AsyncGenerator<AssistantMessageEvent> {
+	for await (const event of events) if (event.type === "done" || event.type === "error") yield event;
+}
 
 /**
  * Request code's events with every value of `secrets` taken out of an error's message: a transport or a server may

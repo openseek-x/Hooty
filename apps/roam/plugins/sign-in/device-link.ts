@@ -7,7 +7,7 @@
 
 import {
 	arr,
-	type Ctx,
+	type Context,
 	contribute,
 	EpochMs,
 	epochNow,
@@ -24,7 +24,14 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { hashToken, matchesHash, newToken, People, PersonsRemoved } from "@earendil-works/pi-roam/v1/server";
+import {
+	hashToken,
+	matchesHash,
+	newToken,
+	People,
+	PersonsRemoved,
+	ServerCommands,
+} from "@earendil-works/pi-roam/v1/server";
 import { asRequested } from "./base-routes.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
@@ -99,6 +106,39 @@ export function serveDeviceLinks(host: FacetHost<PiRoamPrincipal>): void {
 	// A host-lifetime object: the step is there for every removal, whether a link was made since the start or not.
 	contribute(host, signInPlugin.id("link"), (self) => {
 		const links = self.get(DeviceLinks, {});
+		const people = self.get(People, {});
+		const flow = self.get(SignInFlow, {});
+		/** 设备和网页共享一次性链接的核销和身份校验。 */
+		async function issue(person: PersonId, userAgent: string | null, ctx: Context, kind: "device" | "browser") {
+			// A removal took the person since the link was made (their link went with them, unless this post read it first):
+			// no one to sign in.
+			const named = await people.named({ person }, ctx);
+			if (named === null) return null;
+
+			await flow.identify({ provider: LINK, subject: person, person }, ctx);
+			const done = await flow.complete(
+				{
+					provider: LINK,
+					subject: person,
+					name: named.name,
+					makes: "none",
+					label: kind === "device" ? "Hooty CLI" : browserLabel(userAgent),
+					kind,
+				},
+				ctx,
+			);
+			return done.kind === "signed-in" ? done.issued.token : null;
+		}
+
+		self.contribute(ServerCommands, {
+			name: "hooty-device-login",
+			run: async (context, args) => {
+				if (typeof args !== "string") return null;
+				const person = await links.redeem(args, context);
+				if (person === null) return null;
+				return issue(person, null, context, "device");
+			},
+		});
 		self.contribute(PersonsRemoved, async (persons, context) => {
 			await links.forget({ persons: [...persons] }, context);
 		});
@@ -121,7 +161,8 @@ export function serveDeviceLinks(host: FacetHost<PiRoamPrincipal>): void {
 					if (typeof body?.token !== "string") return linkRefused(undefined);
 					const person = await (await ctx.get(DeviceLinks, {})).redeem(body.token, ctx);
 					if (person === null) return linkRefused(await signedInPerson(ctx));
-					return signIn(person, request.headers.get("user-agent"), ctx);
+					const token = await issue(person, request.headers.get("user-agent"), ctx, "browser");
+					return token === null ? linkRefused(await signedInPerson(ctx)) : linkAnswer("/", token);
 				},
 			},
 		});
@@ -152,28 +193,6 @@ export function deviceLinkOrigin(origin: string, hosts: ReadonlySet<string>, hos
 /** A device link at `origin` carrying `token`. */
 export function deviceLinkUrl(origin: string, token: string): string {
 	return `${origin}${LINK_PATH}#${token}`;
-}
-
-/** Signs person `person` in on the browser asking (its `User-Agent` `userAgent`), as the identity the link is theirs. */
-async function signIn(person: PersonId, userAgent: string | null, ctx: Ctx) {
-	// A removal took the person since the link was made (their link went with them, unless this post read it first):
-	// no one to sign in.
-	const named = await (await ctx.get(People, {})).named({ person }, ctx);
-	if (named === null) return linkRefused(await signedInPerson(ctx));
-	const flow = await ctx.get(SignInFlow, {});
-	await flow.identify({ provider: LINK, subject: person, person }, ctx);
-	const done = await flow.complete(
-		{
-			provider: LINK,
-			subject: person,
-			name: named.name,
-			makes: "none",
-			label: browserLabel(userAgent),
-			kind: "browser",
-		},
-		ctx,
-	);
-	return done.kind === "signed-in" ? linkAnswer("/", done.issued.token) : linkRefused(await signedInPerson(ctx));
 }
 
 /** A token's person and secret (`<person>.<secret>`; a secret has no dot), `undefined` for a text that is no token. */

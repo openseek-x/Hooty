@@ -1,0 +1,93 @@
+/* 同一条进度用于对话气泡和讨论群，展开只占用当前消息列。 */
+.card {
+	--gap: var(--semantic-dimension-space-gap-small);
+	--pad: var(--semantic-dimension-space-padding-medium);
+	--soft: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+	min-inline-size: 0;
+	inline-size: 100%;
+	max-inline-size: 100%;
+	box-sizing: border-box;
+	text-align: start;
+	margin-block-start: var(--gap);
+}
+.head,
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--gap);
+	min-inline-size: 0;
+}
+.toggle.toggle {
+	font: inherit;
+	color: var(--soft);
+	max-inline-size: 100%;
+	min-inline-size: 0;
+}
+.names {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-inline-size: 0;
+}
+.count,
+.row small {
+	flex: none;
+	color: var(--soft);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.count {
+	margin-inline-start: var(--gap);
+}
+.card[data-dispatch="done"] .count,
+.details > [data-dispatch-step="done"] small {
+	color: var(--semantic-color-text-positive);
+}
+.card[data-dispatch="failed"] .count,
+.details > [data-dispatch-step="failed"] small {
+	color: var(--semantic-color-text-negative);
+}
+.details {
+	max-block-size: 32dvh;
+	overflow: auto;
+	overscroll-behavior: contain;
+	box-sizing: border-box;
+	margin-block-start: var(--gap);
+	overflow-wrap: anywhere;
+	white-space: normal;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	border-radius: var(--semantic-dimension-radius-medium);
+	border: 1px solid var(--semantic-color-border-secondary);
+	padding: var(--pad);
+	gap: var(--pad);
+}
+.details > div + div {
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	padding-block-start: var(--pad);
+}
+.details strong {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.row > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+.row > span {
+	color: var(--soft);
+}
+.row small {
+	margin-inline-start: auto;
+}
+.details p {
+	white-space: pre-wrap;
+	user-select: text;
+	-webkit-user-select: text;
+	margin: var(--gap) 0 0;
+	line-height: 1.6;
+}

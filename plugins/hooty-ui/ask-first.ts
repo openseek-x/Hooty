@@ -38,8 +38,8 @@ export type Step = {
 };
 
 /** 这一步问过什么：哪个请求，人看到的是什么。 */
-type Asked = { readonly request: RequestId; readonly command: string };
-const ASKED = hooty.id("asked");
+export type Asked = { readonly request: RequestId; readonly command: string };
+export const ASKED = hooty.id("asked");
 
 /** `steps` 逐个看这次调用归不归自己管。 */
 export function askFirst(session: SessionId, steps: readonly ((name: string, args: Args) => Step | undefined)[]) {

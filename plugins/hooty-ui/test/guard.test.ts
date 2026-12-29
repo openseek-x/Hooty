@@ -12,6 +12,7 @@ import {
 	type FolderPath,
 	idOf,
 	type JsonObject,
+	type JsonValue,
 	type PiRoamPrincipal,
 	Request,
 	RequestInbox,
@@ -24,7 +25,8 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import {
@@ -175,8 +177,8 @@ async function setMode(mode: Mode): Promise<void> {
 }
 
 /** 一个会话，它的模型先调用工具 `tool`，再回答 “Done.”。 */
-async function sessionCalling(tool: string, args: JsonObject): Promise<SessionId> {
-	const script = [callAnswer(tool, args), "Done."];
+async function sessionCalling(tool: string, args: JsonObject, next: string[] = []): Promise<SessionId> {
+	const script = [callAnswer(tool, args), "Done.", ...next];
 	const provider = await testModelProvider(t, { workspace: home, by: owner, script }, context);
 	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 	return asServer(async (ctx) => {
@@ -371,4 +373,135 @@ it("成员不能改会话模式，会话进程只能读取自己那一档", asyn
 		as(guest, async (ctx) => (await ctx.get(SessionMode, { session })).setMode({ mode: "off" }, ctx)),
 	);
 	assert.equal(await effective(session), "read-only");
+});
+
+async function signedCommand() {
+	const { token } = await (await t.host.get(SignIns, {}, context)).issue(
+		{ person: owner.person, name: owner.name, kind: "device", provider: "test", subject: owner.person, label: "CLI" },
+		context,
+	);
+	return async (op: string, args: Record<string, JsonValue>) => {
+		const cli = (await t.host.registry(ServerCommands, context)).value.get("hooty-bot")!;
+		return (await cli.run(context, { token, request: { op, ...args } })) as {
+			ok: boolean;
+			taskId: string;
+			state: string;
+			result: string;
+			tasks: { taskId: string; state: string }[];
+		};
+	};
+}
+
+it("CLI 审批跨重启保留原任务，拒绝后不再执行该命令", async () => {
+	const call = await signedCommand();
+	const session = await sessionCalling("bash", { command: "rm checked.txt" });
+	await put("checked.txt");
+	const input = { session, text: "测试审批", requestId: "approval" };
+	const job = await call("bot run", input);
+	assert.ok(job.taskId, JSON.stringify(job));
+	const { request } = await question();
+	const status = () => call("task status", { task: job.taskId });
+	assert.equal((await status()).state, "waiting_approval");
+	t = await t.restart(context);
+	assert.deepEqual(await call("bot run", input), job);
+	assert.equal((await status()).state, "waiting_approval");
+	await as(owner, async (ctx) => (await ctx.get(Request, { request })).decline!({}, ctx));
+	assert.match(lastToolResult(await answerIn(session)), /declined/);
+	assert.equal(there("checked.txt"), true);
+	assert.equal((await status()).result, "Done.");
+});
+
+it("CLI 只停止指定输入，不打断同一会话等待审批的上一项", async () => {
+	const call = await signedCommand();
+	const session = await sessionCalling("bash", { command: "rm keep.txt" });
+	await put("keep.txt");
+	const job = await call("bot run", { session, text: "等待批准", requestId: "a" });
+	const { request } = await question();
+	const queued = await call("bot run", { session, text: "待排队", requestId: "b" });
+	const stop = { task: queued.taskId, requestId: "stop-b" };
+	const second = await call("task stop", stop);
+	assert.equal(second.state, "stopped", JSON.stringify(second));
+	assert.deepEqual(await call("task stop", stop), second);
+	assert.equal((await call("task status", { task: job.taskId })).state, "waiting_approval");
+	await as(owner, async (ctx) => (await ctx.get(Request, { request })).decline!({}, ctx));
+	await answerIn(session);
+	assert.ok(there("keep.txt"));
+	assert.equal((await call("task status", { task: queued.taskId })).state, "stopped");
+});
+
+it("CLI 停止待审批的任务后撤回对应审批且不再执行", async () => {
+	const call = await signedCommand();
+	const session = await sessionCalling("bash", { command: "rm untouched.txt" });
+	await put("untouched.txt");
+	const { taskId: task } = await call("bot run", { session, text: "等待", requestId: "wait" });
+	await question();
+	const result = await call("task stop", { task, requestId: "stop" });
+	assert.ok(["stopping", "stopped"].includes(result.state), JSON.stringify(result));
+	await as(owner, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		const watching = await inbox.revision.watch(ctx);
+		try {
+			for (;;) {
+				const rev = inbox.revision.value;
+				if ((await inbox.actionablePage({ limit: 10 }, ctx)).rows.length === 0) break;
+				await until(inbox.revision, (r) => r !== rev, within("关闭审批", ctx));
+			}
+		} finally {
+			await watching.stop();
+		}
+	});
+	assert.equal((await call("task status", { task })).state, "stopped");
+	assert.ok(there("untouched.txt"));
+});
+
+it("CLI 连续排队后停止第三项，第二项的审批和执行保持独立", async () => {
+	const call = await signedCommand();
+	const args = { command: "echo check" };
+	const session = await sessionCalling("bash", args, [callAnswer("bash", args), "Second.", "Third."]);
+	await choose(session, "all");
+	const start = (requestId: string) => call("bot run", { session, text: requestId, requestId });
+	const one = await start("one");
+	const first = await question();
+	const two = await start("two"),
+		three = await start("three");
+	assert.ok(one.taskId && two.taskId && three.taskId && two.taskId !== three.taskId);
+	const status = (job: typeof one) => call("task status", { task: job.taskId });
+	assert.equal((await status(three)).state, "queued");
+	t = await t.restart(context);
+	await as(owner, async (ctx) => (await ctx.get(Request, { request: first.request })).decline!({}, ctx));
+	await answerIn(session);
+	const second = await question();
+	assert.notEqual(first.request, second.request);
+	assert.equal((await status(two)).state, "waiting_approval");
+	await call("task stop", { task: three.taskId, requestId: "stop-3" });
+	assert.equal((await status(two)).state, "waiting_approval");
+	assert.equal((await status(three)).state, "stopped");
+	assert.equal((await question()).request, second.request);
+	await as(owner, async (ctx) => {
+		const chat = withTicks(await mainOf(session, ctx), "read")!;
+		await (await ctx.get(Request, { request: second.request })).decline!({}, ctx);
+		await until(
+			chat.view,
+			(v) => (v as ConversationView | null)?.entries.some((e) => textOf(e, "assistant") === "Second.") ?? false,
+			within("第二项答复", ctx),
+		);
+	});
+	assert.equal((await status(two)).result, "Second.");
+});
+
+it("CLI 停止当前审批后继续下一项，列表和详情同步", async () => {
+	const call = await signedCommand();
+	const session = await sessionCalling("bash", { command: "echo check" });
+	await choose(session, "all");
+	const first = await call("bot run", { session, text: "首条", requestId: "first" });
+	await question();
+	const next = await call("bot run", { session, text: "后续", requestId: "later" });
+	const listing = async () => (await call("task list", { session })).tasks;
+	assert.equal((await listing()).find((r) => r.taskId === first.taskId)?.state, "waiting_approval");
+	const stop = await call("task stop", { task: first.taskId, requestId: "stop" });
+	assert.ok(["stopped", "stopping"].includes(stop.state));
+	await answerIn(session);
+	assert.equal((await call("task status", { task: next.taskId })).result, "Done.");
+	assert.equal((await call("task status", { task: first.taskId })).state, "stopped");
+	assert.equal((await listing()).find((r) => r.taskId === next.taskId)?.state, "succeeded");
 });

@@ -26,6 +26,7 @@ const idsIn = (page: Page, workspace: WorkspaceId, kind: string) =>
 	);
 
 const section = (name: string) => `[data-me-section=${name}]`;
+const sectionNames = `[...document.querySelectorAll("[data-me-section]")].map((e) => e.dataset.meSection)`;
 const shown = (name: string) => `[data-me-shown=${name}]`;
 const NOTE = "[data-hooty-note]";
 const BACK = "[data-hooty-settings-back]";
@@ -75,24 +76,22 @@ it("电脑：齿轮打开弹窗，各栏都在，说明写了就存、只有一�
 		await b.wait(`${has(shown("models"))} && ${has("[data-providers-model-trigger]")}`);
 
 		// 上游自己的栏目还在，Hooty 的排在它们和“登录与安全”之间。
-		assert.deepEqual(
-			await b.evaluate(`[...document.querySelectorAll("[data-me-section]")].map((e)=>e.dataset.meSection)`),
-			[
-				"profile",
-				"preferences",
-				"keys",
-				"models",
-				"instructions",
-				"skills",
-				"prompts",
-				"external-tools",
-				"projects",
-				"cloud",
-				"advanced",
-				"another-device",
-				"sign-ins",
-			],
-		);
+		assert.deepEqual(await b.evaluate(sectionNames), [
+			"profile",
+			"preferences",
+			"keys",
+			"models",
+			"bots",
+			"instructions",
+			"skills",
+			"prompts",
+			"external-tools",
+			"projects",
+			"cloud",
+			"advanced",
+			"another-device",
+			"sign-ins",
+		]);
 
 		// Ultra 暂不开放，普通 Google 和 Vertex 仍可添加。
 		// 已有的服务画出来会把“添加”往下推，等它出来再点，不然会点空。
@@ -396,6 +395,7 @@ it(
 			await b.wait(`${q("[data-hooty-agents-preview]")}.textContent.includes("HOOTY_AGENTS_PREVIEW_OK")`);
 
 			// 导航搜索过滤，清空后恢复全部栏目。
+			const beforeSearch = await b.evaluate(sectionNames);
 			await b.type("[data-me-search]", "MCP");
 			await b.wait(
 				`document.querySelectorAll("[data-me-section]").length === 1 && ${has(section("external-tools"))}`,
@@ -413,7 +413,8 @@ it(
 				code: "Backspace",
 				windowsVirtualKeyCode: 8,
 			});
-			await b.wait(`document.querySelectorAll("[data-me-section]").length === 13`);
+			await b.wait(has(section("bots")));
+			assert.deepEqual(await b.evaluate(sectionNames), beforeSearch);
 
 			assert.deepEqual(b.errors, []);
 		} finally {
