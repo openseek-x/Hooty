@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:HOOTY_RUNNER -ne 'github-hosted' -or !$IsWindows) {
   throw 'Only for disposable GitHub-hosted Windows runners'
 }
-$release = $env:GITHUB_REF -eq 'refs/heads/main' -and $env:GITHUB_EVENT_NAME -in 'push','workflow_dispatch'
+$release = $env:GITHUB_REF -eq 'refs/heads/main' -and $env:GITHUB_EVENT_NAME -in 'push','workflow_dispatch' -and $env:HOOTY_MAC_ONLY -ne 'true'
 $variant = if ($release) { 'public' } else { 'dev' }
 $tools = Join-Path $PSScriptRoot '..\Package'
 . "$tools\variant.ps1"

@@ -58,7 +58,9 @@ case "$*" in
   "release create v0.1.2 "*) [[ ! -f public ]] && touch draft ;;
   "release upload v0.1.2 "*)
     [[ -f draft && -z "$UPLOAD_FAIL" ]] || exit 1
-    mkdir -p assets; cp "$4" "$5" "$6" "$7" assets/
+    mkdir -p assets; cp "$4" "$5" assets/
+    if [[ "$6" != "-R" ]]; then cp "$6" "$7" assets/; fi
+    if [[ -n "$EXTRA" ]]; then cp "$4" assets/unexpected.msixbundle; fi
     if [[ -n "$DAMAGED" ]]; then echo changed >>"assets/$(basename "$6")"; fi ;;
   "release edit v0.1.2 "*) mv draft public ;;
   "release download v0.1.2 "*)
@@ -219,6 +221,37 @@ it("stops on an unknown release state, missing assets, bad signatures or a misma
 			/release (create|edit|upload|delete-asset)/,
 		);
 	}
+});
+
+it("单发 Mac 只公开 DMG 和更新源，修复频道时不覆盖已公开的文件", (t) => {
+	const run = channel(t);
+	const scope = { DESKTOP_RELEASE: "mac-only" };
+	const failed = run({ ...scope, FEED_FAIL: "1" });
+	assert.equal(failed.status, 1);
+	assert.match(
+		failed.actions,
+		/release upload v0\.1\.2 .*\.dmg .*appcast\.xml -R/,
+	);
+	assert.doesNotMatch(failed.actions, /msixbundle/);
+	assert.match(failed.actions, /release edit v0\.1\.2 .*--draft=false/);
+	const retry = run({ ...scope, REBUILD: "202612270945" });
+	assert.equal(retry.status, 0, retry.stderr);
+	assert.doesNotMatch(
+		retry.actions,
+		/release (create|edit|upload|delete-asset) v/,
+	);
+	assert.match(retry.served(), /edSignature="original"/);
+});
+
+it("未知发布范围或 Mac 草稿混入测试包时停止发布", (t) => {
+	const run = channel(t);
+	const invalid = run({ DESKTOP_RELEASE: "other" });
+	assert.equal(invalid.status, 1);
+	assert.equal(invalid.actions, "");
+	const extra = run({ DESKTOP_RELEASE: "mac-only", EXTRA: "1" });
+	assert.equal(extra.status, 1);
+	assert.match(extra.stderr, /unexpected assets/);
+	assert.doesNotMatch(extra.actions, /release edit|release upload mac/);
 });
 
 it("任一 Windows 安装包上传不完整或摘要不符时不公开草稿，也不更新 Mac 频道", (t) => {

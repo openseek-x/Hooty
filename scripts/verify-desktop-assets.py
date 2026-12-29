@@ -9,15 +9,16 @@ from xml.etree import ElementTree
 
 
 def verify(folder, variant, version, package_version):
-    if variant not in ("dev", "public") or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    if variant not in ("dev", "mac-only", "public") or not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Invalid variant or version")
-    public = variant == "public"
-    publisher = os.environ["WINDOWS_PUBLISHER"] if public else "CN=Hooty CI"
-    if not publisher or (public and publisher == "CN=Hooty CI"):
+    windows_public = variant == "public"
+    publisher = os.environ["WINDOWS_PUBLISHER"] if windows_public else "CN=Hooty CI"
+    if not publisher or (windows_public and publisher == "CN=Hooty CI"):
         raise ValueError("Invalid Windows publisher")
-    package = "Hooty.Desktop" if public else "Hooty.DesktopDev"
-    prefix = f"Hooty-{version}" if public else f"Hooty-Dev-{version}"
-    assets = {f"{prefix}.dmg": None}
+    package = "Hooty.Desktop" if windows_public else "Hooty.DesktopDev"
+    prefix = f"Hooty-{version}" if windows_public else f"Hooty-Dev-{version}"
+    dmg = f"Hooty-Dev-{version}.dmg" if variant == "dev" else f"Hooty-{version}.dmg"
+    assets = {dmg: None}
     for arch in ("arm64", "x64"):
         assets[f"{prefix}-windows-{arch}.msixbundle"] = arch
     if {p.name for p in folder.iterdir()} != set(assets) | {f"{a}.sha256" for a in assets}:

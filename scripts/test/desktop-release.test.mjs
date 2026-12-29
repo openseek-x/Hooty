@@ -18,7 +18,7 @@ it("桌面版本只递增一次，恢复同一提交时复用标签，UTC 月日
 		join(dir, "git"),
 		`#!/bin/bash
 case "$1" in
-	tag) echo v1.20.100 ;;
+	tag) echo "$LAST_TAG" ;;
 	rev-parse) if [[ "$2" == HEAD ]]; then echo "$TEST_HEAD"; else echo tagged; fi ;;
 	log) echo 202609080009 ;;
 	*) exit 1 ;;
@@ -26,19 +26,29 @@ esac
 `,
 		{ mode: 0o700 },
 	);
-	for (const [commit, version] of [
-		["next", "2.0.0"],
-		["tagged", "1.20.100"],
+	for (const [tag, commit, version, scope] of [
+		["v1.20.100", "next", "2.0.0", "public"],
+		["v1.20.100", "tagged", "1.20.100", "public"],
+		["v0.0.7", "next", "0.0.8", "mac-only"],
+		["v0.0.8", "tagged", "0.0.8", "mac-only"],
+		["v0.0.8", "next", "0.0.9", "public"],
 	]) {
 		const output = execFileSync(
 			"bash",
 			[join(import.meta.dirname, "../desktop-version.sh")],
 			{
-				env: { PATH: `${dir}:${process.env.PATH}`, TEST_HEAD: commit },
+				env: {
+					PATH: `${dir}:${process.env.PATH}`,
+					TEST_HEAD: commit,
+					LAST_TAG: tag,
+				},
 				encoding: "utf8",
 			},
 		);
-		assert.equal(output, `short=${version}\nmsix=2026.908.9.0\n`);
+		assert.equal(
+			output,
+			`short=${version}\nmsix=2026.908.9.0\nrelease=${scope}\n`,
+		);
 	}
 });
 
@@ -50,16 +60,16 @@ function release(t, variant) {
 	mkdirSync(join(dir, "AppxMetadata"));
 	writeFileSync(join(dir, "AppxSignature.p7x"), "fixture");
 	writeFileSync(join(dir, "app.msix"), "app");
-	const prefix = variant === "dev" ? "Hooty-Dev" : "Hooty";
-	const publisher = variant === "dev" ? "CN=Hooty CI" : "CN=Example";
-	const id = variant === "dev" ? "Hooty.DesktopDev" : "Hooty.Desktop";
+	const prefix = variant === "public" ? "Hooty" : "Hooty-Dev";
+	const publisher = variant === "public" ? "CN=Example" : "CN=Hooty CI";
+	const id = variant === "public" ? "Hooty.Desktop" : "Hooty.DesktopDev";
 	const msix = "2026.908.9.0";
 	function add(name, data) {
 		const hash = createHash("sha256").update(data).digest("hex");
 		writeFileSync(join(assets, name), data);
 		writeFileSync(join(assets, `${name}.sha256`), `${hash}  ${name}\n`);
 	}
-	const dmg = `${prefix}-2.0.0.dmg`;
+	const dmg = variant === "dev" ? "Hooty-Dev-2.0.0.dmg" : "Hooty-2.0.0.dmg";
 	add(dmg, "image");
 	function bundle(name, arch = name, subject = publisher) {
 		const manifest = "AppxMetadata/AppxBundleManifest.xml";
@@ -107,6 +117,19 @@ it("开发包必须双架构齐全，包内架构、版本和 SHA-256 均与本�
 	assert.match(check().stderr, /Unexpected bundle/);
 	bundle("arm64");
 	assert.match(check("2026.908.10.0").stderr, /Unexpected bundle/);
+	const result = check();
+	assert.equal(result.status, 0, result.stderr);
+	writeFileSync(dmg, "modified");
+	assert.match(check().stderr, /checksum/);
+});
+
+it("只发 Mac 时仍须验证两个 Windows 开发包和正式 DMG 的摘要", (t) => {
+	const { bundle, check, dmg } = release(t, "mac-only");
+	bundle("arm64");
+	assert.match(check().stderr, /Expected exactly/);
+	bundle("x64", "x64", "CN=Example");
+	assert.match(check().stderr, /Unexpected bundle/);
+	bundle("x64");
 	const result = check();
 	assert.equal(result.status, 0, result.stderr);
 	writeFileSync(dmg, "modified");

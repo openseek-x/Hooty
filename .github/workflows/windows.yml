@@ -9,6 +9,9 @@ on:
       msix:
         type: string
         required: true
+      mac_only:
+        type: boolean
+        required: true
     secrets:
       WINDOWS_PFX_BASE64:
         required: false
@@ -65,6 +68,7 @@ jobs:
       - name: 签名并验证安装、启动、升级和卸载
         env:
           HOOTY_RUNNER: ${{ runner.environment }}
+          HOOTY_MAC_ONLY: ${{ inputs.mac_only }}
           WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}

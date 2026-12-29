@@ -24,7 +24,9 @@ ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，A
 
 演练在每台 Windows 测试机上单独生成临时证书，只在本次机器上信任。用同一构建生成两个包版本，验证安装、打开窗口、覆盖升级、卸载及实例文件保留。测试包没有公开信任，不能用作正式发行包。
 
-正式发布前，在 GitHub Actions 的 Secrets 配置 `WINDOWS_PFX_BASE64`（含私钥的代码签名 PFX 文件的 Base64）和 `WINDOWS_PFX_PASSWORD`，在 Variables 配置 `WINDOWS_PUBLISHER`，与证书 Subject 完全一致。沿用 Mac 的 `MAC_SPARKLE_PUBLIC_KEY` 和 `SPARKLE_PRIVATE_KEY`。不要提交证书或密码。
+**0.0.8 仅正式发布 Mac**。这个版本在 `main` 上也使用 Windows 开发版身份，执行两个架构的全部测试。核对正式 DMG 和两个开发包后，只向 Release 上传 DMG 和签名的 `appcast.xml`。Windows 测试包只保留在 Actions。重跑同一版本仍按此范围执行。
+
+后续版本恢复联合发布。正式发布 Windows 前，在 GitHub Actions 的 Secrets 配置 `WINDOWS_PFX_BASE64`（含私钥的代码签名 PFX 文件的 Base64）和 `WINDOWS_PFX_PASSWORD`，在 Variables 配置 `WINDOWS_PUBLISHER`，与证书 Subject 完全一致。沿用 Mac 的 `MAC_SPARKLE_PUBLIC_KEY` 和 `SPARKLE_PRIVATE_KEY`。不要提交证书或密码。
 
 只有 `main` 推送或在 `main` 手动运行才走正式路径。缺证书、发布者不符、系统不信任签名或缺时间戳都会阻断联合发布。正式构建只签当前版本，在干净机器上安装、启动和卸载。全部检查通过后再向同一个 GitHub Release 草稿上传 `Hooty-<版本>.dmg`、两个 `Hooty-<版本>-windows-<架构>.msixbundle` 和 `appcast.xml`。核对四份摘要后公开，再更新 Mac 频道。Windows 用户下载对应架构的包手动升级。
 

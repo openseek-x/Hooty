@@ -1,4 +1,4 @@
-# 一个提交、一个版本。仅主分支在三个安装包全部验证后可以写 Release 和 mac 更新源。
+# 一个提交、一个版本。三端全部通过后，仅主分支可以按该版本的发布范围写 Release 和 mac 更新源。
 name: Hooty 桌面构建与发布
 
 on:
@@ -25,6 +25,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.short }}
       msix: ${{ steps.version.outputs.msix }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -39,9 +40,10 @@ jobs:
     with:
       version: ${{ needs.plan.outputs.version }}
       msix: ${{ needs.plan.outputs.msix }}
+      mac_only: ${{ needs.plan.outputs.release == 'mac-only' }}
     secrets:
-      WINDOWS_PFX_BASE64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.WINDOWS_PFX_BASE64 || '' }}
-      WINDOWS_PFX_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.WINDOWS_PFX_PASSWORD || '' }}
+      WINDOWS_PFX_BASE64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.release == 'public' && secrets.WINDOWS_PFX_BASE64 || '' }}
+      WINDOWS_PFX_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.release == 'public' && secrets.WINDOWS_PFX_PASSWORD || '' }}
 
   verify:
     runs-on: macos-26
@@ -185,6 +187,7 @@ jobs:
     timeout-minutes: 45
     env:
       VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+      DESKTOP_RELEASE: ${{ needs.plan.outputs.release }}
       VERSION: ${{ needs.plan.outputs.version }}
       MSIX_VERSION: ${{ needs.plan.outputs.msix }}
       PI_VARIANT: public
@@ -205,14 +208,14 @@ jobs:
       - name: 复核正式安装包并生成更新说明
         run: |
           set -euo pipefail
-          python3 -I scripts/verify-desktop-assets.py "$RUNNER_TEMP/assets" public "$VERSION" "$MSIX_VERSION"
+          python3 -I scripts/verify-desktop-assets.py "$RUNNER_TEMP/assets" "$DESKTOP_RELEASE" "$VERSION" "$MSIX_VERSION"
           notes="$RUNNER_TEMP/notes.md"
           if [[ -s ".github/release-notes/v$VERSION.md" ]]; then
             cp ".github/release-notes/v$VERSION.md" "$notes"
           else
             printf '## Hooty %s\n' "$VERSION" >"$notes"
           fi
-      - name: 发布同一版本的三个安装包，再更新 Sparkle
+      - name: 只发布本版本的正式安装包，再更新 Sparkle
         working-directory: apps/roam-mac
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -225,7 +228,9 @@ jobs:
             "https://github.com/${MAC_REPO}/releases/download/v${VERSION}/" "$folder" "$RUNNER_TEMP/notes.md"
           if [ -d "$folder" ]; then
             test "$(cat "$folder/version")" = "$VERSION"
-            cp "$RUNNER_TEMP/assets/Hooty-$VERSION-windows-"{x64,arm64}.msixbundle "$folder/"
+            if [[ "$DESKTOP_RELEASE" == public ]]; then
+              cp "$RUNNER_TEMP/assets/Hooty-$VERSION-windows-"{x64,arm64}.msixbundle "$folder/"
+            fi
             SPARKLE_BIN="$bin" ./scripts/publish-github.sh "$folder" mac "$MAC_REPO" "$MAC_FEED_URL" "$RUNNER_TEMP/notes.md"
           else
             echo "频道已经是最新构建，本次没有发布"

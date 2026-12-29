@@ -16,3 +16,10 @@ apps/roam-mac/scripts/next-version.sh "$version" >/dev/null
 minute="$(TZ=UTC git log -1 --format=%cd --date='format-local:%Y%m%d%H%M')"
 printf 'short=%s\n' "$version"
 printf 'msix=%s.%d.%d.0\n' "${minute:0:4}" "$((10#${minute:4:4}))" "$((10#${minute:8:4}))"
+
+# 0.0.8 只正式发布 Mac，Windows 保留双架构实装演练。其他版本缺证书时仍阻断联合发布。
+if [[ "$version" == 0.0.8 ]]; then
+  echo 'release=mac-only'
+else
+  echo 'release=public'
+fi

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 三端安装包和签名过的 appcast 共同组成一次发布。先检查草稿中的四份文件，再公开版本并更新 Mac 更新源。
+# 按计划只上传正式安装包和签名过的 appcast。先核对草稿，再公开版本并更新 Mac 更新源。
 # 重跑已经公开的版本只允许修复更新源，不能用重新构建的文件覆盖原件。
 # The checked commit must still be main. Resuming a public release needs SPARKLE_BIN and SPARKLE_PRIVATE_KEY
 # for sign_update --verify, just as in appcast-github.sh. Never move an existing tag.
@@ -51,9 +51,15 @@ done <"$folder/upload"
 [ "${#upload[@]}" = 2 ] && [ "${upload[1]}" = appcast.xml ] || fail "expected one DMG and appcast.xml"
 dmg="${upload[0]}"
 [[ "$dmg" == "Hooty-$short.dmg" ]] || fail "unexpected DMG $dmg"
-windows=("Hooty-$short-windows-x64.msixbundle" "Hooty-$short-windows-arm64.msixbundle")
-for name in "${windows[@]}"; do
-	[ -s "$folder/$name" ] || fail "missing Windows asset: $name"
+case "${DESKTOP_RELEASE-public}" in
+	public) upload+=("Hooty-$short-windows-x64.msixbundle" "Hooty-$short-windows-arm64.msixbundle") ;;
+	mac-only) ;;
+	*) fail "unknown desktop release scope" ;;
+esac
+files=()
+for name in "${upload[@]}"; do
+	[ -s "$folder/$name" ] || fail "missing release asset: $name"
+	files+=("$folder/$name")
 done
 
 # 仅检查服务器上已完成上传的文件。草稿必须和本次构建逐项相同，公开版本在重跑时保留原件。
@@ -61,7 +67,7 @@ check_assets() {
 	local state="$1" assets name digest
 	assets="$(gh release view "$version_tag" -R "$repo" --json assets -q '.assets[] | select(.state == "uploaded") | [.name, .digest] | @tsv')" ||
 		fail "cannot inspect assets for $version_tag"
-	for name in "$dmg" appcast.xml "${windows[@]}"; do
+	for name in "${upload[@]}"; do
 		digest="$(awk -F '\t' -v name="$name" '$1 == name {print $2}' <<<"$assets")"
 		[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "missing uploaded asset: $name"
 		if [[ "$state" == draft ]]; then
@@ -70,7 +76,7 @@ check_assets() {
 			[[ "$digest" == "sha256:${actual%% *}" ]] || fail "wrong draft digest: $name"
 		fi
 	done
-	[[ "$(wc -l <<<"$assets")" -eq 4 ]] || fail "unexpected assets for $version_tag"
+	[[ "$(wc -l <<<"$assets")" -eq ${#upload[@]} ]] || fail "unexpected assets for $version_tag"
 }
 appcast="$folder/appcast.xml"
 read_item() {
@@ -101,7 +107,7 @@ if ! draft="$(gh release view "$version_tag" -R "$repo" --json isDraft -q .isDra
 fi
 
 if [ "$draft" = true ]; then
-	gh release upload "$version_tag" "$folder/$dmg" "$appcast" "$folder/${windows[0]}" "$folder/${windows[1]}" -R "$repo" --clobber >/dev/null ||
+	gh release upload "$version_tag" "${files[@]}" -R "$repo" --clobber >/dev/null ||
 		fail "cannot upload the draft assets to $version_tag"
 	check_assets draft
 	bash "$(dirname "$0")/verify-release-source.sh"
