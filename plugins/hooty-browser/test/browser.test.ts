@@ -1462,9 +1462,16 @@ it(
 					x: start - 80 - 6 * Math.min(step, 36 - step),
 					y,
 				});
+				// 等面板的 ResizeObserver 处理本帧尺寸，再采样绘制前的高度。
 				const picture = await b.evaluate<{ width: number; height: number }>(
-					`(() => { const c = document.querySelector('${canvas}');
-					return { width: c.width, height: c.getBoundingClientRect().height }; })()`,
+					`new Promise(resolve => {
+						const c = document.querySelector('${canvas}');
+						const observer = new ResizeObserver(() => {
+							observer.disconnect();
+							resolve({ width: c.width, height: c.getBoundingClientRect().height });
+						});
+						observer.observe(c.parentElement);
+					})`,
 				);
 				widths.add(picture.width);
 				assert.ok(Math.abs(picture.height - before.height) < 2);
