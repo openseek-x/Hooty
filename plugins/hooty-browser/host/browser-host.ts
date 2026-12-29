@@ -2077,6 +2077,7 @@ export class BrowserHost {
 			entries?: unknown[];
 			currentIndex?: number;
 		}>(tab, "Page.getNavigationHistory");
+		if (revision !== tab.documentRev || tab.closed) return;
 		const entries = Array.isArray(history.entries) ? history.entries : [];
 		const index =
 			typeof history.currentIndex === "number" ? history.currentIndex : 0;
@@ -2268,6 +2269,16 @@ export class BrowserHost {
 		);
 	}
 
+	#finishLoad(tab: TabRuntime): void {
+		tab.loading = false;
+		tab.skipLoad = false;
+		this.#resumeScreencast(tab);
+		// 关闭或连续跳转可能销毁旧页面的执行上下文。
+		void this.#refreshMeta(tab)
+			.then(() => this.#publishTab(tab))
+			.catch(() => undefined);
+	}
+
 	#onTabEvent(
 		tab: TabRuntime,
 		event: {
@@ -2296,14 +2307,19 @@ export class BrowserHost {
 				tab.url =
 					failure ?? (typeof frame.url === "string" ? frame.url : tab.url);
 				tab.origin = originOf(tab.url);
-				tab.loading = true;
 				tab.dialog = undefined;
 				tab.fileChooser = undefined;
 				if (!failure) tab.error = undefined;
 				if (tab.grantedOrigin !== undefined && tab.grantedOrigin !== tab.origin)
 					this.#takeControl(tab);
+				// 从前进后退缓存恢复时，停止加载事件可能先到，恢复的文档不会再次触发 load。
+				if (params.type === "BackForwardCacheRestore") {
+					this.#finishLoad(tab);
+				} else {
+					tab.loading = true;
+					this.#resumeScreencast(tab);
+				}
 				this.#publishTab(tab);
-				this.#resumeScreencast(tab);
 				return;
 			}
 			case "Page.frameStartedLoading": {
@@ -2318,12 +2334,7 @@ export class BrowserHost {
 			case "Page.frameStoppedLoading":
 			case "Page.loadEventFired": {
 				if (params.frameId && params.frameId !== tab.targetId) return;
-				tab.loading = false;
-				tab.skipLoad = false;
-				this.#resumeScreencast(tab);
-				void this.#refreshMeta(tab)
-					.then(() => this.#publishTab(tab))
-					.catch(() => undefined);
+				this.#finishLoad(tab);
 				return;
 			}
 			case "Page.navigatedWithinDocument": {

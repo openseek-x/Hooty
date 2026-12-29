@@ -1350,6 +1350,17 @@ it(
 			await b.click('[data-browser-pane] button[aria-label="Back"]');
 			await showing("Results");
 		}
+		// 缓存恢复后既要有正确的标题，也要结束加载并能继续前进和后退。
+		const forward = '[data-browser-pane] button[aria-label="Forward"]';
+		await b.wait(`document.querySelector('${forward}')?.disabled === false`);
+		assert.equal(rows()[0].loading, false);
+		await b.click(forward);
+		await showing("Upload result");
+		await b.wait(`document.querySelector('${forward}')?.disabled === true`);
+		assert.equal(rows()[0].loading, false);
+		await b.click('[data-browser-pane] button[aria-label="Back"]');
+		await showing("Results");
+		assert.equal(rows()[0].tab, row.tab);
 		await click(24, 90);
 		await showing("Upload result");
 		await b.wait(`document.querySelectorAll('${workTabs}').length===2`);
