@@ -77,9 +77,13 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
 .open:active,
+.rail .open[aria-current="page"],
 .choices [aria-pressed="true"],
 .modal [aria-pressed="true"] {
 	background: var(--semantic-color-background-fill-secondary-active);
+	color: var(--semantic-color-text-primary);
+}
+.rail .open[aria-current="page"] > svg {
 	color: var(--semantic-color-text-primary);
 }
 .open:disabled {

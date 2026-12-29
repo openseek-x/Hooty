@@ -1,7 +1,24 @@
 // 只在已建讨论群的会话中接管聊天区域。分支、文稿、发布确认都固定到同一个会话对象。
-import { Button, CopyButton, TextArea } from "@earendil-works/elanor-react";
+import { imageLinks, Markdown } from "@earendil-works/elanor-markdown/react";
+import { Button, CopyButton, IconButton, TextArea } from "@earendil-works/elanor-react";
 import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
-import { DescriptionIcon, ErrorLine, type Held, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ArrowBackIcon,
+	CallSplitIcon,
+	CheckIcon,
+	ChevronRightIcon,
+	DescriptionIcon,
+	ErrorLine,
+	ForumIcon,
+	GroupIcon,
+	type Held,
+	LockIcon,
+	SmartToyIcon,
+	UndoIcon,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useRef, useState } from "react";
 import modal from "./bot.module.css";
 import { Dialog } from "./bot-editor.tsx";
@@ -14,6 +31,7 @@ import { DispatchCard } from "./dispatch-card.tsx";
 import { messages } from "./messages.ts";
 import s from "./room.module.css";
 import { Discussion, type Line, type Participant, roomParts } from "./room.ts";
+import { RoomAvatar } from "./room-avatar.tsx";
 import { quoted, RoomComposer, useDraft } from "./room-composer.tsx";
 import { type Management, ManageRoom } from "./room-management.tsx";
 import { mentioned, sameAudience } from "./room-mentions.ts";
@@ -57,6 +75,7 @@ function BringBack({
 	const action = useAction(held);
 	const { info } = held.data;
 	const { line, audience } = preview;
+	const { name, code } = roomParts(info.title);
 	const [text, edit] = useState(line.text);
 	const names = mentioned(info, text);
 	const stale =
@@ -77,10 +96,16 @@ function BringBack({
 					void send();
 				}}
 			>
-				<strong className={s.wrap}>{info.title}</strong>
-				<span className={s.wrap}>
-					{t("roomAudience")} · {audience.map((p) => p.name).join("、")}
-				</span>
+				<div className={s.destination}>
+					<div className={s.identity}>
+						<GroupIcon />
+						<strong className={s.wrap}>{name}</strong>
+						<small className={s.code}>{code}</small>
+					</div>
+					<small className={s.wrap}>
+						{t("roomAudience")} · {audience.map((p) => p.name).join("、")}
+					</small>
+				</div>
 				<TextArea
 					rows={6}
 					maxLength={PAPER_LIMIT}
@@ -108,6 +133,37 @@ function BringBack({
 		</Dialog>
 	);
 }
+function MessageTools({ text, branch, recall }: { text: string; branch?: () => void; recall?: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={s.tools}>
+			{branch && (
+				<IconButton
+					type="button"
+					aria-label={t("roomPrivate")}
+					title={t("roomPrivate")}
+					data-room-private=""
+					onClick={branch}
+				>
+					<CallSplitIcon />
+				</IconButton>
+			)}
+			<CopyButton value={text} aria-label={t("roomCopy")} title={t("roomCopy")} data-room-copy="" />
+			{recall && (
+				<IconButton
+					type="button"
+					aria-label={t("roomRecall")}
+					title={t("roomRecall")}
+					data-room-recall=""
+					onClick={recall}
+				>
+					<UndoIcon />
+				</IconButton>
+			)}
+		</div>
+	);
+}
+
 function Entry({
 	session,
 	line,
@@ -133,6 +189,8 @@ function Entry({
 	const bot = fromBot ? info.bots.find((b) => b.bot === line.bot) : undefined;
 	const name = fromBot ? (bot?.name ?? t("roomRemoved")) : line.author.name;
 	const own = !fromBot && line.author.person === info.me;
+	const canBranch =
+		info.send && info.team && !privateChat && (info.bots.length > 0 || held.data.branch.rows.length > 0);
 	const disabled = action.pending || !info.send;
 	const decide = (choice: "list" | "adopt" | "dismiss") =>
 		void action.run((ctx) => held.plain.decide({ source: line.id, action: choice }, ctx));
@@ -143,13 +201,17 @@ function Entry({
 	if (offer && line.state === "dismissed") return null;
 	return (
 		<article className={s.entry} data-room-entry={line.kind} data-own={own} data-card={offer}>
+			<div className={s.avatar}>
+				{fromBot && !bot ? <SmartToyIcon /> : <RoomAvatar speaker={bot ?? line.author} />}
+			</div>
 			<div className={s.byline}>
-				{bot && <BotFace profile={bot} />}
-				<strong className={s.clip}>{name}</strong>
+				<strong className={s.clip} title={name}>
+					{name}
+				</strong>
 				{line.kind === "excerpt" && <small>{t("roomExcerpt")}</small>}
 				{line.kind === "return" && <small>{t("roomReturned")}</small>}
 				{line.kind === "post" && line.target && (
-					<small className={s.clip}>
+					<small className={s.clip} data-room-target="">
 						@{info.bots.find((b) => b.bot === line.target)?.name ?? t("roomRemoved")}
 					</small>
 				)}
@@ -161,18 +223,30 @@ function Entry({
 				{line.kind === "post" && line.structured && line.mentions.length > 0 && (
 					<small data-room-targets="" className={s.clip}>
 						{line.mentions
-							.map((id) => `@${info.people.find((p) => p.person === id)?.name ?? t("roomRemoved")}`)
+							.map((id) => `@${info.people.find((p) => p.person === id)?.name ?? t("roomMissingMember")}`)
 							.join(" ")}
 					</small>
 				)}
 				{!own && line.mentions.includes(info.me) && !source?.mentions.includes(info.me) && (
 					<small data-room-mention="">{t("roomMentioned")}</small>
 				)}
+				{!offer && line.text && (
+					<MessageTools
+						text={line.text}
+						branch={canBranch ? branch : undefined}
+						recall={own && !privateChat && line.kind === "post" && info.send ? recall : undefined}
+					/>
+				)}
 			</div>
 			{source && (
-				<small className={s.clip} title={source.text}>
-					{t("roomOriginal")} · {source.text}
-				</small>
+				<details className={s.origin}>
+					<summary>
+						<ChevronRightIcon />
+						{t("roomOriginal")}
+						<span className={s.clip}>· {source.text}</span>
+					</summary>
+					<blockquote data-selectable="">{source.text}</blockquote>
+				</details>
 			)}
 			{quote && <blockquote>{quote}</blockquote>}
 			{line.kind === "reply" && !line.text ? (
@@ -181,6 +255,10 @@ function Entry({
 						line.state === "stopped" ? "dispatchStopped" : line.state === "failed" ? "roomFailed" : "roomWorking",
 					)}
 				</output>
+			) : line.kind === "reply" ? (
+				<div className={s.answer} data-room-answer="" data-selectable="">
+					<Markdown text={line.text} components={imageLinks} breaks />
+				</div>
 			) : (
 				<div className={s.body} data-selectable="">
 					{line.text}
@@ -189,7 +267,12 @@ function Entry({
 			{!privateChat && line.kind === "post" && <DispatchCard session={session} id={line.id} text={line.text} />}
 			{offer && line.state === "ask" && <span>{t("workAsk")}</span>}
 			<div className={s.actions}>
-				{(offer || line.kind === "reply") && line.state === "added" && <small>{t("roomAdded")}</small>}
+				{(offer || line.kind === "reply") && line.state === "added" && (
+					<small className={s.added}>
+						<CheckIcon />
+						{t("roomAdded")}
+					</small>
+				)}
 				{changed && (offer || line.kind === "reply") && line.state !== "added" && <small>{t("roomStale")}</small>}
 				{!changed &&
 					!privateChat &&
@@ -198,8 +281,8 @@ function Entry({
 						<Button
 							type="button"
 							hierarchy={offer ? "secondary" : "tertiary"}
-							density="compact"
 							data-room-adopt=""
+							iconStart={<DescriptionIcon />}
 							disabled={disabled}
 							onClick={() => decide("adopt")}
 						>
@@ -209,20 +292,13 @@ function Entry({
 				{!changed && offer && line.state !== "added" && info.send && (
 					<>
 						{line.state === "ask" && (
-							<Button
-								type="button"
-								hierarchy="secondary"
-								density="compact"
-								disabled={disabled}
-								onClick={() => decide("list")}
-							>
+							<Button type="button" hierarchy="secondary" disabled={disabled} onClick={() => decide("list")}>
 								{t("workList")}
 							</Button>
 						)}
 						<Button
 							type="button"
 							hierarchy="tertiary"
-							density="compact"
 							data-room-dismiss=""
 							disabled={disabled}
 							onClick={() => decide("dismiss")}
@@ -231,21 +307,6 @@ function Entry({
 						</Button>
 					</>
 				)}
-				{own && !privateChat && line.kind === "post" && info.send && (
-					<Button type="button" hierarchy="tertiary" density="compact" data-room-recall="" onClick={recall}>
-						{t("roomRecall")}
-					</Button>
-				)}
-				{info.send &&
-					info.team &&
-					!privateChat &&
-					line.text &&
-					!offer &&
-					(info.bots.length > 0 || held.data.branch.rows.length > 0) && (
-						<Button type="button" hierarchy="tertiary" density="compact" data-room-private="" onClick={branch}>
-							{t("roomPrivate")}
-						</Button>
-					)}
 				{privateChat &&
 					own &&
 					line.kind === "post" &&
@@ -253,7 +314,13 @@ function Entry({
 						<small>{t("roomReturned")}</small>
 					) : (
 						info.send && (
-							<Button type="button" hierarchy="tertiary" density="compact" data-room-return="" onClick={publish}>
+							<Button
+								type="button"
+								hierarchy="secondary"
+								iconStart={<GroupIcon />}
+								data-room-return=""
+								onClick={publish}
+							>
 								{t("roomPublish")}
 							</Button>
 						)
@@ -365,6 +432,7 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	const close = () => show({ kind: "closed" });
 	const rows = privateChat ? branch.rows : thread.rows;
 	const latest = rows[0];
+	const members = info.people.map((p) => p.name).join("、");
 	const area = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (!latest) return;
@@ -373,25 +441,34 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	}, [latest]);
 	return (
 		<>
-			<div className={s.header} data-bot-room={session} data-bot-active={info.bots[0]?.bot}>
+			<div
+				className={s.header}
+				data-bot-room={session}
+				data-bot-active={info.bots[0]?.bot}
+				data-private={privateChat}
+			>
 				<div className={s.title} title={info.title}>
 					<div className={s.identity}>
-						<strong className={s.clip}>
-							{privateChat ? t("roomOnlyMe") : t(info.team ? "roomTeam" : "roomPersonal")}
-						</strong>
+						{privateChat ? <LockIcon /> : info.team ? <GroupIcon /> : <ForumIcon />}
+						<strong>{privateChat ? t("roomOnlyMe") : t(info.team ? "roomTeam" : "roomPersonal")}</strong>
 						<small className={s.code} data-room-code="">
 							{roomParts(info.title).code}
 						</small>
 					</div>
 					{!privateChat && (
-						<small className={s.clip} title={info.people.map((p) => p.name).join("、")}>
-							{info.people.map((p) => p.name).join("、")}
+						<small className={s.clip} title={members}>
+							{members}
 						</small>
 					)}
 				</div>
 				<div className={s.actions}>
 					{privateChat ? (
-						<Button hierarchy="secondary" density="compact" data-room-back="" onClick={() => enter(false)}>
+						<Button
+							hierarchy="secondary"
+							iconStart={<ArrowBackIcon />}
+							data-room-back=""
+							onClick={() => enter(false)}
+						>
 							{t("roomBack")}
 						</Button>
 					) : (
@@ -400,8 +477,8 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 								<Button
 									type="button"
 									hierarchy="tertiary"
-									density="compact"
 									data-room-bots=""
+									iconStart={<SmartToyIcon />}
 									onClick={() => show({ kind: "bots" })}
 								>
 									{t("roomBots")} ({info.bots.length})
@@ -411,8 +488,7 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 							)}
 							<Button
 								type="button"
-								hierarchy="tertiary"
-								density="compact"
+								hierarchy="secondary"
 								data-room-paper=""
 								iconStart={<DescriptionIcon />}
 								onClick={() => show({ kind: "paper" })}
@@ -425,27 +501,27 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 			</div>
 			<div ref={area} className={s.feed} data-room-lane={privateChat ? "private" : "group"}>
 				<More held={held} lane={privateChat ? "branch" : "thread"} />
-				{!rows.length && (
+				{!rows.length && privateChat && (
 					<div className={s.empty}>
+						<span className={s.privateMark}>
+							<LockIcon />
+						</span>
+						<strong>{t("roomPrivate")}</strong>
+						<small>{t("roomPrivateHint")}</small>
+					</div>
+				)}
+				{!rows.length && !privateChat && (
+					<div className={s.empty}>
+						<strong className={s.wrap}>{roomParts(info.title).name}</strong>
 						<div className={s.faces}>
-							{(privateChat ? info.bots.slice(0, 1) : info.bots).map((bot) => (
+							{info.bots.map((bot) => (
 								<span key={bot.bot} title={bot.role}>
 									<BotFace profile={bot} />
 									<b className={s.clip}>{bot.name}</b>
 								</span>
 							))}
 						</div>
-						<small>
-							{t(
-								privateChat
-									? "roomOnlyMe"
-									: !info.bots.length
-										? "roomNoBots"
-										: info.team
-											? "roomTeamHint"
-											: "roomSoloHint",
-							)}
-						</small>
+						<small>{t(!info.bots.length ? "roomNoBots" : info.team ? "roomTeamHint" : "roomSoloHint")}</small>
 					</div>
 				)}
 				{[...rows].reverse().map((line) => (

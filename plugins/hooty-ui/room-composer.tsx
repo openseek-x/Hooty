@@ -6,7 +6,9 @@ import {
 	CheckIcon,
 	CloseIcon,
 	ErrorLine,
+	ForumIcon,
 	KeyboardArrowDownIcon,
+	LockIcon,
 	Menu,
 	plugin,
 	useAction,
@@ -22,6 +24,7 @@ import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 import s from "./room.module.css";
 import type { Line, RoomInfo } from "./room.ts";
+import { RoomAvatar } from "./room-avatar.tsx";
 import { addressed, options, pick } from "./room-mentions.ts";
 import type { RoomHold } from "./room-panel.tsx";
 
@@ -63,10 +66,9 @@ function ChooseBot({
 					<Button
 						type="button"
 						hierarchy="tertiary"
-						density="compact"
 						data-bot-picker={bot ?? ""}
 						iconEnd={<KeyboardArrowDownIcon />}
-						iconStart={current ? <BotFace profile={current} /> : undefined}
+						iconStart={current ? <BotFace profile={current} /> : <ForumIcon />}
 					/>
 				}
 			>
@@ -76,7 +78,11 @@ function ChooseBot({
 				<Menu.Positioner side="top" align="start">
 					<Menu.Popup>
 						{!privateChat && (
-							<Menu.Item endAdornment={!bot ? <CheckIcon /> : undefined} onClick={() => choose()}>
+							<Menu.Item
+								icon={<ForumIcon />}
+								endAdornment={!bot ? <CheckIcon /> : undefined}
+								onClick={() => choose()}
+							>
 								{label}
 							</Menu.Item>
 						)}
@@ -103,6 +109,7 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 	const action = useAction(held);
 	const [draft, set] = useDraft(session, info, privateChat);
 	const ref = useRef<HTMLTextAreaElement>(null);
+	const candidates = useRef<HTMLDivElement>(null);
 	const pos = useRef<number>(undefined);
 	const list = useId();
 	const [caret, move] = useState(-1);
@@ -153,8 +160,13 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 		);
 		if (result.kind === "done") set((current) => (current?.request === draft.request ? undefined : current));
 	}
-	if (!info.send) return <small>{t("paperReadonly")}</small>;
-	if (privateChat && !info.bots.length) return <small>{t("roomNoBots")}</small>;
+	if (!info.send || (privateChat && !info.bots.length))
+		return (
+			<small className={s.readOnly}>
+				<LockIcon />
+				{t(info.send ? "roomPrivateNoBots" : "paperReadonly")}
+			</small>
+		);
 	return (
 		<form
 			className={s.compose}
@@ -164,7 +176,7 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 			}}
 		>
 			{draft?.quote && (
-				<div className={s.row}>
+				<div className={s.quote}>
 					<small className={s.clip} title={draft.quote.text}>
 						{t("roomQuote")} · {draft.quote.text}
 					</small>
@@ -179,7 +191,7 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 				</div>
 			)}
 			{choices.length > 0 && (
-				<div className={s.candidates} id={list} role="listbox" aria-label={t("roomMembers")}>
+				<div className={s.candidates} ref={candidates} id={list} role="listbox" aria-label={t("roomMembers")}>
 					{choices.map((item, i) => (
 						<button
 							key={item.name}
@@ -191,7 +203,9 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 							onMouseDown={(e) => e.preventDefault()}
 							onClick={() => accept(i)}
 						>
-							@{item.name}
+							<RoomAvatar speaker={item} />
+							<span className={s.clip}>@{item.name}</span>
+							<small>{t("bot" in item ? "roomAnswer" : "roomRemind")}</small>
 						</button>
 					))}
 				</div>
@@ -199,7 +213,7 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 			<TextArea
 				ref={ref}
 				data-room-input=""
-				rows={2}
+				rows={1}
 				aria-label={t("roomMessage")}
 				aria-controls={choices.length ? list : undefined}
 				aria-activedescendant={choices.length ? `${list}-${index}` : undefined}
@@ -227,7 +241,9 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 						}
 						if (e.key === "ArrowUp" || e.key === "ArrowDown") {
 							e.preventDefault();
-							highlight((index + (e.key === "ArrowDown" ? 1 : -1) + choices.length) % choices.length);
+							const next = (index + (e.key === "ArrowDown" ? 1 : -1) + choices.length) % choices.length;
+							highlight(next);
+							candidates.current?.children[next]?.scrollIntoView({ block: "nearest" });
 							return;
 						}
 						if (e.key === "Enter" && !e.shiftKey) {
@@ -250,8 +266,9 @@ export function RoomComposer({ held, session, privateChat }: FormProps) {
 				)}
 				<IconButton
 					data-room-send=""
+					density="default"
 					type="submit"
-					hierarchy="primary"
+					hierarchy={ready ? "primary" : "tertiary"}
 					aria-label={t("roomSend")}
 					disabled={!ready}
 				>

@@ -86,8 +86,13 @@ export function DispatchProgress({ progress, result, pending, stop, retry }: Con
 					aria-expanded={open}
 					data-dispatch-toggle=""
 					onClick={() => toggle(!open)}
-					iconStart={open ? <KeyboardArrowDownIcon /> : <ChevronRightIcon />}
+					iconEnd={open ? <KeyboardArrowDownIcon /> : <ChevronRightIcon />}
 				>
+					<span className={s.faces} aria-hidden="true">
+						{steps.map((step) => (
+							<BotFace key={step.bot.bot} profile={step.bot} />
+						))}
+					</span>
 					<span className={s.names} title={names}>
 						{names}
 					</span>
@@ -147,7 +152,7 @@ function Steps({ progress, result }: { progress: Progress; result: string }) {
 					</div>
 					{step.output && <p data-selectable="">{step.output}</p>}
 					{i === 0 && choice && !step.task && (
-						<p data-selectable="">
+						<p className={s.choice} data-selectable="">
 							<strong>{t("dispatchChoice")}</strong> · {choice}
 						</p>
 					)}

@@ -26,7 +26,7 @@ export function options(room: Roster, text: string, caret: number) {
 	const at = prefix.lastIndexOf("@");
 	if (at < 0 || /[\w.+-]$/u.test(prefix.slice(0, at))) return [];
 	const query = prefix.slice(at + 1).toLowerCase();
-	const rows: Choice[] = [...(at === 0 ? room.bots : []), ...(room.team ? room.people : [])];
+	const rows = [...(at === 0 ? room.bots : []), ...(room.team ? room.people : [])];
 	return rows.filter((p) => folded(p.name).startsWith(query) && unique(room, p.name));
 }
 export function pick(text: string, caret: number, choice: Choice) {

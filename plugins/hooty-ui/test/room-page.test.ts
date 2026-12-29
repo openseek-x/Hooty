@@ -19,7 +19,7 @@ const reply = "[data-room-entry=reply]";
 for (const size of [DESKTOP, PHONE]) {
 	const phone = size === PHONE;
 	it(`群聊点名、采纳与私聊带回 ${phone ? "手机" : "桌面"}`, { skip: BROWSER_SKIP }, async () => {
-		const page = await open(size, ["模型的回答"]);
+		const page = await open(size, ["**模型的回答**\n\n- 核实时间\n- ![附件](https://example.invalid/mock.png)"]);
 		const b = page.browser;
 		try {
 			await person(page.server, { name: "小周", in: [] }, context);
@@ -42,6 +42,8 @@ for (const size of [DESKTOP, PHONE]) {
 			await b.click("[data-bot-pick=hooty]");
 			await b.type(input, "请提醒 @");
 			await b.wait(has("[data-room-option=小周]"));
+			assert.ok(await b.evaluate(has("[data-room-option=小周] small")));
+			assert.equal(await b.evaluate(has("[data-room-option=Hooty]")), false);
 			if (phone) await b.click("[data-room-option=小周]");
 			else {
 				await b.type(input, "小周");
@@ -52,11 +54,22 @@ for (const size of [DESKTOP, PHONE]) {
 			await b.wait(`${q("[data-bot-picker]")}.dataset.botPicker==='hooty'`);
 			await b.click(send);
 			await b.wait(`${q(reply)}?.innerText.includes('模型的回答')`);
+			const answer = `${reply} [data-room-answer]`;
+			assert.ok(await b.evaluate(has(`${answer} strong`)));
+			assert.ok(await b.evaluate(has(`${answer} li a`)));
+			assert.equal(await b.evaluate(has(`${answer} img`)), false);
+			assert.ok(await b.evaluate(has(`${reply} [data-room-copy]`)));
 			await b.wait(`${text}===''&&${q("[data-bot-picker]")}.dataset.botPicker===''`);
 			assert.equal(await b.evaluate(has("[data-room-entry=offer]")), false);
 			await b.type(input, "@小周 明天交初稿");
 			await b.click(send);
 			await b.wait(has("[data-room-entry=offer] [data-room-adopt]"));
+			const origin = "[data-room-entry=offer] details";
+			await b.click(`${origin} summary`);
+			await b.wait(has(`${origin}[open]`));
+			assert.equal(await b.evaluate(`${q(`${origin} blockquote`)}.innerText`), "@小周 明天交初稿");
+			await b.click(`${origin} summary`);
+			await b.wait(`!${q(`${origin}[open]`)}`);
 			await b.click("[data-room-entry=offer] [data-room-adopt]");
 			await b.wait(`!${q("[data-room-entry=offer] [data-room-adopt]")}`);
 			await b.click("[data-room-paper]");
@@ -198,6 +211,7 @@ it("同名群在侧栏和设置有独立短号，切群后草稿、写入和消�
 		await b.wait("document.querySelectorAll('[data-bot-list=rail] [data-room-open]').length===2");
 		const one = `[data-room-open='${a}']`;
 		const two = `[data-room-open='${second}']`;
+		await b.wait(has(`${two}[aria-current=page]`));
 		const title = await b.evaluate<string>(`${q(one)}.title`);
 		assert.notEqual(title, await b.evaluate(`${q(two)}.title`));
 		assert.ok(await b.evaluate(`${q(one)}.textContent.includes('明天交初稿')`));
@@ -206,6 +220,8 @@ it("同名群在侧栏和设置有独立短号，切群后草稿、写入和消�
 		assert.equal(await b.evaluate(`${q(`[data-bot-list=settings] ${one}`)}.title`), title);
 		await b.click(`[data-bot-list=settings] ${one}`);
 		await b.wait(`${text}==='A 的草稿'`);
+		await b.wait(has(`${one}[aria-current=page]`));
+		assert.equal(await b.evaluate(has(`${two}[aria-current=page]`)), false);
 		await b.click("[data-room-adopt]");
 		await b.click("[data-room-paper]");
 		await b.wait(has("[data-room-note]"));

@@ -23,8 +23,29 @@
 .toggle.toggle {
 	font: inherit;
 	color: var(--soft);
+	min-block-size: var(--semantic-dimension-size-medium);
 	max-inline-size: 100%;
 	min-inline-size: 0;
+	gap: var(--gap);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	padding-inline: var(--pad);
+}
+.toggle.toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+.faces {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	margin-inline-end: var(--gap);
+}
+.faces > * {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+.faces > * + * {
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
 }
 .names {
 	overflow: hidden;
@@ -42,6 +63,12 @@
 }
 .count {
 	margin-inline-start: var(--gap);
+	padding-inline-start: var(--gap);
+	border-inline-start: 1px solid var(--semantic-color-border-secondary);
+}
+.card[data-dispatch="running"] .count,
+.details > [data-dispatch-step="running"] small {
+	color: var(--semantic-color-text-information);
 }
 .card[data-dispatch="done"] .count,
 .details > [data-dispatch-step="done"] small {
@@ -90,4 +117,9 @@
 	-webkit-user-select: text;
 	margin: var(--gap) 0 0;
 	line-height: 1.6;
+}
+.choice {
+	padding: var(--pad);
+	background: var(--semantic-color-background-fill-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
 }
