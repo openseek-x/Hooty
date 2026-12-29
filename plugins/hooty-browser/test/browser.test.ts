@@ -1382,11 +1382,11 @@ it(
 		const { b, host, session, canvas, row, click, person } =
 			await interactionPage(t, "/links");
 		const rows = () => host.tabsOf(session, person);
+		const tabOf = (id: string) =>
+			`[data-pane-tab="side:hooty.browser.pane/${id}"]`;
 		const close = async (id: string) => {
 			// 未选中标签的关闭按钮在悬停后显示。
-			const tab = await b.box(
-				`[data-pane-tab="side:hooty.browser.pane/${id}"]`,
-			);
+			const tab = await b.box(tabOf(id));
 			await b.call("Input.dispatchMouseEvent", {
 				type: "mouseMoved",
 				x: tab.x + tab.width / 2,
@@ -1401,7 +1401,8 @@ it(
 				t.after(off);
 			});
 			await b.click(workClose(id));
-			await closed;
+			await b.wait(`!document.querySelector('${tabOf(id)}')`);
+			await awaitWithContext(closed, within("browser tab released", context));
 		};
 		await click(24, 30, "right");
 		await b.click("[data-context-link]");
@@ -1409,13 +1410,16 @@ it(
 			`document.querySelector('${canvas}')?.getAttribute('aria-label')==='Upload result'`,
 		);
 		assert.equal(rows().length, 2);
-		await b.click(
-			`[data-pane-tab="side:hooty.browser.pane/${row.tab}"] [role=tab]`,
-		);
+		const popup = rows()[1].tab;
+		// 标题改变会重新排布顶栏，等新标签和原标签分别选中后再定位按钮。
 		await b.wait(
-			`document.querySelector('${canvas}')?.getAttribute('aria-label')==='Results'`,
+			`document.querySelector('${tabOf(popup)}[data-active] [data-pane-title]')?.textContent==='Upload result'`,
 		);
-		await close(rows()[1].tab);
+		await b.click(`${tabOf(row.tab)} [role=tab]`);
+		await b.wait(
+			`document.querySelector('${tabOf(row.tab)}[data-active] [data-pane-title]')?.textContent==='Results' && document.querySelector('${canvas}')?.getAttribute('aria-label')==='Results'`,
+		);
+		await close(popup);
 		assert.equal(rows()[0].tab, row.tab);
 		await close(row.tab);
 		assert.equal(rows().length, 0);
@@ -2219,6 +2223,7 @@ it(
 				await b.click("[data-confirm-manage]");
 				await b.wait(`!!document.querySelector('[data-sharing]')`);
 				await awaitWithContext(frames.promise, within("shared JPEG", context));
+				await fitted(b);
 				assert.ok(
 					metadata.every(
 						(value) =>
@@ -2233,6 +2238,7 @@ it(
 					viewportWidth: width,
 					viewportHeight: height,
 				} = current();
+				const received = t.mock.method(host.sharing, "input");
 				const input = (event: unknown) =>
 					ws.send(
 						JSON.stringify({ type: "input", event, epoch, width, height }),
@@ -2246,7 +2252,17 @@ it(
 						button: "left",
 					});
 				input({ kind: "text", text: "device" });
-				await delay(180);
+				// 同一连接的 pong 排在三条输入之后，再等真实处理函数完成，包括只读拒绝。
+				const pong = once(ws, "pong");
+				ws.ping();
+				await awaitWithContext(pong, within("input received", context));
+				const { calls } = received.mock;
+				received.mock.restore();
+				assert.equal(calls.length, 3);
+				await awaitWithContext(
+					Promise.all(calls.map((call) => call.result)),
+					within("input handled", context),
+				);
 				assert.match(
 					(await host.userText(session, tab)).text,
 					mode === "view" ? /Ready/ : /device/,
