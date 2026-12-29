@@ -1340,6 +1340,11 @@ it(
 			);
 		const count = () =>
 			b.evaluate(`document.querySelectorAll('${workTabs}').length`);
+		// 测试页面跟随浏览器语言，前进和后退都用实际的无障碍名称。
+		const back =
+			'[data-browser-pane] button:is([aria-label="Back"],[aria-label="后退"])';
+		const forward =
+			'[data-browser-pane] button:is([aria-label="Forward"],[aria-label="前进"])';
 		await showing("Results");
 		for (const y of [30, 150, 30]) {
 			await click(24, y);
@@ -1347,18 +1352,17 @@ it(
 			assert.equal(rows()[0].tab, row.tab);
 			assert.equal(await count(), 1);
 			assert.equal(rows().length, 1);
-			await b.click('[data-browser-pane] button[aria-label="Back"]');
+			await b.click(back);
 			await showing("Results");
 		}
 		// 缓存恢复后既要有正确的标题，也要结束加载并能继续前进和后退。
-		const forward = '[data-browser-pane] button[aria-label="Forward"]';
 		await b.wait(`document.querySelector('${forward}')?.disabled === false`);
 		assert.equal(rows()[0].loading, false);
 		await b.click(forward);
 		await showing("Upload result");
 		await b.wait(`document.querySelector('${forward}')?.disabled === true`);
 		assert.equal(rows()[0].loading, false);
-		await b.click('[data-browser-pane] button[aria-label="Back"]');
+		await b.click(back);
 		await showing("Results");
 		assert.equal(rows()[0].tab, row.tab);
 		await click(24, 90);
