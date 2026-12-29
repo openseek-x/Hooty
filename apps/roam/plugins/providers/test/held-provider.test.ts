@@ -47,6 +47,30 @@ const unheard = () => {};
 const HI = [{ role: "user" as const, content: "hi", timestamp: 0 }];
 
 describe("a held model provider's request", () => {
+	it("keeps the private response out of the partial log and warming until the audience check", async () => {
+		const catalog = { ...faux.provider.getModels()[0]!, provider: "P" };
+		const models = createModels();
+		let warmed = false;
+		models.setProvider(
+			heldProvider(held({ apiKey: "test" }), {
+				...modelsSource(() => [catalog]),
+				code: async () => faux.provider,
+				sent: () => {
+					warmed = true;
+				},
+				dispatchable: () => true,
+			}),
+		);
+		faux.setResponses([fauxAssistantMessage("private answer")]);
+		const stream = models.streamSimple(models.getModel("P", "m")!, {
+			messages: [{ role: "system", content: "", sections: { "hooty-private": "private" }, timestamp: 0 }, ...HI],
+		});
+		const events = [];
+		for await (const event of stream) events.push(event.type);
+		assert.deepEqual(events, ["done"]);
+		assert.equal(warmed, false);
+		assert.equal((await stream.result()).stopReason, "stop");
+	});
 	it("keeps the account's endpoint pi-ai resolved from the thing's auth (Astra)", async () => {
 		let seen: { baseUrl: string; provider: string } | undefined;
 		const code = {

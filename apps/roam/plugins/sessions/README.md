@@ -134,6 +134,13 @@ await tools.pi__sessions__session__configure({ thinking: "high" });
 value changes; a person's later change stands until then (no lock). A model's provider and a location's machine are
 named by id or by key (`{ "thing": "pi.providers.anthropic:anthropic" }`, `{ "thing": "pi.environments.this-device" }`).
 
+## Reading revised conversations
+
+Worker plugins that read submissions directly should read `Revisions` from
+`@earendil-works/pi-roam/v1/worker/sessions` in the same transaction. Exclude entries in the
+inclusive `from`–`through` ranges of `(await tx.doc(Revisions, id)).ranges`. The original entries
+remain in durable storage after an edit or rewind.
+
 ## More
 The page-side extension points of this plugin and every other, with code: `pi:ui-extension-points`.
 

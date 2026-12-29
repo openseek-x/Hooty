@@ -1,9 +1,9 @@
 {
 	"name": "hooty-ui",
 	"private": true,
-	"version": "0.4.1",
+	"version": "0.10.1",
 	"type": "module",
-	"description": "Hooty's look and settings, command approvals, scheduled tasks, file sharing and notifications.",
+	"description": "Hooty's look and settings, bots, command approvals, scheduled tasks, file sharing and notifications.",
 	"keywords": [
 		"pi-roam-plugin"
 	],

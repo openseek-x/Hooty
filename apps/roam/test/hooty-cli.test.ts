@@ -24,6 +24,21 @@ it(
 		assert.deepEqual((await run("--version")).trim().split("\n"), ["Hooty 0.0.6", `Engine ${version()}`]);
 		const help = await run("--help");
 		assert.match(help, /hooty .*--instance/);
+		assert.match(await run("bot", "--help"), /task stop ID --request-id/);
+		for (const args of [
+			["bot", "create", "--stdin"],
+			["bot", "run", "--new", "--request-id", "one", "--request-id", "two", "--stdin"],
+			["room", "send", "--room", "private-text", "--person", "owner"],
+			["task", "stop", "task-1"],
+			["bot", "list", "--profile", "../work"],
+		]) {
+			await assert.rejects(run(...args, "--json"), (error: { code: number; stdout: string; stderr: string }) => {
+				assert.equal(error.code, 1);
+				assert.equal(JSON.parse(error.stdout).error.code, "invalid_argument");
+				assert.doesNotMatch(error.stdout + error.stderr, /private-text/);
+				return true;
+			});
+		}
 		assert.doesNotMatch(help, /pi-roam|--pi\b|migrat/i);
 		assert.deepEqual(JSON.parse(await run("list", "--json")).pis, []);
 		const paths = JSON.parse(await run("paths", "--instance", "work", "--json"));
@@ -83,6 +98,7 @@ export default defineFacet((host) => {
 			);
 		}
 		await run("start");
+		await assert.rejects(run("bot", "list", "--json"), { code: 1, stdout: /unauthenticated/ });
 		await assert.rejects(run("start", "--public-host", "demo.invalid"), {
 			code: 1,
 			stderr: /hooty --instance work restart/,

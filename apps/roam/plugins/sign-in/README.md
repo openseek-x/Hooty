@@ -4,6 +4,10 @@ Who someone is on this Pi: the sign-ins of every browser and device, the owner l
 the device link a signed-in person makes to sign in another browser or device as themself, and the invite page that
 lets a new person join. A person sees and ends their own sign-ins; the owners end those of anyone who isn't an owner. Pi can't start without this plugin, and agents get no tools from it.
 
+Hooty CLI redeems the same one-time device link over the selected instance's local socket. The resulting device
+sign-in is labelled `Hooty CLI`. It can be revoked independently of the browser. See the
+[Bot commands](../../../../plugins/hooty-ui/README.md#bot-命令行) for the login and logout commands.
+
 ## What it adds
 - **Sign-ins** (`SignIns`, on the server): one per browser or device a person signed in on, each with its provider,
   a label (the browser and system, "Chrome · Android") and when it was made and last used. A token is shown once and

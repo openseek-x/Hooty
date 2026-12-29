@@ -1,0 +1,154 @@
+/* 建议和子任务栏同时存在时使用正常文档流，给对话列表和输入框各自留出空间。 */
+[data-coding-session] :has(> .home:not(:empty)) {
+	display: flex;
+	position: static;
+	pointer-events: auto;
+}
+[data-coding-session] :has(> .home:not(:empty))::before {
+	display: none;
+}
+.home:empty {
+	display: none;
+}
+.home,
+.shared,
+.paper {
+	--pad: var(--semantic-dimension-space-padding-medium);
+	--gap: var(--semantic-dimension-space-gap-small);
+	--soft: var(--semantic-color-text-secondary);
+	--rule: 1px solid var(--semantic-color-border-secondary);
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	gap: var(--gap);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+.home {
+	flex: 1 0 100%;
+	max-inline-size: 100%;
+	max-block-size: 32dvh;
+	overflow: auto;
+	overscroll-behavior: contain;
+	border: var(--rule);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	padding: var(--semantic-dimension-space-padding-small);
+}
+.home > * {
+	flex: none;
+	min-inline-size: 0;
+}
+.card {
+	padding: var(--gap);
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap);
+}
+.card:not(:last-child) {
+	border-block-end: var(--rule);
+}
+.head,
+.controls {
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+	min-inline-size: 0;
+	flex: none;
+}
+.head > strong {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.head > button {
+	margin-inline-start: auto;
+	max-inline-size: 45%;
+	min-inline-size: 0;
+}
+.head > small,
+.paper small,
+.controls small,
+.controls output {
+	color: var(--soft);
+	font: var(--semantic-typography-ui-tertiary);
+}
+.head .status,
+small.badge[data-bot-pending] {
+	flex: none;
+	color: var(--semantic-color-text-positive);
+	background: var(--semantic-color-background-fill-secondary-positive);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+}
+.truncate {
+	min-inline-size: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.link.link {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--gap);
+	max-inline-size: 100%;
+}
+.link strong {
+	max-inline-size: 35%;
+	flex: none;
+}
+.link span.truncate {
+	color: var(--soft);
+}
+.link > svg:last-child {
+	margin-inline-start: auto;
+}
+.preview {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.preview p {
+	margin: 0;
+}
+.preview strong {
+	color: var(--semantic-color-text-information);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.preview > div {
+	max-block-size: 12dvh;
+	overflow: auto;
+	box-sizing: border-box;
+	margin-block-start: var(--gap);
+	padding: var(--pad);
+	background: var(--semantic-color-background-fill-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+.controls {
+	flex-wrap: wrap;
+}
+.paper {
+	box-sizing: border-box;
+	flex: 1 0 auto;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	padding-block-end: max(var(--semantic-dimension-space-padding-large), var(--safe-area-inset-bottom, 0px));
+	gap: var(--semantic-dimension-space-gap-medium);
+	overflow-wrap: anywhere;
+}
+.paper .editor {
+	flex: 1;
+	min-block-size: 8lh;
+	inline-size: 100%;
+}
+.editor textarea,
+textarea.editor {
+	resize: none;
+	block-size: 100%;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.controls output {
+	flex: 1;
+	min-inline-size: 6ch;
+}

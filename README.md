@@ -65,8 +65,11 @@ hooty start --instance work
 hooty status --instance work
 hooty plugin list
 hooty config check
+hooty bot --help           # 查看 Bot、群聊和任务命令
 hooty --help
 ```
+
+[Bot 命令行](plugins/hooty-ui/README.md#bot-命令行) 使用单独的成员登录。复制当前账号的「登录另一台设备」链接后，可用 `pbpaste | hooty bot login --stdin` 登录。先用 `hooty bot list --json` 和 `hooty room list --json` 确认当前账号的可见范围。
 
 首次启动创建全新的 Hooty 环境，自动分配并记住本机端口。应用和终端共用同一实例。新版不导入旧环境的会话、密钥和配置，也不会停止旧服务。旧服务的定时任务可能仍在运行，重新设置同一任务前请先核对。
 
@@ -122,12 +125,15 @@ npm run dev
 
 | 服务及内置插件文件（相对 `apps/roam/`） | 改动 | 原因 |
 | --- | --- | --- |
+| `plugins/sessions/{contract.worker.ts,README.md}` | 向工作进程公开已有的 `Revisions` 文档 | 任务详情与聊天共用编辑及回退范围，避免通过旧任务号读取已撤回内容 |
+| `src/{bin,bot-command}.ts`、`test/hooty-cli.test.ts`、`plugins/sign-in/{device-link,test/device-link.test}.ts`、`plugins/sign-in/README.md` | [Bot、群聊和任务 CLI](plugins/hooty-ui/README.md#bot-命令行) 的参数、设备登录和本机通信 | 本地命令分派早于插件执行，登录插件负责核销一次性链接，业务和权限校验在 `hooty.ui` |
 | `src/{bin,files,login-command}.ts`、`src/plugin-kit/{commands,scaffold}.ts`、`test/{files.test,hooty-cli.test,mutations}.ts` | 命令、配置目录、独立端口与测试 | 服务启动前需要确定实例和加载路径 |
 | `src/{server,worker}.ts`、`src/api/v1/{server,worker,shared/control}.ts`、`plugins/runner/{local-runner,worker-process}.ts` | 传递可选的当前实例命令 | 用户启动的子进程不应继承正式版标记 |
 | `plugins/environments/{local-mode,this-device,worker,test/this-device.test}.ts`、`plugins/files/{file-chip,test/file-chip.test}.tsx` | 本机附件和临时目录、附件标识 | 两端需要使用同一位置，保留远端路径规则 |
 | `plugins/control/{agent-plugins,answer,new-plugin,server,source-commands,worker,test/answer.test}.ts`、`plugins/docs/{identity-section,worker,test/identity-section.test}.ts`、`src/{config/config-reader,web/messages}.ts` | 命令提示保留当前实例，通用页面不指定启动器 | 内置工具和基础页面会直接生成操作说明 |
 | `docs/{pi-roam,plugins,writing-plugins,target-api}.md`、`README.md` | 说明正式版的命令、用户配置和插件路径 | 区分正式版与源码示例 |
 | `plugins/prompt/{agent-tools,contract,project-context,skills-found,templates-found}.ts`、`plugins/mcp/{file-config,file-servers,files-agent-tools,files-kind}.ts`、`plugins/mcp/files-settings.tsx`、两者的 `README.md` 和 `test/` | 用户配置、监听、界面与测试改用 `~/.config/hooty/` | 这些插件自行读取本机和远端工作机文件 |
+| `plugins/providers/held-provider.ts`、`test/held-provider.test.ts`、`README.md` | 含个人 Bot 资料的请求跳过缓存预热，仅传递最终事件 | 流式片段会早于插件的受众复核写入会话。须与 `hooty.ui` 0.9.0 一起更新 |
 | `plugins/providers/` 下的 `{contract,server,discovery,discovery-server,discover-models,model-provider,model-provider-store}.ts` | 兼容端点按需读取模型，兼容使用 Bearer 获取列表的 Anthropic 网关，创建时一并保存所选模型 | 凭据解析、配置版本和创建事务由内置提供商插件管理 |
 | `plugins/providers/` 下的 `{web,compatible-make,compatible-models,config-sheets,model-provider-settings,model-sheet,model-editor,model-selection,directory-list}.tsx`、`{model-drafts,model-numbers,messages}.ts`、`test/{compatible.test,contract.test,discovery.test,mutations,provider-case.node}.ts`、`test/{config-sheets,sign-in-make}.test.tsx`、`README.md`，以及 `plugins/translations/catalogs/*/providers.ts`、`docs/target-api.md` | 搜索、多选、参考模型和参数编辑，配套说明、翻译与验证 | 兼容端点创建表单和模型设置没有供其他插件替换的入口 |
 | `plugins/translations/{hooty,hooty-abroad}.ts`、`plugins/translations/test/hooty.test.ts` | 统一命令和路径的多语言提示 | 在已有翻译层处理固定文案，保留用户输入 |

@@ -1,0 +1,264 @@
+// 草稿按本人、群和私聊分区隔离。点名用一次，选择成员不会改掉回答者。
+import { Button, IconButton, TextArea } from "@earendil-works/elanor-react";
+import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
+import {
+	ArrowUpwardIcon,
+	CheckIcon,
+	CloseIcon,
+	ErrorLine,
+	KeyboardArrowDownIcon,
+	Menu,
+	plugin,
+	useAction,
+	useMessages,
+	usePageSlot,
+	usePopup,
+} from "@earendil-works/pi-roam/v1/web";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { BotFace } from "./bot-face.tsx";
+import { PAPER_LIMIT } from "./bot-work.ts";
+import type { BotId } from "./bots.ts";
+import { messages } from "./messages.ts";
+import { hooty } from "./plugin.ts";
+import s from "./room.module.css";
+import type { Line, RoomInfo } from "./room.ts";
+import { addressed, options, pick } from "./room-mentions.ts";
+import type { RoomHold } from "./room-panel.tsx";
+
+type Draft = { text: string; request: string; bot?: BotId; quote?: { id: string; text: string } };
+const drafts = plugin(hooty.name).pageSlot<Draft | undefined>("room-draft", { initial: undefined });
+export function useDraft(session: SessionId, info: RoomInfo, lane: boolean | "paper") {
+	return usePageSlot(drafts, JSON.stringify([info.me, session, lane]));
+}
+export const quoted = (line: Line, previous?: Draft, bot?: BotId): Draft => ({
+	...(bot ? { bot } : {}),
+	...previous,
+	text: previous?.text ?? "",
+	request: uuidv7(),
+	quote: { id: line.id, text: line.text },
+});
+type FormProps = { held: RoomHold; session: SessionId; privateChat: boolean };
+function ChooseBot({
+	info,
+	bot,
+	disabled,
+	choose,
+	privateChat,
+}: {
+	info: RoomInfo;
+	bot: BotId | undefined;
+	disabled: boolean;
+	privateChat: boolean;
+	choose: (id?: BotId) => void;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const current = info.bots.find((b) => b.bot === bot);
+	const label = t(info.team ? "roomTalk" : "roomAll");
+	return (
+		<Menu.Root popup={popup}>
+			<Menu.Trigger
+				disabled={disabled}
+				render={
+					<Button
+						type="button"
+						hierarchy="tertiary"
+						density="compact"
+						data-bot-picker={bot ?? ""}
+						iconEnd={<KeyboardArrowDownIcon />}
+						iconStart={current ? <BotFace profile={current} /> : undefined}
+					/>
+				}
+			>
+				<span className={s.clip}>{current?.name ?? (bot ? t("roomRemoved") : label)}</span>
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner side="top" align="start">
+					<Menu.Popup>
+						{!privateChat && (
+							<Menu.Item endAdornment={!bot ? <CheckIcon /> : undefined} onClick={() => choose()}>
+								{label}
+							</Menu.Item>
+						)}
+						{info.bots.map((item) => (
+							<Menu.Item
+								key={item.bot}
+								data-bot-pick={item.bot}
+								icon={<BotFace profile={item} />}
+								endAdornment={bot === item.bot ? <CheckIcon /> : undefined}
+								onClick={() => choose(item.bot)}
+							>
+								<span className={s.clip}>{item.name}</span>
+							</Menu.Item>
+						))}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+export function RoomComposer({ held, session, privateChat }: FormProps) {
+	const { info } = held.data;
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const [draft, set] = useDraft(session, info, privateChat);
+	const ref = useRef<HTMLTextAreaElement>(null);
+	const pos = useRef<number>(undefined);
+	const list = useId();
+	const [caret, move] = useState(-1);
+	const [index, highlight] = useState(0);
+	const text = draft?.text ?? "";
+	const choices = caret < 0 ? [] : options(privateChat ? { ...info, team: false } : info, text, caret);
+	const selected = draft?.bot ?? (privateChat ? info.bots[0]?.bot : undefined);
+	const turn = addressed(info, text, selected);
+	const busy = action.pending;
+	const missing = turn.bot && !info.bots.some((b) => b.bot === turn.bot);
+	const ready = info.send && !!turn.text && !busy && !missing;
+	const change = (body: string, bot?: BotId, quote?: Draft["quote"]) =>
+		set({ request: uuidv7(), text: body, ...(bot ? { bot } : {}), ...(quote ? { quote } : {}) });
+	const choose = (bot?: BotId) => {
+		// 显式切换时移除原先句首已经解析出的 Bot，保留正文。
+		change(turn.text !== text.trim() ? turn.text : text, bot, draft?.quote);
+		move(-1);
+		ref.current?.focus();
+	};
+	useLayoutEffect(() => {
+		if (!draft || pos.current === undefined) return;
+		ref.current?.focus();
+		ref.current?.setSelectionRange(pos.current, pos.current);
+		pos.current = undefined;
+	}, [draft]);
+	const accept = (i: number) => {
+		const item = choices[i];
+		if (!item) return;
+		const next = pick(text, caret, item);
+		pos.current = next.caret;
+		change(next.text, next.bot ?? selected, draft?.quote);
+		move(-1);
+	};
+	async function send() {
+		if (!ready || !draft) return;
+		move(-1);
+		const result = await action.run((ctx) =>
+			held.plain.send(
+				{
+					request: draft.request,
+					text,
+					privately: privateChat,
+					...(selected ? { bot: selected } : {}),
+					...(draft.quote ? { quote: draft.quote.id } : {}),
+				},
+				ctx,
+			),
+		);
+		if (result.kind === "done") set((current) => (current?.request === draft.request ? undefined : current));
+	}
+	if (!info.send) return <small>{t("paperReadonly")}</small>;
+	if (privateChat && !info.bots.length) return <small>{t("roomNoBots")}</small>;
+	return (
+		<form
+			className={s.compose}
+			onSubmit={(e) => {
+				e.preventDefault();
+				void send();
+			}}
+		>
+			{draft?.quote && (
+				<div className={s.row}>
+					<small className={s.clip} title={draft.quote.text}>
+						{t("roomQuote")} · {draft.quote.text}
+					</small>
+					<IconButton
+						type="button"
+						aria-label={t("roomClear")}
+						disabled={busy}
+						onClick={() => change(text, draft.bot)}
+					>
+						<CloseIcon />
+					</IconButton>
+				</div>
+			)}
+			{choices.length > 0 && (
+				<div className={s.candidates} id={list} role="listbox" aria-label={t("roomMembers")}>
+					{choices.map((item, i) => (
+						<button
+							key={item.name}
+							type="button"
+							role="option"
+							data-room-option={item.name}
+							id={`${list}-${i}`}
+							aria-selected={i === index}
+							onMouseDown={(e) => e.preventDefault()}
+							onClick={() => accept(i)}
+						>
+							@{item.name}
+						</button>
+					))}
+				</div>
+			)}
+			<TextArea
+				ref={ref}
+				data-room-input=""
+				rows={2}
+				aria-label={t("roomMessage")}
+				aria-controls={choices.length ? list : undefined}
+				aria-activedescendant={choices.length ? `${list}-${index}` : undefined}
+				maxLength={PAPER_LIMIT}
+				placeholder={t("roomSay")}
+				readOnly={busy}
+				value={text}
+				onValueChange={(body) => {
+					change(body, selected, draft?.quote);
+					move(ref.current?.selectionStart ?? body.length);
+					highlight(0);
+				}}
+				onSelect={(e) => {
+					move(e.currentTarget.selectionStart);
+					highlight(0);
+				}}
+				onKeyDown={(e) => {
+					if (e.nativeEvent.isComposing) return;
+					if (choices.length) {
+						if (e.key === "Escape") {
+							e.preventDefault();
+							e.stopPropagation();
+							move(-1);
+							return;
+						}
+						if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+							e.preventDefault();
+							highlight((index + (e.key === "ArrowDown" ? 1 : -1) + choices.length) % choices.length);
+							return;
+						}
+						if (e.key === "Enter" && !e.shiftKey) {
+							e.preventDefault();
+							accept(index);
+							return;
+						}
+					}
+					if (e.key === "Enter" && !e.shiftKey) {
+						e.preventDefault();
+						void send();
+					}
+				}}
+			/>
+			<div className={s.row}>
+				{info.bots.length || turn.bot ? (
+					<ChooseBot info={info} bot={turn.bot} privateChat={privateChat} choose={choose} disabled={busy} />
+				) : (
+					<small>{t("roomTalk")}</small>
+				)}
+				<IconButton
+					data-room-send=""
+					type="submit"
+					hierarchy="primary"
+					aria-label={t("roomSend")}
+					disabled={!ready}
+				>
+					<ArrowUpwardIcon />
+				</IconButton>
+			</div>
+			<ErrorLine text={missing ? t("roomReselect") : action.error} />
+		</form>
+	);
+}

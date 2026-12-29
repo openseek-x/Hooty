@@ -1,0 +1,488 @@
+// 只在已建讨论群的会话中接管聊天区域。分支、文稿、发布确认都固定到同一个会话对象。
+import { Button, CopyButton, TextArea } from "@earendil-works/elanor-react";
+import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { DescriptionIcon, ErrorLine, type Held, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useLayoutEffect, useRef, useState } from "react";
+import modal from "./bot.module.css";
+import { Dialog } from "./bot-editor.tsx";
+import { BotFace } from "./bot-face.tsx";
+import { BotHome } from "./bot-home.tsx";
+import { Invite } from "./bot-library.tsx";
+import { heading, PAPER_LIMIT } from "./bot-work.ts";
+import { SessionBot } from "./bots.ts";
+import { DispatchCard } from "./dispatch-card.tsx";
+import { messages } from "./messages.ts";
+import s from "./room.module.css";
+import { Discussion, type Line, type Participant, roomParts } from "./room.ts";
+import { quoted, RoomComposer, useDraft } from "./room-composer.tsx";
+import { type Management, ManageRoom } from "./room-management.tsx";
+import { mentioned, sameAudience } from "./room-mentions.ts";
+
+const status = ["discussion"] as const;
+const fields = ["info", "thread", "branch", "paper"] as const;
+export type RoomHold = Held<typeof Discussion, typeof fields>;
+export function SessionContent({ session }: { session: SessionId }) {
+	const { t } = useMessages(messages);
+	const scope = useHeld(SessionBot, { session }, status);
+	const joined = scope.kind === "ready" && scope.held.data.discussion === "joined";
+	const room = useHeld(Discussion, joined ? { session } : undefined, fields);
+	if (scope.kind !== "ready" || scope.held.data.discussion === "none") return <BotHome session={session} />;
+	return (
+		<section className={s.room} data-room-root={session}>
+			{!joined ? (
+				<output>{t("roomNoAccess")}</output>
+			) : room.kind === "loading" ? (
+				<output>{t("roomLoading")}</output>
+			) : room.kind === "ready" ? (
+				<Room key={session} held={room.held} session={session} />
+			) : (
+				<ErrorLine text={room.kind === "failed" ? room.error : room.why} />
+			)}
+		</section>
+	);
+}
+type ReturnPreview = { line: Line; audience: Participant[] };
+function BringBack({
+	held,
+	preview,
+	close,
+	done,
+}: {
+	held: RoomHold;
+	preview: ReturnPreview;
+	close: () => void;
+	done: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const { info } = held.data;
+	const { line, audience } = preview;
+	const [text, edit] = useState(line.text);
+	const names = mentioned(info, text);
+	const stale =
+		audience.length !== info.people.length ||
+		audience.some((p, i) => p.person !== info.people[i]?.person || p.name !== info.people[i]?.name);
+	const valid = info.send && text.trim() && names && !stale && !action.pending;
+	async function send() {
+		if (!valid) return;
+		const result = await action.run((ctx) => held.plain.publish({ source: line.id, text, audience }, ctx));
+		if (result.kind === "done") done();
+	}
+	return (
+		<Dialog title={t("roomPublish")} close={close}>
+			<form
+				className={modal.fields}
+				onSubmit={(e) => {
+					e.preventDefault();
+					void send();
+				}}
+			>
+				<strong className={s.wrap}>{info.title}</strong>
+				<span className={s.wrap}>
+					{t("roomAudience")} · {audience.map((p) => p.name).join("、")}
+				</span>
+				<TextArea
+					rows={6}
+					maxLength={PAPER_LIMIT}
+					aria-label={t("roomMessage")}
+					value={text}
+					onValueChange={edit}
+					data-room-return-text=""
+					readOnly={action.pending}
+				/>
+				{names && names.length > 0 && (
+					<small>
+						{t("roomNotify")} · {names.map((p) => `@${p.name}`).join(" ")}
+					</small>
+				)}
+				<ErrorLine text={stale ? t("roomStale") : !names ? t("roomUnknown") : action.error} />
+				<div className={modal.footer}>
+					<Button type="button" hierarchy="tertiary" onClick={close} disabled={action.pending}>
+						{t("botCancel")}
+					</Button>
+					<Button type="submit" hierarchy="primary" data-room-confirm="" disabled={!valid}>
+						{t("roomConfirm")}
+					</Button>
+				</div>
+			</form>
+		</Dialog>
+	);
+}
+function Entry({
+	session,
+	line,
+	held,
+	privateChat,
+	branch,
+	recall,
+	publish,
+}: {
+	line: Line;
+	session: SessionId;
+	held: RoomHold;
+	privateChat: boolean;
+	branch: () => void;
+	recall: () => void;
+	publish: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const { info } = held.data;
+	const offer = line.kind === "offer";
+	const fromBot = offer || line.kind === "reply";
+	const bot = fromBot ? info.bots.find((b) => b.bot === line.bot) : undefined;
+	const name = fromBot ? (bot?.name ?? t("roomRemoved")) : line.author.name;
+	const own = !fromBot && line.author.person === info.me;
+	const disabled = action.pending || !info.send;
+	const decide = (choice: "list" | "adopt" | "dismiss") =>
+		void action.run((ctx) => held.plain.decide({ source: line.id, action: choice }, ctx));
+	const quote = line.kind === "post" ? line.quote : undefined;
+	const origin = offer || line.kind === "reply" ? held.data.thread.rows.find((r) => r.id === line.source) : undefined;
+	const source = offer ? origin : undefined;
+	const changed = (fromBot && !bot) || (offer ? !sameAudience(info, line) : !!origin && !sameAudience(info, origin));
+	if (offer && line.state === "dismissed") return null;
+	return (
+		<article className={s.entry} data-room-entry={line.kind} data-own={own} data-card={offer}>
+			<div className={s.byline}>
+				{bot && <BotFace profile={bot} />}
+				<strong className={s.clip}>{name}</strong>
+				{line.kind === "excerpt" && <small>{t("roomExcerpt")}</small>}
+				{line.kind === "return" && <small>{t("roomReturned")}</small>}
+				{line.kind === "post" && line.target && (
+					<small className={s.clip}>
+						@{info.bots.find((b) => b.bot === line.target)?.name ?? t("roomRemoved")}
+					</small>
+				)}
+				{offer && (
+					<small className={s.status}>
+						{t("workFollow")} · {t(heading[line.approach])}
+					</small>
+				)}
+				{line.kind === "post" && line.structured && line.mentions.length > 0 && (
+					<small data-room-targets="" className={s.clip}>
+						{line.mentions
+							.map((id) => `@${info.people.find((p) => p.person === id)?.name ?? t("roomRemoved")}`)
+							.join(" ")}
+					</small>
+				)}
+				{!own && line.mentions.includes(info.me) && !source?.mentions.includes(info.me) && (
+					<small data-room-mention="">{t("roomMentioned")}</small>
+				)}
+			</div>
+			{source && (
+				<small className={s.clip} title={source.text}>
+					{t("roomOriginal")} · {source.text}
+				</small>
+			)}
+			{quote && <blockquote>{quote}</blockquote>}
+			{line.kind === "reply" && !line.text ? (
+				<output>
+					{t(
+						line.state === "stopped" ? "dispatchStopped" : line.state === "failed" ? "roomFailed" : "roomWorking",
+					)}
+				</output>
+			) : (
+				<div className={s.body} data-selectable="">
+					{line.text}
+				</div>
+			)}
+			{!privateChat && line.kind === "post" && <DispatchCard session={session} id={line.id} text={line.text} />}
+			{offer && line.state === "ask" && <span>{t("workAsk")}</span>}
+			<div className={s.actions}>
+				{(offer || line.kind === "reply") && line.state === "added" && <small>{t("roomAdded")}</small>}
+				{changed && (offer || line.kind === "reply") && line.state !== "added" && <small>{t("roomStale")}</small>}
+				{!changed &&
+					!privateChat &&
+					((offer && line.state === "ready") || (line.kind === "reply" && line.state === "done")) &&
+					info.write && (
+						<Button
+							type="button"
+							hierarchy={offer ? "secondary" : "tertiary"}
+							density="compact"
+							data-room-adopt=""
+							disabled={disabled}
+							onClick={() => decide("adopt")}
+						>
+							{t("roomAdd")}
+						</Button>
+					)}
+				{!changed && offer && line.state !== "added" && info.send && (
+					<>
+						{line.state === "ask" && (
+							<Button
+								type="button"
+								hierarchy="secondary"
+								density="compact"
+								disabled={disabled}
+								onClick={() => decide("list")}
+							>
+								{t("workList")}
+							</Button>
+						)}
+						<Button
+							type="button"
+							hierarchy="tertiary"
+							density="compact"
+							data-room-dismiss=""
+							disabled={disabled}
+							onClick={() => decide("dismiss")}
+						>
+							{t("workDismiss")}
+						</Button>
+					</>
+				)}
+				{own && !privateChat && line.kind === "post" && info.send && (
+					<Button type="button" hierarchy="tertiary" density="compact" data-room-recall="" onClick={recall}>
+						{t("roomRecall")}
+					</Button>
+				)}
+				{info.send &&
+					info.team &&
+					!privateChat &&
+					line.text &&
+					!offer &&
+					(info.bots.length > 0 || held.data.branch.rows.length > 0) && (
+						<Button type="button" hierarchy="tertiary" density="compact" data-room-private="" onClick={branch}>
+							{t("roomPrivate")}
+						</Button>
+					)}
+				{privateChat &&
+					own &&
+					line.kind === "post" &&
+					(line.returned ? (
+						<small>{t("roomReturned")}</small>
+					) : (
+						info.send && (
+							<Button type="button" hierarchy="tertiary" density="compact" data-room-return="" onClick={publish}>
+								{t("roomPublish")}
+							</Button>
+						)
+					))}
+			</div>
+			<ErrorLine text={action.error} />
+		</article>
+	);
+}
+type Lane = "thread" | "branch" | "paper";
+function More({ held, lane }: { held: RoomHold; lane: Lane }) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	if (!held.data[lane].moreAfter) return null;
+	return (
+		<>
+			<Button
+				hierarchy="tertiary"
+				density="compact"
+				type="button"
+				disabled={action.pending}
+				onClick={() => void action.run((ctx) => held.plain.more({ lane }, ctx))}
+			>
+				{t("roomMore")}
+			</Button>
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+function Paper({ session, held, close }: { session: SessionId; held: RoomHold; close: () => void }) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const { info, paper } = held.data;
+	const { name, code } = roomParts(info.title);
+	const [value, edit] = useDraft(session, info, "paper");
+	const notes = [...paper.rows].reverse();
+	const submit = async () => {
+		if (!value?.text.trim() || !info.write || action.pending) return;
+		const result = await action.run((ctx) => held.plain.note(value, ctx));
+		if (result.kind === "done") edit((current) => (current?.request === value.request ? undefined : current));
+	};
+	return (
+		<Dialog title={t(info.team ? "roomJoint" : "roomPaper")} close={close}>
+			<form
+				className={modal.fields}
+				onSubmit={(e) => {
+					e.preventDefault();
+					void submit();
+				}}
+			>
+				<div className={modal.head}>
+					<span className={s.identity} title={info.title}>
+						<small className={s.clip}>{name}</small>
+						<small className={s.code} data-room-code="">
+							{code}
+						</small>
+					</span>
+					<CopyButton
+						aria-label={t("paperCopy")}
+						disabled={!notes.length || paper.moreAfter}
+						value={notes.map((r) => r.text).join("\n\n")}
+					/>
+				</div>
+				<More held={held} lane="paper" />
+				{!notes.length && <small>{t("paperEmpty")}</small>}
+				{notes.map((note) => (
+					<div className={s.note} key={note.id} data-room-note="">
+						<small>{note.author.name}</small>
+						<div className={s.body} data-selectable="">
+							{note.text}
+						</div>
+					</div>
+				))}
+				{!info.write && <small>{t("roomReadOnly")}</small>}
+				{info.write && (
+					<>
+						<TextArea
+							rows={4}
+							data-room-append=""
+							maxLength={PAPER_LIMIT}
+							value={value?.text ?? ""}
+							readOnly={action.pending}
+							onValueChange={(text) => edit({ text, request: uuidv7() })}
+							placeholder={t("roomNote")}
+							aria-label={t("roomAppend")}
+						/>
+						<Button
+							type="submit"
+							hierarchy="primary"
+							data-room-note-save=""
+							disabled={!value?.text.trim() || action.pending}
+						>
+							{t("roomAppend")}
+						</Button>
+					</>
+				)}
+				<ErrorLine text={action.error} />
+			</form>
+		</Dialog>
+	);
+}
+type Overlay = Management | { kind: "paper" } | { kind: "publish"; preview: ReturnPreview } | { kind: "closed" };
+function Room({ held, session }: { held: RoomHold; session: SessionId }) {
+	const { t } = useMessages(messages);
+	const { info, branch, thread } = held.data;
+	const [privateChat, enter] = useState(false);
+	const [dialog, show] = useState<Overlay>({ kind: "closed" });
+	const [, draft] = useDraft(session, info, true);
+	const close = () => show({ kind: "closed" });
+	const rows = privateChat ? branch.rows : thread.rows;
+	const latest = rows[0];
+	const area = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		if (!latest) return;
+		const el = area.current;
+		if (el) el.scrollTop = el.scrollHeight;
+	}, [latest]);
+	return (
+		<>
+			<div className={s.header} data-bot-room={session} data-bot-active={info.bots[0]?.bot}>
+				<div className={s.title} title={info.title}>
+					<div className={s.identity}>
+						<strong className={s.clip}>
+							{privateChat ? t("roomOnlyMe") : t(info.team ? "roomTeam" : "roomPersonal")}
+						</strong>
+						<small className={s.code} data-room-code="">
+							{roomParts(info.title).code}
+						</small>
+					</div>
+					{!privateChat && (
+						<small className={s.clip} title={info.people.map((p) => p.name).join("、")}>
+							{info.people.map((p) => p.name).join("、")}
+						</small>
+					)}
+				</div>
+				<div className={s.actions}>
+					{privateChat ? (
+						<Button hierarchy="secondary" density="compact" data-room-back="" onClick={() => enter(false)}>
+							{t("roomBack")}
+						</Button>
+					) : (
+						<>
+							{info.team ? (
+								<Button
+									type="button"
+									hierarchy="tertiary"
+									density="compact"
+									data-room-bots=""
+									onClick={() => show({ kind: "bots" })}
+								>
+									{t("roomBots")} ({info.bots.length})
+								</Button>
+							) : (
+								<Invite source={{ session, bots: info.bots }} />
+							)}
+							<Button
+								type="button"
+								hierarchy="tertiary"
+								density="compact"
+								data-room-paper=""
+								iconStart={<DescriptionIcon />}
+								onClick={() => show({ kind: "paper" })}
+							>
+								{t(info.team ? "roomJoint" : "roomPaper")}
+							</Button>
+						</>
+					)}
+				</div>
+			</div>
+			<div ref={area} className={s.feed} data-room-lane={privateChat ? "private" : "group"}>
+				<More held={held} lane={privateChat ? "branch" : "thread"} />
+				{!rows.length && (
+					<div className={s.empty}>
+						<div className={s.faces}>
+							{(privateChat ? info.bots.slice(0, 1) : info.bots).map((bot) => (
+								<span key={bot.bot} title={bot.role}>
+									<BotFace profile={bot} />
+									<b className={s.clip}>{bot.name}</b>
+								</span>
+							))}
+						</div>
+						<small>
+							{t(
+								privateChat
+									? "roomOnlyMe"
+									: !info.bots.length
+										? "roomNoBots"
+										: info.team
+											? "roomTeamHint"
+											: "roomSoloHint",
+							)}
+						</small>
+					</div>
+				)}
+				{[...rows].reverse().map((line) => (
+					<Entry
+						session={session}
+						key={line.id}
+						line={line}
+						held={held}
+						privateChat={privateChat}
+						branch={() => {
+							draft((current) => quoted(line, current, info.bots[0]?.bot));
+							enter(true);
+						}}
+						recall={() => show({ kind: "recall", source: line.id })}
+						publish={() => show({ kind: "publish", preview: { line, audience: info.people } })}
+					/>
+				))}
+			</div>
+			<RoomComposer key={String(privateChat)} held={held} session={session} privateChat={privateChat} />
+			{(dialog.kind === "member" ||
+				dialog.kind === "bots" ||
+				dialog.kind === "remove" ||
+				dialog.kind === "recall") && (
+				<ManageRoom session={session} held={held} view={dialog} show={show} close={close} />
+			)}
+			{dialog.kind === "paper" && <Paper session={session} held={held} close={close} />}
+			{dialog.kind === "publish" && (
+				<BringBack
+					held={held}
+					preview={dialog.preview}
+					close={close}
+					done={() => {
+						close();
+						enter(false);
+					}}
+				/>
+			)}
+		</>
+	);
+}

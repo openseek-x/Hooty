@@ -77,6 +77,7 @@ it("电脑：齿轮打开弹窗，各栏都在，说明写了就存、只有一�
 				"preferences",
 				"keys",
 				"models",
+				"bots",
 				"instructions",
 				"skills",
 				"prompts",

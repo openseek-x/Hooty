@@ -18,7 +18,7 @@ import {
 	plugin,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { Http, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
+import { Http, PublicAddresses, ServerCommands } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner, person, refused } from "@earendil-works/pi-roam/v1/testing";
 import { SignIns } from "../contract.server.ts";
 import { MySignIns } from "../contract.ts";
@@ -156,6 +156,22 @@ describe("a device link", () => {
 		assert.equal((await post(w, tokenOf(first.url))).status, 403, "replaced");
 		assert.equal(await signedInAs(w, await post(w, tokenOf(second.url))), personOf(ada));
 		assert.equal(await signedInAs(w, await post(w, tokenOf(bos.url))), personOf(bo));
+	});
+
+	it("CLI 仅兑换一次设备链接，撤销后凭据失效", async () => {
+		w = await signInWorld(context);
+		const ada = await someone(w, "Ada");
+		const { url } = await linkOf(w, ada);
+		const login = (await w.host.registry(ServerCommands, context)).value.get("hooty-device-login")!;
+		const secret = tokenOf(url);
+		const token = await login.run(context, secret);
+		assert.equal(typeof token, "string");
+		assert.equal(await login.run(context, secret), null);
+		const auth = await w.host.get(SignIns, {}, context);
+		const p = await auth.verify(token as string, context);
+		assert.ok(p?.kind === "person" && p.signIn && p.person === personOf(ada));
+		await auth.revoke({ person: p.person, signIn: p.signIn }, context);
+		assert.equal(await auth.verify(token as string, context), null);
 	});
 
 	it("signs in only as its maker: another person's id with its secret, or a wrong body, signs in no one", async () => {
