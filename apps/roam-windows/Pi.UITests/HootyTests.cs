@@ -74,10 +74,13 @@ public sealed class HootyTests
 	internal static void WaitForHooty(PiApp window, string title)
 	{
 		Assert.AreEqual(title, window.Window.Title);
-		PiApp.Until(() => $"the real Hooty page ({window.CoverSays})",
-			() => window.CoverUp == false &&
-				window.Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Document)) is not null,
-			TimeSpan.FromMinutes(2));
+		PiApp.Until(() => $"the real Hooty page (cover={window.CoverUp}, state={window.CoverSays})", () =>
+		{
+			if (window.Window.FindFirstDescendant(cf => cf.ByAutomationId("runtime-failed")) is { } failure)
+				Assert.Fail($"Hooty startup failed: {failure.ItemStatus}");
+			return window.CoverUp == false &&
+				window.Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Document)) is not null;
+		}, TimeSpan.FromMinutes(2));
 	}
 
 	internal static async Task<string> Command(HootyRuntime runtime, params string[] args)

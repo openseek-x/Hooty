@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: mac-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/feat/windows') }}
 
 env:
   MAC_FEED_URL: https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml
@@ -100,8 +100,8 @@ jobs:
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
   mac:
-    needs: [plan, verify]
-    if: github.event_name != 'pull_request' && needs.verify.outputs.sha == github.sha
+    needs: plan
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -157,8 +157,8 @@ jobs:
           overwrite: true
 
   rehearsal:
-    needs: [plan, windows, mac]
-    if: github.ref != 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [plan, verify, windows, mac]
+    if: github.ref != 'refs/heads/main' && github.event_name != 'pull_request' && needs.verify.outputs.sha == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

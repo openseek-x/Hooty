@@ -267,6 +267,10 @@ public sealed partial class PiWindow : Window
 					XamlRoot = Root.XamlRoot,
 				};
 				AutomationProperties.SetAutomationId(dialog, "runtime-failed");
+				// 保留可定位的错误类别，不把可能包含登录链接的原始异常交给自动化日志。
+				AutomationProperties.SetItemStatus(dialog, error is LocalPiException local
+					? local.Failure.ToString()
+					: $"{error.GetType().Name} 0x{error.HResult:X8}");
 				await dialog.ShowAsync();
 				if (!closed) Close();
 				return;

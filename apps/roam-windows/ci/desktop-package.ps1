@@ -81,7 +81,11 @@ try {
   $env:PI_APP = $exe
   $env:HOOTY_PACKAGE_NAME = $own.Name
   $env:HOOTY_PACKAGE_VERSION = "$PackageVersion"
-  dotnet test "$PSScriptRoot\..\Pi.UITests" --no-restore --filter 'TestCategory=HootyInstall' --logger 'console;verbosity=normal' --logger 'trx;LogFileName=install.trx' --results-directory "$root\results"
+  $env:HOOTY_INSTALL_LOG = "$root\install.log"
+  dotnet test "$PSScriptRoot\..\Pi.UITests" --no-restore --filter 'TestCategory=HootyInstall' `
+    --logger 'console;verbosity=normal' --logger 'trx;LogFileName=install.trx' --results-directory "$root\results" `
+    --blame-hang-timeout 12m --blame-hang-dump-type none
+  if (Test-Path -LiteralPath $env:HOOTY_INSTALL_LOG) { Get-Content -LiteralPath $env:HOOTY_INSTALL_LOG }
   if ($LASTEXITCODE) { throw "MSIX test failed ($LASTEXITCODE)" }
   $result = [xml](Get-Content -Raw -LiteralPath "$root\results\install.trx")
   if ($result.TestRun.ResultSummary.Counters.passed -ne '1') { throw 'The MSIX test did not pass' }

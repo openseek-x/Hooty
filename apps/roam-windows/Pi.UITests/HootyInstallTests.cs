@@ -18,19 +18,38 @@ public sealed class HootyInstallTests
 	public async Task SignedPackageInstallsStartsUpgradesAndUninstalls()
 	{
 		Assert.AreEqual("github-hosted", Required("HOOTY_RUNNER"));
-		var packages = new PackageManager();
 		var variant = AppVariant.All.Single(item => item.Name == Required("HOOTY_PACKAGE_NAME"));
+		// 未打包程序和开发包共用实例目录，首次安装不能沿用上一项测试的登录和服务状态。
+		var data = new DataAside(variant.Name, "hooty-install");
+		data.MoveAside();
+		try
+		{
+			await CheckPackage(variant, data.Data);
+		}
+		finally
+		{
+			data.PutBack();
+		}
+	}
+
+	static async Task CheckPackage(AppVariant variant, string folder)
+	{
+		// VSTest 缓冲测试输出。进程无响应时让工作流仍能定位最后一次系统调用。
+		void Step(string text) => File.AppendAllText(Required("HOOTY_INSTALL_LOG"), $"{DateTime.UtcNow:O} {text}\n");
+		Step("Check package registration");
+		var packages = new PackageManager();
 		string publisher = Required("HOOTY_PACKAGE_PUBLISHER");
 		var expected = Version.Parse(Required("HOOTY_PACKAGE_VERSION"));
-		string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), variant.Name);
 		var runtime = new HootyRuntime(Path.GetDirectoryName(PiApp.Executable)!, folder);
 		string marker = Path.Combine(runtime.DataDirectory, $"upgrade-{Guid.NewGuid():N}");
 		Package? Installed() => packages.FindPackagesForUser(string.Empty, variant.Name, publisher).SingleOrDefault();
 
 		async Task<Version> InstallAndOpen(string path)
 		{
+			Step($"Install {Path.GetFileName(path)}");
 			var result = await packages.AddPackageByUriAsync(new Uri(path), new AddPackageOptions());
 			if (result.ExtendedErrorCode is not null) throw new InvalidOperationException(result.ErrorText);
+			Step("Verify installed identity");
 			var package = Installed();
 			Assert.IsNotNull(package);
 			var version = package.Id.Version;
@@ -38,12 +57,16 @@ public sealed class HootyInstallTests
 				package.Id.Architecture.ToString().ToLowerInvariant());
 			try
 			{
+				Step("Launch installed app");
 				using var window = PiApp.LaunchPackaged(package.Id.FamilyName + "!Pi");
+				Step("Wait for WebView2");
 				HootyTests.WaitForHooty(window, variant.DisplayName);
+				Step("Close window");
 			}
 			finally
 			{
 				// 关闭窗口保留后台。升级前用同一构建的 CLI 停止本次实例，释放旧包的文件。
+				Step("Stop local service");
 				if (Directory.Exists(runtime.DataDirectory)) await HootyTests.Command(runtime, "stop");
 			}
 			return new Version(version.Major, version.Minor, version.Build, version.Revision);
@@ -65,6 +88,7 @@ public sealed class HootyInstallTests
 		{
 			if (Installed() is { } installed)
 			{
+				Step("Uninstall");
 				var result = await packages.RemovePackageAsync(installed.Id.FullName);
 				if (result.ExtendedErrorCode is not null) throw new InvalidOperationException(result.ErrorText);
 			}
@@ -75,5 +99,6 @@ public sealed class HootyInstallTests
 			Assert.AreEqual("preserve", File.ReadAllText(marker));
 			File.Delete(marker);
 		}
+		Step("Uninstall verified");
 	}
 }
