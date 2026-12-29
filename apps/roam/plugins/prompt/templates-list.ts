@@ -3,7 +3,6 @@
 // Every template either switch could give is listed, also several of one name: the holder keeps those the switches of
 // the prompt templates thing in effect turn on and settles a name clash after them (`offered.ts`). A template's text
 // is not listed: it is read from its file when a send fills it in.
-// Plugin-internal, data only: the server, the worker and the page import it.
 
 import { arr, KindName, lit, obj, oneOf, opt, Server, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";

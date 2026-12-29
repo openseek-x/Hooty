@@ -1,0 +1,966 @@
+/* 设置页卡片网格（技能、常用提示词、MCP、项目设置）、技能目录树浏览器与说明生效顺序样式。
+   全部使用 Elanor 与 Hooty 语义变量，自动适配浅色和深色主题。 */
+
+.pageStack {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.heroBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.heroCopy {
+	flex: 1;
+	min-inline-size: 14rem;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+}
+
+.toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.segments {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	margin: 0;
+	border: 0;
+	padding: 3px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.segments button {
+	padding: 4px 10px;
+	border: 0;
+	border-radius: calc(var(--semantic-dimension-radius-medium) - 2px);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: 500 12px / 18px var(--semantic-font-family-ui);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.segments button:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.segments button[aria-pressed="true"] {
+	background: var(--hooty-raised);
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+	box-shadow: var(--hooty-lift);
+}
+
+.inlineSearch {
+	position: relative;
+	flex: 1;
+	min-inline-size: 11rem;
+	max-inline-size: 16rem;
+}
+
+.inlineSearch > svg {
+	position: absolute;
+	inset-inline-start: 10px;
+	inset-block-start: 50%;
+	transform: translateY(-50%);
+	inline-size: 15px;
+	block-size: 15px;
+	color: var(--semantic-color-text-secondary);
+	pointer-events: none;
+}
+
+.inlineSearch input {
+	inline-size: 100%;
+	min-block-size: 32px;
+	padding-inline: 30px 10px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--hooty-raised);
+	color: var(--semantic-color-text-primary);
+	font: 400 13px / 18px var(--semantic-font-family-ui);
+}
+
+.inlineSearch input::placeholder {
+	color: var(--semantic-color-text-secondary);
+}
+
+.inlineSearch input:focus-visible {
+	outline: none;
+	border-color: var(--semantic-color-focus-ring);
+	box-shadow: 0 0 0 3px var(--semantic-color-focus-halo);
+}
+
+/* 自适应响应式多列卡片网格 */
+.skillGrid,
+.mcpGrid,
+.projectGrid {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 10px;
+	align-items: stretch;
+}
+
+@container (width >= 38rem) {
+	.skillGrid,
+	.mcpGrid,
+	.projectGrid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container (width >= 52rem) {
+	.skillGrid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+.tile {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--hooty-raised);
+	min-inline-size: 0;
+	text-align: start;
+	transition: border-color 140ms ease;
+}
+
+.tile:hover {
+	border-color: var(--semantic-color-border-primary);
+}
+
+.tileButton {
+	cursor: pointer;
+}
+
+.tileButton:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.tile[data-muted="true"] {
+	opacity: 0.65;
+	background: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-secondary) 45%,
+		var(--semantic-color-background-canvas)
+	);
+}
+
+.tileTop {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	min-inline-size: 0;
+}
+
+.tileHeadBtn {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	flex: 1;
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	text-align: start;
+	cursor: pointer;
+}
+
+.tileDescBtn {
+	display: block;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	text-align: start;
+	min-inline-size: 0;
+	cursor: pointer;
+}
+
+.tileIcon {
+	display: grid;
+	place-items: center;
+	inline-size: 28px;
+	block-size: 28px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	flex: none;
+}
+
+.tileIcon[data-tone="warm"] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.tileIcon[data-tone="live"] {
+	background: color-mix(in oklab, var(--semantic-color-text-positive) 12%, transparent);
+	color: var(--semantic-color-text-positive);
+}
+
+.tileIcon[data-tone="danger"] {
+	background: color-mix(in oklab, var(--semantic-color-text-negative) 12%, transparent);
+	color: var(--semantic-color-text-negative);
+}
+
+.tileIcon svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.tileTitleWrap {
+	flex: 1;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.tileTitle {
+	color: var(--semantic-color-text-primary);
+	font: 600 14px / 20px var(--semantic-font-family-ui);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tagRow {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 7px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--semantic-color-text-primary) 4%, transparent);
+	color: var(--semantic-color-text-secondary);
+	font: 500 11px / 16px var(--semantic-font-family-ui);
+	white-space: nowrap;
+}
+
+.tag svg {
+	inline-size: 12px;
+	block-size: 12px;
+	flex: none;
+}
+
+.tag[data-tone="project"] {
+	border-color: color-mix(in oklab, var(--semantic-color-text-warning) 28%, transparent);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.tag[data-tone="live"] {
+	border-color: color-mix(in oklab, var(--semantic-color-text-positive) 28%, transparent);
+	background: color-mix(in oklab, var(--semantic-color-text-positive) 12%, transparent);
+	color: var(--semantic-color-text-positive);
+}
+
+.tag[data-tone="live"]::before {
+	content: "";
+	inline-size: 5px;
+	block-size: 5px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.tag[data-tone="warn"] {
+	border-color: color-mix(in oklab, var(--semantic-color-text-warning) 30%, transparent);
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.tag[data-tone="danger"] {
+	border-color: color-mix(in oklab, var(--semantic-color-text-negative) 30%, transparent);
+	background: color-mix(in oklab, var(--semantic-color-text-negative) 12%, transparent);
+	color: var(--semantic-color-text-negative);
+}
+
+.tag[data-tone="script"] {
+	border-color: color-mix(in oklab, var(--semantic-color-text-information) 28%, transparent);
+	background: color-mix(in oklab, var(--semantic-color-text-information) 10%, transparent);
+	color: var(--semantic-color-text-information);
+}
+
+.cmdBadge {
+	padding: 1px 6px;
+	border-radius: 6px;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font: 600 11px / 16px var(--semantic-font-family-code);
+}
+
+.tileDesc {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+.tileFoot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: auto;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--semantic-color-border-secondary) 70%, transparent);
+	min-inline-size: 0;
+}
+
+.triggerHint {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+.detailLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: 500 12px / 18px var(--semantic-font-family-ui);
+	cursor: pointer;
+}
+
+.detailLink:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.detailLink svg {
+	inline-size: 14px;
+	block-size: 14px;
+	color: var(--semantic-color-text-secondary);
+}
+
+.tileChevron {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	align-self: center;
+}
+
+.cardCode {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-code);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.capChips {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.capChip {
+	padding: 1px 6px;
+	border-radius: 6px;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: 400 11px / 16px var(--semantic-font-family-code);
+}
+
+.capMore {
+	color: var(--semantic-color-text-secondary);
+	font: 400 11px / 16px var(--semantic-font-family-ui);
+}
+
+/* MCP 详情页 2 列可用工具网格 */
+.capGrid {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 8px;
+}
+
+@container (width >= 36rem) {
+	.capGrid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+.capItem {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--hooty-raised);
+	min-inline-size: 0;
+}
+
+.capItem code {
+	color: var(--semantic-color-text-primary);
+	font: 600 12px / 18px var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+}
+
+.capItem span {
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow: hidden;
+}
+
+/* 空状态 */
+.emptyBox {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 6px;
+	padding: 18px 16px;
+	border: 1px dashed var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	color: var(--semantic-color-text-secondary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+}
+
+.emptyBox svg {
+	inline-size: 24px;
+	block-size: 24px;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* 底部来源开关区（宽屏双列横排，左右顶边像素对齐） */
+.sourcesBar {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 6px;
+}
+
+.sourcesHead {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.sourcesHead > h3 {
+	padding-block: 4px 2px;
+}
+
+.sourcesNote {
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+.sourcesGrid {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 10px;
+}
+
+@container (width >= 38rem) {
+	.sourcesGrid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+.sourcesCell {
+	min-inline-size: 0;
+}
+
+/* 消除 pages.module.css 中相邻 RowList 的 6px 上边距，保证双列水平完全对齐。 */
+:root:root .sourcesCell ul[class*="rows_list"] {
+	margin-block-start: 0;
+}
+
+/* mcp.json 来源区块（McpFilesSettings 内部本身有 1 个 RowNote + 2 个独立 RowList） */
+:root:root .compactMcpSources > [class*="stack-module_root"] {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 10px;
+}
+
+:root:root .compactMcpSources > [class*="stack-module_root"] > [data-mcp-files-note] {
+	grid-column: 1 / -1;
+}
+
+:root:root .compactMcpSources > [class*="stack-module_root"] > ul[class*="rows_list"] {
+	margin-block-start: 0;
+}
+
+@container (width >= 38rem) {
+	:root:root .compactMcpSources > [class*="stack-module_root"] {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+/* ---------- 技能详情弹窗：双栏目录树 + 文件预览 ---------- */
+.dialogBody {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding-block-end: 4px;
+}
+
+.dialogHead {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	min-inline-size: 0;
+}
+
+.dialogIcon {
+	display: grid;
+	place-items: center;
+	inline-size: 40px;
+	block-size: 40px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	flex: none;
+}
+
+.dialogIcon[data-tone="warm"] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.dialogMeta {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-inline-size: 0;
+	flex: 1;
+}
+
+.dialogSummary {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: 400 13px / 20px var(--semantic-font-family-ui);
+}
+
+.dialogSection {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.sectionLabel {
+	color: var(--semantic-color-text-secondary);
+	font: 600 12px / 18px var(--semantic-font-family-ui);
+	padding-inline: 2px;
+}
+
+.dialogPath {
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+}
+
+.explorer {
+	display: grid;
+	grid-template-columns: 14.5rem minmax(0, 1fr);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--hooty-raised);
+	overflow: hidden;
+	min-block-size: 16.5rem;
+}
+
+.treePane {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	border-inline-end: 1px solid var(--semantic-color-border-secondary);
+	background: color-mix(
+		in oklab,
+		var(--semantic-color-background-fill-secondary) 45%,
+		var(--semantic-color-background-canvas)
+	);
+}
+
+.treeRootHead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 9px 10px 7px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-primary);
+	font: 600 12px / 18px var(--semantic-font-family-code);
+}
+
+.treeRootHead svg {
+	inline-size: 15px;
+	block-size: 15px;
+	color: var(--semantic-color-text-secondary);
+	flex: none;
+}
+
+.treeRootHead span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.treeRootBody {
+	flex: 1;
+	overflow: auto;
+	padding: 6px;
+}
+
+.treeList {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.treeItem {
+	min-inline-size: 0;
+}
+
+.treeBranch {
+	margin-inline-start: 11px;
+	padding-inline-start: 8px;
+	border-inline-start: 1px solid var(--semantic-color-border-secondary);
+}
+
+.treeFolder,
+.treeFile {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	inline-size: 100%;
+	min-block-size: 28px;
+	padding-inline: 6px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: 400 12px / 18px var(--semantic-font-family-code);
+	text-align: start;
+	cursor: pointer;
+}
+
+.treeFolder:hover,
+.treeFile:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.treeFile {
+	padding-inline-start: 8px;
+	color: var(--semantic-color-text-secondary);
+}
+
+.treeFile[aria-current="true"] {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.treeCaret,
+.treeFolderIcon,
+.treeFileIcon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.treeCaret svg,
+.treeFolderIcon svg,
+.treeFileIcon svg {
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.treeFile[data-kind="script"] .treeFileIcon {
+	color: var(--semantic-color-text-information);
+}
+
+.treeName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.previewPane {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.previewHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 10px 6px 12px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	background: var(--hooty-raised);
+}
+
+.previewTitle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	min-inline-size: 0;
+}
+
+.previewPath {
+	color: var(--semantic-color-text-primary);
+	font: 600 12px / 18px var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+}
+
+.fileContent {
+	margin: 0;
+	padding: 12px 14px;
+	flex: 1;
+	max-block-size: 18rem;
+	overflow: auto;
+	color: var(--semantic-color-text-primary);
+	font: 400 13px / 1.65 var(--semantic-font-family-ui);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+}
+
+.fileContent[data-code="true"] {
+	font: 400 12px / 1.6 var(--semantic-font-family-code);
+	white-space: pre;
+	overflow-wrap: normal;
+}
+
+.promptPreviewBox {
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	overflow: hidden;
+}
+
+.dialogFoot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding-top: 10px;
+	border-top: 1px solid var(--semantic-color-border-secondary);
+}
+
+@media (width < 42rem) {
+	.explorer {
+		grid-template-columns: 1fr;
+		min-block-size: 0;
+	}
+
+	.treePane {
+		border-inline-end: 0;
+		border-bottom: 1px solid var(--semantic-color-border-secondary);
+		max-block-size: 11.5rem;
+	}
+}
+
+/* 新建技能 / 模板表单 */
+.formGrid {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding-block-end: 4px;
+}
+
+.fieldGroup {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.fieldLabel {
+	color: var(--semantic-color-text-primary);
+	font: 500 13px / 18px var(--semantic-font-family-ui);
+}
+
+.fieldHint {
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+.scopeTabs {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	margin: 0;
+	border: 0;
+	padding: 0;
+}
+
+.scopeTabs button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-block-size: 38px;
+	padding: 6px 10px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--hooty-raised);
+	color: var(--semantic-color-text-primary);
+	font: 500 13px / 18px var(--semantic-font-family-ui);
+	cursor: pointer;
+}
+
+.scopeTabs button[aria-pressed="true"] {
+	border-color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.scopeTabs button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.scopeTabs svg {
+	inline-size: 16px;
+	block-size: 16px;
+	flex: none;
+}
+
+.formActions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 6px;
+}
+
+/* ---------- 给 AI 的说明：1→2→3 生效顺序与可展开 AGENTS.md 预览 ---------- */
+.orderStrip {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	padding: 8px 12px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: 400 12px / 18px var(--semantic-font-family-ui);
+}
+
+.orderTitle {
+	font-weight: 600;
+	color: var(--semantic-color-text-primary);
+	margin-inline-end: 4px;
+}
+
+.orderChip {
+	padding: 2px 8px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 999px;
+	background: var(--hooty-raised);
+	color: var(--semantic-color-text-primary);
+	font: 500 12px / 16px var(--semantic-font-family-ui);
+}
+
+.orderArrow {
+	color: var(--semantic-color-text-secondary);
+}
+
+.agentsPreviewList {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.agentsCard {
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--hooty-raised);
+	overflow: hidden;
+}
+
+.agentsCardHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	inline-size: 100%;
+	padding: 10px 12px;
+	border: 0;
+	background: transparent;
+	text-align: start;
+	cursor: pointer;
+}
+
+.agentsCardHead:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.agentsCardPath {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-primary);
+	font: 500 12px / 18px var(--semantic-font-family-code);
+}
+
+.agentsCardBody {
+	position: relative;
+	border-top: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.agentsCardCopy {
+	position: absolute;
+	inset-block-start: 8px;
+	inset-inline-end: 8px;
+}
+
+/* 当下方已展示可展开的 AGENTS.md 预览列表时，隐藏上游纯文本路径列表，避免重复显示。 */
+:root:root .pageStack:has([data-hooty-agents-preview]) .agentsSwitchesWrap h3:has([data-agents-files-heading]),
+:root:root .pageStack:has([data-hooty-agents-preview]) .agentsSwitchesWrap ul:has([data-agents-files-files]) {
+	display: none;
+}

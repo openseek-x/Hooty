@@ -73,6 +73,21 @@ description: Cut a release: bump the version, write the changelog, tag.
   templates, a pick inserting `/name ` with its arguments typed after it.
 - Disable here on AGENTS.md files, Skills or Prompt templates: none are read or offered at that place and below.
 
+## For plugins
+
+Import `SkillsList`, `TemplatesList`, `AgentsFilesList` and `PromptFiles` from `@earendil-works/pi-roam/v1/prompt`.
+All take `{ workspace, machine, folder }` (`HOME_FOLDER` selects the machine's home). The three live lists expose
+`looked` (`reading`, `failed` or `found`), with their schemas and the helpers `lookedOf`, `offered`, `applied`,
+`isMentionable` and `unpickable`. Only a folder skill containing scripts has `hasScripts: true`.
+
+`PromptFiles` is for people. `listSkillFiles({ skillPath })` returns the document first and up to 199 other files
+in relative path order, excluding hidden entries, dependencies and links outside the skill. `readFile({ path })`
+previews up to 128 KiB of UTF-8 text from a discovered skill, template or instructions file on that machine.
+Read alone requires an explicit working folder and confines both calls to the place's folders. With Use,
+`canWrite` is true. `createSkill` and `createTemplate` create new user or project files without overwriting.
+Project creation requires a working folder. `deleteSkill({ path })` takes the document path and removes its
+whole skill directory or just the loose file. `deleteTemplate({ path })` removes one template.
+
 ## Rules
 
 - Instructions add up; AGENTS.md files, skills and prompt templates override (the nearest one in effect applies).

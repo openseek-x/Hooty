@@ -13,6 +13,8 @@ export const catalog = {
 		tickEdit: "변경, 다시 연결, 로그인",
 		tickConfigure: "변경 및 다시 연결",
 		configuration: "구성",
+		presets: "자주 쓰는 프리셋",
+		customPreset: "사용자 지정",
 		connectsThrough: "연결 방식",
 		http: "웹 주소",
 		stdio: "이 기기의 프로그램",

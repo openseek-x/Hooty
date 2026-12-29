@@ -1,4 +1,4 @@
-// The prompt plugin's kinds (`@earendil-works/pi-roam/v1/prompt`): what reaches the agent's prompt besides the harness's.
+// The prompt plugin's kinds, location lists and files (`@earendil-works/pi-roam/v1/prompt`).
 // Instructions (target §18): Edit and making one are a person's at Editor, the agents' only at Admin, since it changes
 // what agents do: a setup agent writes them, a session's own agents (Editors of their session) don't.
 
@@ -6,8 +6,16 @@ import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, vie
 import { messages } from "./messages.ts";
 import { promptPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations`).
+export { AgentsFileSource, AgentsFilesList, applied, FoundFile, FoundFiles } from "./agents-files-list.ts";
+export { HOME_FOLDER, ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
+export { type Looked, lookedOf } from "./looked.ts";
 export { messages } from "./messages.ts";
+export { offered } from "./offered.ts";
+export { PromptFiles, PromptSkillFile } from "./prompt-files.ts";
+export { isMentionable } from "./skill-mention.ts";
+export { FoundSkills, Skill, SkillSource, SkillsList, Skipped } from "./skills-list.ts";
+export { unpickable } from "./template-file.ts";
+export { FoundTemplates, Template, TemplateSource, TemplatesList } from "./templates-list.ts";
 
 /** An instructions text: no limit of its own, so people may write as much as they want the agents to read. */
 export const InstructionsText = str();

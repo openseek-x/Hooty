@@ -303,6 +303,8 @@ export const catalog = {
 		groupNames: (names: readonly string[]) => (names.length === 0 ? "Ninguno" : LIST.format(names)),
 		close: "Cerrar",
 		back: "Atrás",
+		searchSettings: "Buscar ajustes…",
+		noMatchingSettings: "No hay ajustes que coincidan.",
 		preferences: "Preferencias",
 		appearance: "Apariencia",
 		languageAndRegion: "Idioma y región",

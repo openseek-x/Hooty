@@ -43,3 +43,19 @@
 :root:root [data-hooty-ask-before] {
 	grid-template-columns: minmax(0, 1fr) max-content;
 }
+
+/* 项目名输入框保持紧凑宽度与清晰边框，不拉成一整行。 */
+:root:root [data-hooty-project-name] {
+	max-inline-size: 17rem;
+	margin-inline-start: auto;
+	padding: 4px 10px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--hooty-raised);
+}
+
+:root:root [data-hooty-project-name]:focus-visible {
+	outline: none;
+	border-color: var(--semantic-color-focus-ring);
+	box-shadow: 0 0 0 3px var(--semantic-color-focus-halo);
+}

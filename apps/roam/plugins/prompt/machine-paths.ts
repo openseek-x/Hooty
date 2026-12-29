@@ -45,27 +45,31 @@ export type Listed = {
 	readonly name: string;
 	readonly path: string;
 	readonly kind: Entry["kind"] | undefined;
+	readonly size: number;
 	readonly real?: string;
 };
 
-/** `dir`'s entries in name order, so the same files give the same list; `undefined` when `dir` isn't there. */
+/** Entries in name order, excluding names before resolving links. No list when `dir` isn't there. */
 export async function entriesOf(
 	env: ExecutionEnv,
 	dir: string,
 	context: Context,
+	exclude?: (name: string) => boolean,
 ): Promise<readonly Listed[] | undefined> {
 	const listed = present(await env.listDir(dir, context));
 	if (listed === undefined) return undefined;
-	const entries = listed.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+	const entries = listed.filter(({ name }) => !exclude?.(name));
+	entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 	return Promise.all(entries.map((entry) => listedOf(env, entry, context)));
 }
 
 /** An entry as listed: its kind through a link (a file, a folder, or `undefined`: a broken link), a link's target. */
 async function listedOf(env: ExecutionEnv, entry: Entry, context: Context): Promise<Listed> {
-	const { name, path } = entry;
-	if (entry.kind !== "symlink") return { name, path, kind: entry.kind };
+	const { name, path, size } = entry;
+	if (entry.kind !== "symlink") return entry;
 	// Resolved first: `fileInfo` doesn't follow a link.
 	const real = present(await env.canonicalPath(path, context));
-	if (real === undefined) return { name, path, kind: undefined };
-	return { name, path, kind: present(await env.fileInfo(real, context))?.kind, real };
+	if (real === undefined) return { name, path, kind: undefined, size };
+	const target = present(await env.fileInfo(real, context));
+	return { name, path, kind: target?.kind, size: target?.size ?? size, real };
 }

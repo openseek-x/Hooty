@@ -82,8 +82,8 @@ function GridGroup({
 /** A command's title's columns: the row's whole width in a narrow grid, else the first two of four. */
 const TITLE = { base: "full", xSmall: 2 } as const;
 
-/** A command's keys: under the title in a narrow grid, else the last of four columns. */
-const KEYS = { base: "full", xSmall: 1 } as const;
+/** A command's keys: under the title in a narrow grid, else the last two of four columns so chords don't wrap. */
+const KEYS = { base: "full", xSmall: 2 } as const;
 
 const END = { xSmall: "end" } as const;
 

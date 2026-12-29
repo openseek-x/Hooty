@@ -312,6 +312,8 @@ export const catalog = {
 		groupNames: (names: readonly string[]) => (names.length === 0 ? "Aucun" : LIST.format(names)),
 		close: "Fermer",
 		back: "Retour",
+		searchSettings: "Rechercher dans les paramètres…",
+		noMatchingSettings: "Aucun paramètre correspondant.",
 		preferences: "Préférences",
 		appearance: "Apparence",
 		languageAndRegion: "Langue et région",

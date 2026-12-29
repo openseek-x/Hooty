@@ -12,8 +12,10 @@
 
 import { appendedPath, type Context, lastName, parentPath, pathBelow } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
+import { inFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { answered, entriesOf, fromRoot, present, type Where } from "./machine-paths.ts";
 import type { WatchTarget } from "./project-context.ts";
+import { excluded, hasScripts, type SkillDocument } from "./skill-contents.ts";
 import { skillFile } from "./skill-file.ts";
 import type { FoundSkills, Skill, SkillSource, Skipped } from "./skills-list.ts";
 
@@ -33,28 +35,63 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 	const walked = await Promise.all(
 		roots.map(async (root) => {
 			const real = present(await at.env.canonicalPath(root.path, context));
-			return real === undefined ? [] : filesIn(at.env, root.path, real, root, true, linked, context);
+			return real === undefined ? [] : filesIn(at.env, root.path, real, root, linked, context);
 		}),
 	);
-	const files = walked.flatMap((paths, i) => paths.map((path) => ({ path, source: roots[i]!.source })));
-	const texts = await Promise.all(files.map(({ path }) => at.env.readTextFile(path, context)));
+	const files = walked.flatMap((docs, i) => docs.map((doc) => ({ doc, source: roots[i]!.source })));
+	const details = await Promise.all(
+		files.map(async ({ doc }) => {
+			const text = present(await at.env.readTextFile(doc.file.path, context));
+			if (text === undefined) return;
+			const { name, description, disableModelInvocation } = skillFile(text);
+			const scripts = description !== undefined && (await hasScripts(at.env, doc, context));
+			return { name, description, disableModelInvocation, scripts };
+		}),
+	);
 	const skills: Skill[] = [];
 	const skipped: Skipped[] = [];
-	for (const [i, { path, source }] of files.entries()) {
-		const text = present(texts[i]!);
+	for (const [i, { doc, source }] of files.entries()) {
+		const { path } = doc.file;
+		const detail = details[i];
 		// Gone since the folder was listed: the next look (its watcher's report) sees it gone.
-		if (text === undefined) continue;
-		const { name, description, disableModelInvocation } = skillFile(text);
+		if (detail === undefined) continue;
+		const { name, description, disableModelInvocation, scripts } = detail;
 		if (description === undefined) {
 			if (isSkillFile(path)) skipped.push({ path, source });
 			continue;
 		}
-		skills.push({ name: name ?? folderName(path), description, path, source, disableModelInvocation });
+		skills.push({
+			name: name ?? folderName(path),
+			description,
+			path,
+			source,
+			disableModelInvocation,
+			...(scripts ? { hasScripts: true } : {}),
+		});
 	}
 	// The walks run side by side and add links as the machine answers: by path, the same links are the same list, else
 	// `coversSkills` asks for new watchers at every look.
 	linked.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return { kind: "found", skills, skipped, roots: roots.map(({ path }) => path), linked };
+}
+
+/**
+ * The discovered skill containing `path`, looking only along that path. Management never follows a link to a
+ * different skill or root. Links within a folder skill are checked separately against that skill's directory.
+ */
+export async function skillAtPath(
+	at: Where & { readonly folders: readonly string[] | undefined },
+	path: string,
+	ctx: Context,
+) {
+	const root = (await rootsOf(at, ctx)).find((one) => pathBelow(one.path, path)?.length);
+	if (root === undefined || present(await at.env.canonicalPath(root.path, ctx)) !== root.path) return;
+	const [doc] = await filesIn(at.env, root.path, root.path, root, [], ctx, path);
+	if (doc === undefined || doc.file.real !== undefined) return;
+	if (at.folders !== undefined && !inFolders(at.folders, doc.file.path)) return;
+	const text = present(await at.env.readTextFile(doc.file.path, ctx));
+	if (text === undefined || skillFile(text).description === undefined) return;
+	return { root: root.path, doc };
 }
 
 /**
@@ -123,32 +160,32 @@ async function upToGitRoot(env: ExecutionEnv, folder: string, context: Context):
 }
 
 /**
- * The skill files in `dir` of skills folder `root` (`top`: `dir` is its top; `real`: `dir`'s real path): its
+ * The skill files in `dir` of skills folder `root` (`real`: `dir`'s real path): its
  * `SKILL.md` when it has one, else those of each folder in it and its loose `.md` files that count (see the file's
  * head), in name order. Each link followed goes into `linked` (a watch target of its own); a link to a folder holding
- * `dir` is not followed (it would list itself without end), one to anywhere else is.
+ * `dir` is not followed (it would list itself without end). With `towards`, descend only along that path, without links.
  */
 async function filesIn(
 	env: ExecutionEnv,
 	dir: string,
 	real: string,
 	root: Root,
-	top: boolean,
 	linked: WatchTarget[],
 	context: Context,
-): Promise<readonly string[]> {
-	const entries = await entriesOf(env, dir, context);
+	towards?: string,
+): Promise<readonly SkillDocument[]> {
+	const entries = await entriesOf(env, dir, context, excluded);
 	if (entries === undefined) return [];
-	const skill = entries.findIndex((entry) => entry.name === SKILL_FILE && entry.kind === "file");
-	if (skill !== -1) {
-		const file = entries[skill]!;
+	const file = entries.find((entry) => entry.kind === "file" && isSkillFile(entry.path));
+	if (file !== undefined) {
 		if (file.real !== undefined) linked.push({ path: file.real });
-		return [file.path];
+		return [{ file, folder: { real, entries } }];
 	}
-	const loose = root.loose === (top ? "top" : "below");
+	const loose = root.loose === (dir === root.path ? "top" : "below");
 	const found = await Promise.all(
 		entries.map(async (entry) => {
-			if (entry.name.startsWith(".") || entry.name === "node_modules") return [];
+			if (towards !== undefined && (entry.real !== undefined || pathBelow(entry.path, towards) === undefined))
+				return [];
 			if (entry.kind === "directory") {
 				// A name appended to a real path by its machine's rules: a path again.
 				const into = entry.real ?? appendedPath(real, entry.name)!;
@@ -157,11 +194,12 @@ async function filesIn(
 					if (pathBelow(entry.real, real) !== undefined) return [];
 					linked.push({ path: entry.real, recursive: true, exclude: EXCLUDED });
 				}
-				return filesIn(env, entry.path, into, root, false, linked, context);
+				return filesIn(env, entry.path, into, root, linked, context, towards);
 			}
+			if (towards !== undefined && towards !== entry.path) return [];
 			if (!(loose && entry.kind === "file" && entry.name.endsWith(".md"))) return [];
 			if (entry.real !== undefined) linked.push({ path: entry.real });
-			return [entry.path];
+			return [{ file: entry }];
 		}),
 	);
 	return found.flat();
@@ -180,12 +218,9 @@ function sameTargets(a: readonly WatchTarget[], b: readonly WatchTarget[]): bool
 	);
 }
 
-/** A folder's skill file. */
-const SKILL_FILE = "SKILL.md";
-
 /** Whether `path` is a `SKILL.md` (not a loose `.md` file). */
 function isSkillFile(path: string): boolean {
-	return lastName(path) === SKILL_FILE;
+	return lastName(path).toLowerCase() === "skill.md";
 }
 
 /** The name of the folder holding the file at `path`: a skill's name when its frontmatter gives none. */

@@ -4,14 +4,17 @@
 import { Button } from "@earendil-works/elanor-react";
 import { type KindName, type ManagedRow, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
+import { type McpServerId, McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	AddIcon,
+	AddThing,
 	ChevronRightIcon,
 	ChoiceRow,
 	ConfirmSheet,
 	ErrorLine,
+	FolderIcon,
 	InputRow,
 	ManageDialog,
 	NotAvailable,
@@ -33,11 +36,14 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { isConfiguration, ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
 import type { PreferenceSectionProps } from "@earendil-works/pi-roam/v1/web/preferences";
+import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useMemo, useState } from "react";
+import { McpServers, McpToolsPreview } from "./mcp-settings.tsx";
 import { messages } from "./messages.ts";
 import { Note } from "./note.tsx";
 import styles from "./settings.module.css";
-import { Back, InEffect, InPlace, Things } from "./settings-parts.tsx";
+import cards from "./settings-cards.module.css";
+import { Back, InEffect, InPlace } from "./settings-parts.tsx";
 import { useSharing } from "./share.tsx";
 
 export function Projects({ piece, onPiece }: PreferenceSectionProps) {
@@ -46,36 +52,113 @@ export function Projects({ piece, onPiece }: PreferenceSectionProps) {
 	return <One inner={inner} key={project} onPiece={onPiece} project={project as WorkspaceId} />;
 }
 
-/** 所有项目，一个一行。 */
+/** 所有项目：摘要卡片网格，展示目录、共享人数与项目专用 MCP 数量。 */
 function All({ onOpen }: { readonly onOpen: (project: WorkspaceId) => void }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
-	const Icon = useKindIcon()(Project.name);
-	const hold = useWorkspace(PI_WORKSPACE, CHILDREN);
+	const hold = useWorkspace(PI_WORKSPACE, CHILDREN_AND_MAKES);
+	const [adding, setAdding] = useState(false);
 	if (hold.kind === "loading") return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <NotAvailable />;
+	const canAdd = hold.held.data.makes.includes(Project.name);
 	const rows = hold.held.data.children.rows
 		.filter((row) => row.kind === Project.name && row.presence.kind === "present")
 		.map((row) => ({ id: row.workspace, name: names.place(row.kind, row.name) }))
 		.sort((a, b) => a.name.localeCompare(b.name));
-	if (rows.length === 0) return <RowNote>{t("noProjects")}</RowNote>;
 	return (
-		<>
-			<RowList data={{ "data-hooty-projects": "" }}>
-				{rows.map(({ id, name }) => (
-					<ChoiceRow
-						data={{ "data-hooty-project": id }}
-						end={<ChevronRightIcon />}
-						Icon={Icon}
-						key={id}
-						name={name}
-						onChoose={() => onOpen(id)}
-					/>
-				))}
-			</RowList>
-			<RowNote>{t("projectsTip")}</RowNote>
-		</>
+		<div className={cards.pageStack}>
+			<div className={cards.heroBar}>
+				<p className={cards.heroCopy}>{t("projectsTip")}</p>
+				{canAdd ? (
+					<Button density="compact" hierarchy="secondary" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
+						{t("addProject")}
+					</Button>
+				) : null}
+			</div>
+			{rows.length === 0 ? (
+				<div className={cards.emptyBox}>
+					<FolderIcon />
+					<span>{t("noProjects")}</span>
+				</div>
+			) : (
+				<div className={cards.projectGrid} data-hooty-projects="">
+					{rows.map(({ id, name }) => (
+						<ProjectCard key={id} name={name} onOpen={() => onOpen(id)} project={id} />
+					))}
+				</div>
+			)}
+			{adding ? (
+				<AddThing
+					onAdded={(added) => {
+						setAdding(false);
+						if (added.kind === "workspace") onOpen(added.workspace);
+					}}
+					onClose={() => setAdding(false)}
+					start={{ kind: Project.name }}
+					title={t("addProject")}
+					workspace={PI_WORKSPACE}
+				/>
+			) : null}
+		</div>
+	);
+}
+
+/** 单个项目摘要卡片。 */
+function ProjectCard({
+	project,
+	name,
+	onOpen,
+}: {
+	readonly project: WorkspaceId;
+	readonly name: string;
+	readonly onOpen: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const Icon = useKindIcon()(Project.name);
+	const canShare = useSharing();
+	const me = useMe();
+	const reader = me?.kind === "person" ? me.person : undefined;
+	const people = usePeople(project);
+	const mcp = useManagedThings(project, { kind: McpServerKind, from: "here" });
+	const nearest = useNearestDefaults(project);
+	const others =
+		people.kind === "ready"
+			? people.rows.filter(({ party }) => party.kind !== "person" || party.person !== reader).length
+			: undefined;
+	const mcpCount = mcp.kind === "ready" ? mcp.rows.length : 0;
+	const loc = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
+	const folder = loc?.kind === "folder" ? loc.location.folder : t("projectDefaultFolder");
+	return (
+		<button
+			className={`${cards.tile} ${cards.tileButton}`}
+			data-hooty-project={project}
+			onClick={onOpen}
+			type="button"
+		>
+			<div className={cards.tileTop}>
+				<span className={cards.tileIcon} data-tone="warm">
+					<Icon />
+				</span>
+				<div className={cards.tileTitleWrap}>
+					<span className={cards.tileTitle} title={name}>
+						{name}
+					</span>
+					<div className={cards.tagRow}>
+						{canShare && others !== undefined ? (
+							<span className={cards.tag}>{others === 0 ? t("onlyYou") : t("youAnd", others)}</span>
+						) : null}
+						{mcpCount > 0 ? <span className={cards.tag}>{t("projectMcpCount", mcpCount)}</span> : null}
+					</div>
+				</div>
+				<span className={cards.tileChevron}>
+					<ChevronRightIcon />
+				</span>
+			</div>
+			<code className={cards.cardCode} title={folder}>
+				{folder}
+			</code>
+		</button>
 	);
 }
 
@@ -105,7 +188,14 @@ function One({
 		);
 	const name = names.place(info.kind, info.name);
 	return (
-		<InPlace at={at} back={name} onPiece={onPiece} piece={inner} workspace={project}>
+		<InPlace
+			afterThing={(thing) => <ProjectThingAddon project={project} thing={thing} />}
+			at={at}
+			back={name}
+			onPiece={onPiece}
+			piece={inner}
+			workspace={project}
+		>
 			<div data-hooty-project-settings={project}>
 				{back}
 				<Basics name={name} project={project} />
@@ -115,11 +205,19 @@ function One({
 				<InEffect kind={SessionDefaultsKind} workspace={project} />
 				<RowNote>{t("modelStays")}</RowNote>
 				<RowHeading>{t("ownTools")}</RowHeading>
-				<Things add={t("addOwnTool")} kind={McpServerKind} workspace={project} />
+				<McpServers add={t("addOwnTool")} project workspace={project} />
 				<Changed inherits={info.showsThings} project={project} />
 			</div>
 		</InPlace>
 	);
+}
+
+/** 若项目内点开的是 MCP 服务器，在详情下方展示双列工具直览。 */
+function ProjectThingAddon({ project, thing }: { readonly project: WorkspaceId; readonly thing: string }) {
+	const mcp = useManagedThings(project, { kind: McpServerKind, from: "here" });
+	const isMcp = mcp.kind === "ready" && mcp.rows.some((row) => row.thing === thing);
+	if (!isMcp) return null;
+	return <McpToolsPreview thing={thing as McpServerId} workspace={project} />;
 }
 
 /** 名称和谁能看。 */
@@ -299,4 +397,4 @@ function Changed({ project, inherits }: { readonly project: WorkspaceId; readonl
 
 const SETTINGS = { kind: "settings" } as const;
 const INFO = ["info"] as const;
-const CHILDREN = ["children"] as const;
+const CHILDREN_AND_MAKES = ["children", "makes"] as const;

@@ -316,6 +316,8 @@ export const messages = chromePlugin.messages({
 		groupNames: (names: readonly string[]) => (names.length === 0 ? "None" : LIST.format(names)),
 		close: "Close",
 		back: "Back",
+		searchSettings: "Search settings…",
+		noMatchingSettings: "No matching settings.",
 		preferences: "Preferences",
 		// The chrome's preferences' groups.
 		appearance: "Appearance",

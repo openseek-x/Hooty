@@ -38,11 +38,13 @@ export function InPlace({
 	piece,
 	onPiece,
 	back,
+	afterThing,
 	children,
 }: PreferenceSectionProps & {
 	readonly workspace: WorkspaceId;
 	readonly at: readonly string[];
 	readonly back: string;
+	readonly afterThing?: (thing: ThingId) => ReactNode;
 	readonly children: ReactNode;
 }) {
 	const links = useLinks();
@@ -68,6 +70,7 @@ export function InPlace({
 					<Back label={back} onBack={() => onPiece(at, "replace")} />
 					<div className={styles.pane}>
 						<ThingSettingsPane key={thing} manage={THING_MANAGE} thing={thing} workspace={workspace} />
+						{afterThing?.(thing)}
 					</div>
 				</>
 			)}
@@ -166,6 +169,7 @@ export function Things({
 						if (added.kind === "thing") open(added.thing);
 					}}
 					onClose={() => setAdding(false)}
+					title={add}
 					workspace={workspace}
 				/>
 			) : null}

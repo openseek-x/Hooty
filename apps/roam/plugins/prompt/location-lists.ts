@@ -184,7 +184,7 @@ const NONE: readonly string[] = [];
  * Whether `folder` (a `ListedFolder`) may be looked at for a person with Read: a folder whose path is its own on `host`
  * (no link on the way), inside `folders`; never the home.
  */
-async function insideOn(
+export async function insideOn(
 	host: MachineHost,
 	folder: string,
 	folders: readonly string[],

@@ -14,6 +14,8 @@ export const catalog = {
 		tickEdit: "變更、重新連線與登入",
 		tickConfigure: "變更與重新連線",
 		configuration: "設定",
+		presets: "常用範本",
+		customPreset: "自訂",
 		connectsThrough: "連線方式",
 		http: "網址",
 		stdio: "這部裝置上的程式",

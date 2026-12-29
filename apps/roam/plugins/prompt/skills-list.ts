@@ -2,7 +2,6 @@
 // Live, admitted by the machine rule (a person with Use on the machine at `workspace`, a session's agents with Work).
 // Every skill either switch could give is listed, also several of one name: the holder keeps those the switches of the
 // skills thing in effect turn on and settles a name clash after them (`offered.ts`).
-// Plugin-internal, data only: the server, the worker and the page import it.
 
 import {
 	arr,
@@ -11,6 +10,7 @@ import {
 	lit,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -34,6 +34,8 @@ export const Skill = obj({
 	source: SkillSource,
 	/** `disable-model-invocation: true`: left out of the prompt's list, still offered by `@`. */
 	disableModelInvocation: bool(),
+	/** Present and true only for a folder skill containing a script. */
+	hasScripts: opt(bool()),
 });
 
 /** A skill (see `Skill`). */

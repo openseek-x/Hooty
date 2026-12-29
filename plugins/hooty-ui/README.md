@@ -11,11 +11,12 @@
 | `share.tsx` | 会话右上角的“共享” |
 | `marks.tsx` | 眼睛：正在做、做完了；以及出错的红色图标 |
 | `hint.tsx` | 新会话页输入框里的提示语 |
-| `settings.tsx` | 弹窗里的设置：AI（模型、给 AI 的说明、技能、常用提示词、外部工具）和更多（项目设置、Hooty 云、高级） |
-| `project-settings.tsx` | 一个项目自己的几样，和“单独改过的设置” |
-| `settings-parts.tsx` | 上面两个共用的：原地点开条目、返回、同类条目的列表 |
+| `settings.tsx` | 全屏设置工作区：AI（模型、给 AI 的说明、技能、常用提示词、MCP）和更多（项目设置、Hooty 云、高级） |
+| `skill-settings.tsx`、`prompt-settings.tsx`、`mcp-settings.tsx`、`instructions-settings.tsx`、`prompt-location.ts` | 技能三列卡片与双栏目录树详情、常用提示词卡片与详情、MCP 双列服务器卡片与工具直览、给 AI 的说明顺序条与 AGENTS.md 展开预览 |
+| `project-settings.tsx` | 项目摘要卡片网格、一个项目自己的几样，和“单独改过的设置” |
+| `settings-parts.tsx` | 上面几个共用的：原地点开条目、返回、同类条目的列表 |
 | `note.tsx` | 写给 AI 的说明，停笔就存，第一次写才新建。每份说明独立保存草稿 |
-| `settings.module.css` | 弹窗里这些栏目的排版 |
+| `settings.module.css`、`settings-cards.module.css` | 设置栏目的排版、响应式卡片网格、双栏目录树与双列来源开关 |
 | `guard-rules.ts` | 哪些命令要先问，识别带引号的 cat 文件输入，定位需要核对的行 |
 | `mode-picker.tsx` | 输入框里的会话审批模式，新会话在首条消息发出前保存选择 |
 | `worker.ts` | 会话进程的入口：装上那道关和发布的工具 |
@@ -111,6 +112,6 @@
 - 插件样式比上游先加载，所以整体包在 `:root:root` 里压过上游。
 - “设置”这个大标题和“项目”“最近”是用 CSS 写上去的，文字由 `web.tsx` 按语言给。
 - “去管理”和发布要用 `plugins/radius/contract.server.ts` 里多公开的 `shellOf`。升级时丢了，类型检查会报错。
-- 设置弹窗靠上游改过的三处才完整：分组标题（`preferences/contract.web.ts`、`chrome/me-modal-route.tsx`）和项目菜单里的“设置”（`coding/rail-model.ts`）。升级时改动丢了，栏目会全挤进“你的偏好设置”，菜单里会出现两个“设置”。
+- 设置页靠上游改过的几处才完整：分组标题（`preferences/contract.web.ts`、`chrome/me-modal-route.tsx`）、导航快速检索与布局挂钩（`chrome/me-modal-route.tsx`）、项目菜单里的“设置”（`coding/rail-model.ts`）、`AddThing` 自定义标题（`src/things/contract.web.ts`、`things/add-thing.tsx`）、技能/模板文件管理契约 `PromptFiles`（`prompt/contract.ts`）、MCP 预设（`mcp/server-make.tsx`）和快捷键两列按键宽（`commands/command-list.tsx`）。升级时改动丢了，类型检查或浏览器测试会报错。
 - `settings.tsx` 里的 `pi.mcp.files` 是写死的名字，上游没有公开这个条目。
 - 失效时只是样子退回上游，不影响使用。`npm run check` 的浏览器测试会查到大部分。

@@ -339,6 +339,8 @@ export const AddThing = thingsWeb.component<{
 	/** Kinds a pick of which does what is given at the sheet's place, no make step (a session: its start screen). */
 	readonly instead?: ReadonlyMap<KindName, (workspace: WorkspaceId) => void>;
 	readonly opens?: boolean;
+	/** Optional custom heading for the add sheet, overriding "New in <place>". */
+	readonly title?: string;
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }>("add-thing");

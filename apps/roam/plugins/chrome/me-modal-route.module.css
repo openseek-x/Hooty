@@ -76,6 +76,56 @@
 	white-space: nowrap;
 }
 
+.search {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.search > svg {
+	position: absolute;
+	inset-inline-start: var(--semantic-dimension-space-padding-small);
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-text-secondary);
+	pointer-events: none;
+}
+
+.searchInput {
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: calc(var(--semantic-dimension-space-padding-small) * 2 + var(--semantic-dimension-size-icon))
+		var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.searchInput::placeholder {
+	color: var(--semantic-color-text-secondary);
+}
+
+.searchInput:focus-visible {
+	outline: none;
+	border-color: var(--semantic-color-focus-ring);
+	box-shadow: 0 0 0 3px var(--semantic-color-focus-halo);
+}
+
+.searchEmpty {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: center;
+}
+
+.phoneSearch {
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
 /*
  * Sign out at the navigation's foot, whatever its height; its failure under it. The line over it is the frame's: it
  * runs across the navigation, edge to edge, as the line beside it does.

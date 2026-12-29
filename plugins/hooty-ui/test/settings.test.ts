@@ -1,10 +1,15 @@
 // 弹窗里的设置，在真实的临时服务和浏览器里走一遍。只认 data 标记，不认文字。
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { InstructionsKind, SkillsKind, TemplatesKind } from "@earendil-works/pi-roam/v1/prompt";
+import { type SessionDefaultsId, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, PHONE, type TestThings, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { has, open, q, START } from "./open.ts";
 
@@ -275,3 +280,145 @@ it("手机：齿轮先到栏目列表，点进去占满屏，能一级级返回"
 		await page.close(context);
 	}
 });
+
+it(
+	"电脑：全屏设置支持导航搜索、技能目录树详情与新建删除、提示词管理及 AGENTS.md 预览",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const page = await open(DESKTOP);
+		const b = page.browser;
+		const work = await realpath(await mkdtemp(join(tmpdir(), "hooty-settings-prompt-")));
+		try {
+			// 隔离工作目录：放一个含脚本的多文件技能、一个提示词模板和一份 AGENTS.md。
+			await mkdir(join(work, ".pi", "skills", "sales-report", "scripts"), { recursive: true });
+			await writeFile(
+				join(work, ".pi", "skills", "sales-report", "SKILL.md"),
+				"---\nname: sales-report\ndescription: Summarize store sales\n---\n\nRun aggregate.py first.\n",
+			);
+			await writeFile(
+				join(work, ".pi", "skills", "sales-report", "scripts", "aggregate.py"),
+				"print('HOOTY_SCRIPT_PREVIEW_OK')\n",
+			);
+			await mkdir(join(work, ".pi", "prompts"), { recursive: true });
+			await writeFile(
+				join(work, ".pi", "prompts", "daily-check.md"),
+				"---\ndescription: Daily check template\n---\n\nHOOTY_PROMPT_BODY_OK\n",
+			);
+			await writeFile(join(work, "AGENTS.md"), "# Workspace Rules\nHOOTY_AGENTS_PREVIEW_OK\n");
+
+			// 把全局默认位置指到临时工作目录，这样新建与删除只落在 /tmp，不碰用户主目录。
+			await page.server.host.root(
+				async (ctx) => {
+					const things = await thingsStore(page.server.host, ctx);
+					const rows = await things.placesIn(things.pi, ctx);
+					const machine = rows.find((r) => r.kind === ThisDevice.name)?.thing as MachineId;
+					const defaultsId = rows.find((r) => r.kind === SessionDefaultsKind.name)?.thing as SessionDefaultsId;
+					const defaults = await ctx.get(SessionDefaultsKind.contract, {
+						workspace: things.pi,
+						thing: defaultsId,
+					});
+					await withTicks(defaults, "edit")!.setFields(
+						{ location: { kind: "folder", location: { machine, folder: work } } },
+						ctx,
+					);
+				},
+				context,
+				{ principal: page.as },
+			);
+
+			// 全屏设置铺满视口，导航搜索可过滤栏目。
+			await page.open("/?app=pi.coding.app&modal=pi.chrome.me/skills");
+			await b.wait(`${has('[data-me="modal"]')} && ${has('[data-hooty-skill="sales-report"]')}`);
+			const fullScreen = await b.evaluate<boolean>(`(() => {
+			const box = document.querySelector('[data-me="modal"]').getBoundingClientRect();
+			return Math.abs(box.width - innerWidth) <= 2 && Math.abs(box.height - innerHeight) <= 2;
+		})()`);
+			assert.equal(fullScreen, true, "桌面端设置应铺满视口");
+
+			// 打开多文件技能详情，核对目录树、scripts/aggregate.py 预览，并能新建和删除单个 SKILL.md 技能。
+			await b.click('[data-hooty-skill="sales-report"] button');
+			await b.wait(
+				`${has("[data-hooty-skill-detail]")} && ${has('[data-hooty-skill-detail] [data-kind="script"]')}`,
+			);
+			await b.wait(`${q("[data-hooty-skill-detail]")}.textContent.includes("Run aggregate.py first.")`);
+			await b.click('[data-hooty-skill-detail] [data-kind="script"]');
+			await b.wait(`${q("[data-hooty-skill-detail]")}.textContent.includes("HOOTY_SCRIPT_PREVIEW_OK")`);
+			await b.escape();
+			await b.wait(`!${has("[data-hooty-skill-detail]")}`);
+
+			await b.click("[data-hooty-skill-new]");
+			await b.wait(has("[data-hooty-skill-create]"));
+			await b.click('[data-hooty-skill-create] [data-hooty-scope="project"]');
+			await b.evaluate(`document.querySelectorAll("[data-hooty-skill-create] input")[0].focus()`);
+			await b.call("Input.insertText", { text: "fresh-note" });
+			await b.evaluate(`document.querySelectorAll("[data-hooty-skill-create] input")[2].focus()`);
+			await b.call("Input.insertText", { text: "Temporary skill for test" });
+			await b.type("[data-hooty-skill-create] textarea", "Step 1: check everything.");
+			await b.click('[data-hooty-skill-create] button[type="submit"]');
+			await b.wait(`${has("[data-hooty-skill-detail]")} && !${has("[data-hooty-skill-create]")}`);
+			await b.wait(`${q("[data-hooty-skill-detail]")}.textContent.includes("Step 1: check everything.")`);
+			await b.click("[data-hooty-skill-delete]");
+			await b.wait(has("[data-things-confirm-go]"));
+			await b.click("[data-things-confirm-go]");
+			await b.wait(`!${has("[data-hooty-skill-detail]")} && !${has('[data-hooty-skill="fresh-note"]')}`);
+
+			// 常用提示词：查看真实内容预览，新建并删除项目模板。
+			await b.click(section("prompts"));
+			await b.wait(has('[data-hooty-prompt="daily-check"]'));
+			await b.click('[data-hooty-prompt="daily-check"] button');
+			await b.wait(
+				`${has("[data-hooty-prompt-detail]")} && ${q("[data-hooty-prompt-detail]")}.textContent.includes("HOOTY_PROMPT_BODY_OK")`,
+			);
+			await b.escape();
+			await b.wait(`!${has("[data-hooty-prompt-detail]")}`);
+
+			await b.click("[data-hooty-prompt-new]");
+			await b.wait(has("[data-hooty-prompt-create]"));
+			await b.click('[data-hooty-prompt-create] [data-hooty-scope="project"]');
+			await b.evaluate(`document.querySelectorAll("[data-hooty-prompt-create] input")[0].focus()`);
+			await b.call("Input.insertText", { text: "quick-brief" });
+			await b.evaluate(`document.querySelectorAll("[data-hooty-prompt-create] input")[1].focus()`);
+			await b.call("Input.insertText", { text: "Quick brief summary" });
+			await b.type("[data-hooty-prompt-create] textarea", "HOOTY_CREATED_TEMPLATE_OK");
+			await b.click('[data-hooty-prompt-create] button[type="submit"]');
+			await b.wait(
+				`${has("[data-hooty-prompt-detail]")} && ${q("[data-hooty-prompt-detail]")}.textContent.includes("HOOTY_CREATED_TEMPLATE_OK")`,
+			);
+			await b.click("[data-hooty-prompt-delete]");
+			await b.wait(has("[data-things-confirm-go]"));
+			await b.click("[data-things-confirm-go]");
+			await b.wait(`!${has("[data-hooty-prompt-detail]")} && !${has('[data-hooty-prompt="quick-brief"]')}`);
+
+			// 给 AI 的说明：顺序条与可展开 AGENTS.md 预览。
+			await b.click(section("instructions"));
+			await b.wait(`${has("[data-hooty-instructions-order]")} && ${has("[data-hooty-agents-preview]")}`);
+			await b.click("[data-hooty-agents-preview] button");
+			await b.wait(`${q("[data-hooty-agents-preview]")}.textContent.includes("HOOTY_AGENTS_PREVIEW_OK")`);
+
+			// 导航搜索过滤，清空后恢复全部栏目。
+			await b.type("[data-me-search]", "MCP");
+			await b.wait(
+				`document.querySelectorAll("[data-me-section]").length === 1 && ${has(section("external-tools"))}`,
+			);
+			await b.evaluate(`${q("[data-me-search]")}.select()`);
+			await b.call("Input.dispatchKeyEvent", {
+				type: "keyDown",
+				key: "Backspace",
+				code: "Backspace",
+				windowsVirtualKeyCode: 8,
+			});
+			await b.call("Input.dispatchKeyEvent", {
+				type: "keyUp",
+				key: "Backspace",
+				code: "Backspace",
+				windowsVirtualKeyCode: 8,
+			});
+			await b.wait(`document.querySelectorAll("[data-me-section]").length === 13`);
+
+			assert.deepEqual(b.errors, []);
+		} finally {
+			await page.close(context);
+			await rm(work, { recursive: true, force: true });
+		}
+	},
+);

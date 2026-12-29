@@ -6,6 +6,7 @@ import { NodeExecutionEnv, thingServer } from "@earendil-works/pi-roam/v1/server
 import { serveAgentsFilesList } from "./agents-files-object.ts";
 import { AgentsFilesStore, ALL_ON, serveAgentsFilesStore } from "./agents-files-store.ts";
 import { AgentsFilesKind, InstructionsKind, SWITCHES } from "./contract.ts";
+import { servePromptFiles } from "./prompt-files-server.ts";
 import { serveSkillsList } from "./skills-object.ts";
 import { PromptStore, serveStore } from "./store.ts";
 import { switchesPolicy } from "./switches-policy.ts";
@@ -63,4 +64,5 @@ export default defineFacet((host) => {
 	serveSwitchesKinds(host);
 	serveSkillsList(host);
 	serveTemplatesList(host);
+	servePromptFiles(host);
 });

@@ -2,9 +2,9 @@
 // 每一栏的内容都是上游现成的表单和列表，这里只决定放哪几样、怎么排。
 
 import { Link } from "@earendil-works/elanor-react";
-import { type FacetSelf, HOOTY_CLOUD, type KindName, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type FacetSelf, HOOTY_CLOUD, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
+import { type McpServerId, McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "@earendil-works/pi-roam/v1/prompt";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
@@ -36,12 +36,16 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { type PreferenceSectionProps, preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { WorkspaceSettingsPane } from "@earendil-works/pi-roam/v1/web/things";
 import { type ReactNode, useMemo } from "react";
+import { InstructionsSection } from "./instructions-settings.tsx";
+import { McpServers, McpToolsPreview } from "./mcp-settings.tsx";
 import { messages } from "./messages.ts";
-import { Note } from "./note.tsx";
 import { Projects } from "./project-settings.tsx";
+import { PromptsSection } from "./prompt-settings.tsx";
 import { PublishedPage } from "./publishing.ts";
 import styles from "./settings.module.css";
+import cards from "./settings-cards.module.css";
 import { InEffect, InPlace, Things } from "./settings-parts.tsx";
+import { SkillsSection } from "./skill-settings.tsx";
 
 /** 上游没有公开 mcp.json 文件这一类，只能写它的名字。 */
 const McpFiles = { kind: "thing", name: "pi.mcp.files" as KindName } as const;
@@ -115,13 +119,7 @@ function Instructions(props: PreferenceSectionProps) {
 	const { t } = useMessages(messages);
 	return (
 		<Global {...props} back={t("instructions")}>
-			{(pi) => (
-				<>
-					<Note hint={t("globalNoteHint")} label={t("instructions")} tip={t("globalNoteTip")} workspace={pi} />
-					<RowHeading>{t("fromFiles")}</RowHeading>
-					<InEffect kind={AgentsFilesKind} workspace={pi} />
-				</>
-			)}
+			{(pi) => <InstructionsSection workspace={pi} />}
 		</Global>
 	);
 }
@@ -130,7 +128,7 @@ function Skills(props: PreferenceSectionProps) {
 	const { t } = useMessages(messages);
 	return (
 		<Global {...props} back={t("skills")}>
-			{(pi) => <InEffect kind={SkillsKind} workspace={pi} />}
+			{(pi) => <SkillsSection workspace={pi} />}
 		</Global>
 	);
 }
@@ -139,7 +137,7 @@ function Prompts(props: PreferenceSectionProps) {
 	const { t } = useMessages(messages);
 	return (
 		<Global {...props} back={t("prompts")}>
-			{(pi) => <InEffect kind={TemplatesKind} workspace={pi} />}
+			{(pi) => <PromptsSection workspace={pi} />}
 		</Global>
 	);
 }
@@ -147,14 +145,24 @@ function Prompts(props: PreferenceSectionProps) {
 function ExternalTools(props: PreferenceSectionProps) {
 	const { t } = useMessages(messages);
 	return (
-		<Global {...props} back={t("externalTools")}>
+		<Global
+			{...props}
+			afterThing={(pi, thing) => <McpToolsPreview thing={thing as McpServerId} workspace={pi} />}
+			back={t("externalTools")}
+		>
 			{(pi) => (
-				<>
-					<Things add={t("addTool")} kind={McpServerKind} workspace={pi} />
+				<div className={cards.pageStack}>
+					<McpServers add={t("addTool")} showSearch workspace={pi} />
 					<RowNote>{t("toolsTip")}</RowNote>
-					<RowHeading>{t("fromFiles")}</RowHeading>
-					<InEffect kind={McpFiles} workspace={pi} />
-				</>
+					<div className={cards.sourcesBar}>
+						<div className={cards.sourcesHead}>
+							<RowHeading>{t("mcpSourcesTitle")}</RowHeading>
+						</div>
+						<div className={cards.compactMcpSources}>
+							<InEffect kind={McpFiles} workspace={pi} />
+						</div>
+					</div>
+				</div>
 			)}
 		</Global>
 	);
@@ -236,15 +244,25 @@ const PLACE_MANAGE = ["opensWith"] as const;
 /** 全局的一栏：先找到全局这一层，再画内容。 */
 function Global({
 	children,
+	afterThing,
 	...props
-}: PreferenceSectionProps & { readonly back: string; readonly children: (pi: WorkspaceId) => ReactNode }) {
+}: PreferenceSectionProps & {
+	readonly back: string;
+	readonly afterThing?: (pi: WorkspaceId, thing: ThingId) => ReactNode;
+	readonly children: (pi: WorkspaceId) => ReactNode;
+}) {
 	const hold = useWorkspace("" as WorkspaceId, INFO);
 	if (hold.kind === "loading") return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
 	if (info?.present !== true) return <NotAvailable />;
 	return (
-		<InPlace {...props} at={TOP} workspace={info.workspace}>
+		<InPlace
+			{...props}
+			afterThing={afterThing === undefined ? undefined : (thing) => afterThing(info.workspace, thing)}
+			at={TOP}
+			workspace={info.workspace}
+		>
 			{children(info.workspace)}
 		</InPlace>
 	);

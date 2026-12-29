@@ -298,6 +298,8 @@ export const catalog = {
 		groupNames: (names: readonly string[]) => (names.length === 0 ? "Keine" : LIST.format(names)),
 		close: "Schließen",
 		back: "Zurück",
+		searchSettings: "Einstellungen suchen…",
+		noMatchingSettings: "Keine passenden Einstellungen.",
 		preferences: "Präferenzen",
 		appearance: "Darstellung",
 		languageAndRegion: "Sprache und Region",

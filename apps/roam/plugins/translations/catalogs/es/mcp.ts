@@ -13,6 +13,8 @@ export const catalog = {
 		tickEdit: "Cambiarlo, reconectarlo e iniciar sesión",
 		tickConfigure: "Cambiarlo y reconectarlo",
 		configuration: "Configuración",
+		presets: "Plantillas comunes",
+		customPreset: "Personalizado",
 		connectsThrough: "Se conecta mediante",
 		http: "Dirección web",
 		stdio: "Programa en Este dispositivo",

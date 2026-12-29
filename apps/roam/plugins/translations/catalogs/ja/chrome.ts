@@ -292,6 +292,8 @@ export const catalog = {
 		groupNames: (names: readonly string[]) => (names.length === 0 ? "なし" : LIST.format(names)),
 		close: "閉じる",
 		back: "戻る",
+		searchSettings: "設定を検索…",
+		noMatchingSettings: "一致する設定はありません。",
 		preferences: "環境設定",
 		appearance: "外観",
 		languageAndRegion: "言語と地域",

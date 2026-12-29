@@ -5,7 +5,7 @@
 // are taken by name, so the same files give the same list. Only an absence means "nothing there": any other failure
 // fails the look. Each path is full, as the worker reads the file.
 
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { type Context, parentPath } from "@earendil-works/pi-roam/v1";
 import { answered, entriesOf, present, type Where } from "./machine-paths.ts";
 import type { WatchTarget } from "./project-context.ts";
 import { templateFile } from "./template-file.ts";
@@ -16,6 +16,16 @@ import type { FoundTemplates, Template, TemplateSource } from "./templates-list.
  * the templates folders doesn't see.
  */
 export type FoundTemplatesAt = FoundTemplates & { readonly linked: readonly WatchTarget[] };
+
+/** A placed file counts if it is a direct Markdown entry, without reading any of the other templates. */
+export async function templateAtPath(at: Where, path: string, context: Context): Promise<boolean> {
+	if (!path.endsWith(MD)) return false;
+	const parent = parentPath(path);
+	return (
+		(await foldersOf(at, context)).some((folder) => folder.path === parent) &&
+		present(await at.env.fileInfo(path, context))?.kind === "file"
+	);
+}
 
 /** The prompt templates at `at`, project ones first (see the file's head). */
 export async function foundTemplates(at: Where, context: Context): Promise<FoundTemplatesAt> {

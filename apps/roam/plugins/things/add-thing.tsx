@@ -93,6 +93,7 @@ export function AddThing({
 	start,
 	instead,
 	opens,
+	title,
 	onAdded,
 	onClose,
 }: {
@@ -101,6 +102,7 @@ export function AddThing({
 	readonly start?: AddStart;
 	readonly instead?: AddInstead;
 	readonly opens?: boolean;
+	readonly title?: string;
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }) {
@@ -184,7 +186,7 @@ export function AddThing({
 		<SheetTitleIcon.Provider value={leading}>
 			<SheetFrame
 				onClose={sheet.close}
-				title={t("newIn", info === undefined ? "" : names.place(info.kind, info.name))}
+				title={title ?? t("newIn", info === undefined ? "" : names.place(info.kind, info.name))}
 			>
 				<FrameBack />
 				<OffersHold kind={kind} workspace={workspace}>

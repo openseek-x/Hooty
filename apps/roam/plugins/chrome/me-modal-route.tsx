@@ -31,6 +31,7 @@ import {
 	PersonIcon,
 	RowHeading,
 	RowList,
+	SearchIcon,
 	SettingsIcon,
 	useAction,
 	useMe,
@@ -215,6 +216,41 @@ function Head({ Title }: { readonly Title: FrameTitle }) {
 	);
 }
 
+/** Filters section groups by search query across section titles and group headings. */
+function filterGroups(groups: readonly Group[], query: string): readonly Group[] {
+	const needle = query.trim().toLowerCase();
+	if (needle === "") return groups;
+	return groups
+		.map((group) =>
+			group.heading.toLowerCase().includes(needle)
+				? group
+				: {
+						...group,
+						sections: group.sections.filter((listed) => listed.title.toLowerCase().includes(needle)),
+					},
+		)
+		.filter((group) => group.sections.length > 0);
+}
+
+/** Quick section filter box in the settings navigation rail and mobile section list. */
+function SectionSearch({ query, onChange }: { readonly query: string; readonly onChange: (next: string) => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.search}>
+			<SearchIcon />
+			<input
+				aria-label={t("searchSettings")}
+				className={styles.searchInput}
+				data-me-search=""
+				onChange={(event) => onChange(event.currentTarget.value)}
+				placeholder={t("searchSettings")}
+				type="search"
+				value={query}
+			/>
+		</div>
+	);
+}
+
 /**
  * A desktop's form: a modal, the head, the groups in a side navigation and Sign out at its foot, the chosen section
  * beside them under its heading and the close button; the chosen section's link takes the focus as it opens.
@@ -223,6 +259,8 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 	const { t } = useMessages(messages);
 	const href = useModalRouteHref();
 	const heading = useId();
+	const [query, setQuery] = useState("");
+	const visibleGroups = useMemo(() => filterGroups(groups, query), [groups, query]);
 	const chosen = shown.kind === "section" ? shown.listed : undefined;
 	// The chosen section's link: the focus goes there as the modal opens (also after a reload on a section).
 	const active = useRef<HTMLAnchorElement>(null);
@@ -236,32 +274,39 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 				<Modal.Viewport>
 					<Modal.Popup className={styles.modal} data-me="modal" initialFocus={active} ref={scope.ref}>
 						<CommandScopeProvider scope={scope}>
-							<div className={styles.nav}>
+							<div className={styles.nav} data-me-nav="">
 								<Head Title={Modal.Title} />
-								<SideNavigation.Root aria-label={t("me")}>
-									{groups.map((group) => (
-										<SideNavigation.Group key={group.heading}>
-											<SideNavigation.GroupLabel>{group.heading}</SideNavigation.GroupLabel>
-											<SideNavigation.List>
-												{group.sections.map((listed) => (
-													<SideNavigation.Item key={listed.key}>
-														<SideNavigation.Link
-															active={listed.key === chosen?.key}
-															data-me-section={listed.key}
-															href={href(MeModalRoute, meRoute.format(sectionOf(listed)))}
-															iconStart={<listed.Icon />}
-															ref={listed.key === chosen?.key ? active : undefined}
-														>
-															{listed.title}
-														</SideNavigation.Link>
-													</SideNavigation.Item>
-												))}
-											</SideNavigation.List>
-										</SideNavigation.Group>
-									))}
-								</SideNavigation.Root>
+								<SectionSearch onChange={setQuery} query={query} />
+								{visibleGroups.length === 0 ? (
+									<p className={styles.searchEmpty} data-me-search-empty="">
+										{t("noMatchingSettings")}
+									</p>
+								) : (
+									<SideNavigation.Root aria-label={t("me")}>
+										{visibleGroups.map((group) => (
+											<SideNavigation.Group key={group.heading}>
+												<SideNavigation.GroupLabel>{group.heading}</SideNavigation.GroupLabel>
+												<SideNavigation.List>
+													{group.sections.map((listed) => (
+														<SideNavigation.Item key={listed.key}>
+															<SideNavigation.Link
+																active={listed.key === chosen?.key}
+																data-me-section={listed.key}
+																href={href(MeModalRoute, meRoute.format(sectionOf(listed)))}
+																iconStart={<listed.Icon />}
+																ref={listed.key === chosen?.key ? active : undefined}
+															>
+																{listed.title}
+															</SideNavigation.Link>
+														</SideNavigation.Item>
+													))}
+												</SideNavigation.List>
+											</SideNavigation.Group>
+										))}
+									</SideNavigation.Root>
+								)}
 								{signOut === undefined ? null : (
-									<div className={styles.navFoot}>
+									<div className={styles.navFoot} data-me-nav-foot="">
 										<Button
 											className={styles.signOut}
 											data-me-sign-out=""
@@ -278,8 +323,8 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 								)}
 							</div>
 							{/* A section of its own scroll, at its top when another is chosen. */}
-							<div className={styles.pane} key={chosen?.key ?? shown.kind}>
-								<div className={styles.paneHead}>
+							<div className={styles.pane} data-me-pane="" key={chosen?.key ?? shown.kind}>
+								<div className={styles.paneHead} data-me-pane-head="">
 									{chosen === undefined ? null : (
 										<Heading className={styles.sectionTitle} id={heading} level={3} ref={title} tabIndex={-1}>
 											{chosen.title}
@@ -317,6 +362,8 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 	const { t } = useMessages(messages);
 	const href = useModalRouteHref();
+	const [query, setQuery] = useState("");
+	const visibleGroups = useMemo(() => filterGroups(groups, query), [groups, query]);
 	const chosen = shown.kind === "section" ? shown.listed : undefined;
 	const depth = shown.kind === "list" ? 0 : 1;
 	// Which way the page shown came: deeper (from the end), back (from under), or not moving (the sheet opened).
@@ -372,23 +419,32 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 								{shown.kind === "list" ? (
 									<div className={styles.groups}>
 										<Head Title={Drawer.Title} />
-										{groups.map((group) => (
-											<section className={styles.group} key={group.heading}>
-												<RowHeading>{group.heading}</RowHeading>
-												<RowList data={{ "data-me-sections": "" }}>
-													{group.sections.map((listed) => (
-														<ChoiceRow
-															data={{ "data-me-section": listed.key }}
-															end={<ChevronRightIcon />}
-															href={href(MeModalRoute, meRoute.format(sectionOf(listed)))}
-															Icon={listed.Icon}
-															key={listed.key}
-															name={listed.title}
-														/>
-													))}
-												</RowList>
-											</section>
-										))}
+										<div className={styles.phoneSearch}>
+											<SectionSearch onChange={setQuery} query={query} />
+										</div>
+										{visibleGroups.length === 0 ? (
+											<p className={styles.searchEmpty} data-me-search-empty="">
+												{t("noMatchingSettings")}
+											</p>
+										) : (
+											visibleGroups.map((group) => (
+												<section className={styles.group} key={group.heading}>
+													<RowHeading>{group.heading}</RowHeading>
+													<RowList data={{ "data-me-sections": "" }}>
+														{group.sections.map((listed) => (
+															<ChoiceRow
+																data={{ "data-me-section": listed.key }}
+																end={<ChevronRightIcon />}
+																href={href(MeModalRoute, meRoute.format(sectionOf(listed)))}
+																Icon={listed.Icon}
+																key={listed.key}
+																name={listed.title}
+															/>
+														))}
+													</RowList>
+												</section>
+											))
+										)}
 										{signOut === undefined ? null : (
 											<div className={styles.phoneSignOut}>
 												<RowList>

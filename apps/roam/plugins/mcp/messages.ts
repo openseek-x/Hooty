@@ -11,6 +11,8 @@ export const messages = mcpPlugin.messages({
 		tickEdit: "Change it, reconnect it and sign in",
 		tickConfigure: "Change and reconnect it",
 		configuration: "Configuration",
+		presets: "Common presets",
+		customPreset: "Custom",
 		connectsThrough: "Connects through",
 		http: "Web address",
 		stdio: "Program on This device",

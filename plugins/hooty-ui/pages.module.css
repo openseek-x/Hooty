@@ -186,6 +186,157 @@
 		}
 	}
 
+	/* ---------- 全屏设置工作区（桌面端替换侧边栏铺满视口） ---------- */
+	[class*="modal-module_viewport"]:has(> [data-me="modal"]) {
+		padding: 0;
+		overflow: hidden;
+	}
+
+	[data-me="modal"] {
+		inline-size: 100vw;
+		max-inline-size: 100vw;
+		block-size: 100dvh;
+		max-block-size: 100dvh;
+		grid-template-columns: 15.5rem minmax(0, 1fr);
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+		background: var(--semantic-color-background-canvas);
+	}
+
+	[data-me="modal"] [data-me-nav] {
+		gap: 10px;
+		padding: calc(14px + var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px)) 10px 12px;
+		border-inline-end: 1px solid var(--semantic-color-border-secondary);
+		background: var(--semantic-color-background-surface);
+		scrollbar-gutter: stable;
+	}
+
+	[data-me="modal"] [data-me-nav-foot] {
+		margin-inline: -10px;
+		padding-inline: 10px;
+	}
+
+	[data-me="modal"] [data-me-pane] {
+		--me-content-max: 50rem;
+		background: var(--semantic-color-background-canvas);
+	}
+
+	[data-me="modal"] [data-me-pane]:has(> [data-me-shown="skills"]),
+	[data-me="modal"] [data-me-pane]:has(> [data-me-shown="prompts"]),
+	[data-me="modal"] [data-me-pane]:has(> [data-me-shown="external-tools"]) {
+		--me-content-max: 72rem;
+	}
+
+	[data-me="modal"] [data-me-pane]:has([data-hooty-settings-back]) {
+		--me-content-max: 50rem;
+	}
+
+	[data-me="modal"] [data-me-pane-head] {
+		padding-block: calc(16px + var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px)) 12px;
+		padding-inline: max(28px, calc((100% - var(--me-content-max)) / 2));
+		border-block-end: 1px solid var(--semantic-color-border-secondary);
+	}
+
+	[data-me="modal"] [data-me-pane-head] h3 {
+		font: 600 19px / 26px var(--semantic-font-family-ui);
+	}
+
+	/* 进入子页（项目详情、模型服务详情、MCP 详情）时隐藏父级重复标题，避免双层标题。 */
+	[data-me="modal"] [data-me-pane]:has([data-hooty-settings-back]) [data-me-pane-head] {
+		padding-block-end: 4px;
+		border-block-end: 0;
+	}
+
+	[data-me="modal"] [data-me-pane]:has([data-hooty-settings-back]) [data-me-pane-head] h3 {
+		display: none;
+	}
+
+	[data-me="modal"] [data-me-shown] {
+		padding-block: 16px 40px;
+		padding-inline: max(28px, calc((100% - var(--me-content-max)) / 2));
+		scrollbar-gutter: stable;
+		mask-image: none;
+	}
+
+	[data-me="modal"] [data-me-shown] > * {
+		max-inline-size: none;
+	}
+
+	[data-me="sheet"] [data-me-shown] {
+		padding-inline: 16px;
+		mask-image: none;
+	}
+
+	/* 技能详情弹窗需要更宽的双栏目录浏览空间。 */
+	@media (width >= 48rem) {
+		[data-sheet-frame="modal"]:has([data-hooty-wide-sheet]) {
+			inline-size: min(54rem, calc(100vw - 32px));
+			max-block-size: min(88dvh, 56rem);
+		}
+	}
+
+	/* 个人资料名字输入框、设备登录按钮、访问权限按钮与快捷键分组卡片细节。 */
+	[data-me-name-field] {
+		max-inline-size: 17rem;
+		margin-inline-start: auto;
+	}
+
+	[data-another-device] [data-device-link-make] {
+		align-self: flex-start;
+		inline-size: auto;
+	}
+
+	[data-things-add-people] {
+		border: 1px solid var(--semantic-color-border-primary);
+		background: var(--hooty-raised);
+		color: var(--semantic-color-text-primary);
+	}
+
+	[data-things-add-people]:hover {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+
+	[data-keys-editor] [data-keys-list] {
+		overflow: hidden;
+		border: 1px solid var(--semantic-color-border-secondary);
+		border-radius: var(--semantic-dimension-radius-large);
+		background: var(--hooty-raised);
+	}
+
+	/* 设置与弹窗内细长透明轨道浮条滚动条（桌面精细指针）。 */
+	@media (any-pointer: fine) and (forced-colors: none) {
+		:is([data-me], [data-sheet-frame], [role="dialog"]),
+		:is([data-me], [data-sheet-frame], [role="dialog"]) * {
+			&::-webkit-scrollbar {
+				width: 8px;
+				height: 8px;
+				background: transparent;
+			}
+
+			&::-webkit-scrollbar-track,
+			&::-webkit-scrollbar-corner {
+				background: transparent;
+			}
+
+			&::-webkit-scrollbar-thumb {
+				border: 2px solid transparent;
+				border-radius: 999px;
+				background-clip: content-box;
+				background-color: color-mix(in srgb, var(--semantic-color-text-secondary) 28%, transparent);
+			}
+
+			&::-webkit-scrollbar-thumb:hover {
+				background-color: color-mix(in srgb, var(--semantic-color-text-secondary) 52%, transparent);
+			}
+
+			@supports not selector(::-webkit-scrollbar) {
+				scrollbar-width: thin;
+				scrollbar-color: color-mix(in srgb, var(--semantic-color-text-secondary) 32%, transparent) transparent;
+			}
+		}
+	}
+
 	/* 次要按钮用正文色和灰边，蓝色只留给链接。 */
 	[data-hierarchy]:where(:not([data-icon-button])) {
 		--semantic-color-text-information: var(--semantic-color-text-primary);

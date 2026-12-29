@@ -286,6 +286,8 @@ export const catalog = {
 		groupNames: (names: readonly string[]) => (names.length === 0 ? "없음" : LIST.format(names)),
 		close: "닫기",
 		back: "뒤로",
+		searchSettings: "설정 검색…",
+		noMatchingSettings: "일치하는 설정이 없습니다.",
 		preferences: "환경설정",
 		appearance: "모양",
 		languageAndRegion: "언어 및 지역",
