@@ -116,6 +116,30 @@
 		pointer-events: auto;
 	}
 
+	/* 触屏连续点发送时，停止按钮和工具栏都要离开上一次的落点，并在原发送位留柔和圆环暗示占位。 */
+	@media (pointer: coarse) {
+		[data-composer]:has([data-composer-stop]) :is([data-composer-stop], [data-composer-footer]) {
+			margin-inline-end: var(--semantic-dimension-size-large);
+		}
+
+		[data-composer]:has([data-composer-stop]) [data-composer-field] {
+			position: relative;
+		}
+
+		[data-composer]:has([data-composer-stop]) [data-composer-field]::after {
+			content: "";
+			position: absolute;
+			inset-block-end: 16px;
+			inset-inline-end: 14px;
+			inline-size: var(--semantic-dimension-size-medium);
+			block-size: var(--semantic-dimension-size-medium);
+			border-radius: 50%;
+			border: 1px dashed var(--semantic-color-border-primary);
+			opacity: 0.4;
+			pointer-events: none;
+		}
+	}
+
 	[data-providers-model-trigger] {
 		min-inline-size: 0;
 		block-size: 32px;
@@ -228,6 +252,12 @@
 
 	[data-coding-start-places] > * {
 		min-inline-size: 0;
+	}
+
+	@media (max-width: 600px) {
+		[data-coding-start-composer] [data-coding-start-places] {
+			max-inline-size: calc(100% - 172px);
+		}
 	}
 
 	/* “在……中工作”这些连接词不写，按钮自己说得清。 */
@@ -399,12 +429,8 @@
 
 @media (max-width: 600px) {
 	:root:root .mode {
-		padding-inline: 4px;
-		gap: 2px;
-	}
-
-	:root:root .mode svg:first-child {
-		display: none;
+		padding-inline: 5px;
+		gap: 3px;
 	}
 }
 

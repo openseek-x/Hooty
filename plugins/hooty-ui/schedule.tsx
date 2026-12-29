@@ -135,17 +135,22 @@ function ProjectEntry() {
 	return project ? <ScheduleLink workspace={project.workspace} /> : null;
 }
 
+/** 桌面和手机都在当前可见的工作区里找任务入口，加载时保留占位。 */
+export function useSchedulesState(workspace: WorkspaceId) {
+	const listed = useThings(workspace, { kind: SchedulesKind });
+	if (listed.kind !== "ready") return listed;
+	const thing = listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined);
+	if (thing === undefined) return { kind: "absent" } as const;
+	return { kind: "ready", target: { kind: "thing", workspace, thing } } as const;
+}
+
 function ScheduleLink({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const listed = useThings(workspace, { kind: SchedulesKind });
-	if (listed.kind === "failed") return <ErrorLine text={listed.error} />;
-	if (listed.kind === "unavailable") return null;
-	const thing =
-		listed.kind === "ready"
-			? listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined)
-			: undefined;
-	if (thing === undefined)
+	const schedules = useSchedulesState(workspace);
+	if (schedules.kind === "failed") return <ErrorLine text={schedules.error} />;
+	if (schedules.kind === "unavailable") return null;
+	if (schedules.kind !== "ready")
 		return (
 			<span aria-disabled="true" className={styles.entry} data-hooty-schedules="">
 				<CalendarMonthIcon />
@@ -153,7 +158,7 @@ function ScheduleLink({ workspace }: { readonly workspace: WorkspaceId }) {
 			</span>
 		);
 	return (
-		<a className={styles.entry} data-hooty-schedules="" href={links.href({ kind: "thing", workspace, thing })}>
+		<a className={styles.entry} data-hooty-schedules="" href={links.href(schedules.target)}>
 			<CalendarMonthIcon />
 			<span className={styles.entryName}>{t("schedules")}</span>
 		</a>

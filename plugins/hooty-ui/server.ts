@@ -43,7 +43,7 @@ import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 import { PublishApproval } from "./publishing.ts";
 import { servePublishedPage, servePublishing } from "./publishing-server.ts";
-import { RecentSessions } from "./recent-sessions.ts";
+import { MobileResults, RecentSessions } from "./recent-sessions.ts";
 import { serveSchedules } from "./schedule-server.ts";
 
 /** 全局一行，另按会话保存明确选择的档位。 */
@@ -71,7 +71,7 @@ export default defineFacet((host, self) => {
 	serveSchedules(host);
 	serveBots(host);
 
-	serveSelections(host, [RecentSessions]);
+	serveSelections(host, [RecentSessions, MobileResults]);
 	self.contribute(PageHeadScripts, { source: BACK_IN, when: "signedOut" });
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await removeBotSession(session, ctx);

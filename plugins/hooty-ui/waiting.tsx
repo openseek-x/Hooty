@@ -1,7 +1,7 @@
 // 哪些会话正停着等看的人回话：AI 问了问题，或者有命令、权限等着确认。只算这个人能回答的，从收件箱里读。
 // 侧边栏那一行的末尾写上“等你回话”，通知也用这一份。
 
-import { RequestInbox } from "@earendil-works/pi-roam/v1";
+import { type RequestId, RequestInbox } from "@earendil-works/pi-roam/v1";
 import {
 	PageConnection,
 	plugin,
@@ -23,7 +23,7 @@ import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 
 export type Asking = {
-	readonly request: string;
+	readonly request: RequestId;
 	readonly session: string;
 	/** 会话的名字。 */
 	readonly name: string;
@@ -37,7 +37,10 @@ const REVISION = ["revision"] as const;
 
 /** 只在当前页面和当前人员之间共享，断线、退出、撤权或读取失败时撤下旧提示。 */
 const Pending = plugin(hooty.name).pageSlot<
-	{ rows: readonly Asking[]; sessions: Readonly<Record<string, boolean>> } | undefined
+	| { kind: "ready"; rows: readonly Asking[]; sessions: Readonly<Record<string, boolean>> }
+	| { kind: "failed"; error: string }
+	| { kind: "unavailable"; why: string | undefined }
+	| undefined
 >("waiting", { initial: undefined });
 
 function usePerson() {
@@ -45,8 +48,13 @@ function usePerson() {
 	return me?.kind === "person" ? me.person : undefined;
 }
 
+export function useWaiting() {
+	return usePageSlot(Pending, usePerson())[0];
+}
+
 export function useAsking(): readonly Asking[] | undefined {
-	return usePageSlot(Pending, usePerson())[0]?.rows;
+	const state = useWaiting();
+	return state?.kind === "ready" ? state.rows : undefined;
 }
 
 /** 收件箱只提供修订号和分页方法，与上游收件箱一样，修订变化时读取当前页。 */
@@ -59,16 +67,20 @@ export function AskingReader() {
 	const held = inbox.kind === "ready" ? inbox.held : undefined;
 	const revision = held?.data.revision;
 	const { overlap } = useAction(held);
+	const error = inbox.kind === "failed" ? inbox.error : undefined;
+	const why = inbox.kind === "unavailable" ? inbox.why : undefined;
 	useEffect(() => {
 		if (!connected || held === undefined || revision === undefined) {
-			set(undefined);
+			if (connected && error !== undefined) set({ kind: "failed", error });
+			else if (connected && inbox.kind === "unavailable") set({ kind: "unavailable", why });
+			else set(undefined);
 			return;
 		}
 		let current = true;
 		void overlap((ctx) => held.plain.actionablePage({ limit: MOST }, ctx)).then((reply) => {
 			if (!current) return;
-			if (reply.kind !== "done") {
-				set(undefined);
+			if (reply.kind === "failed") {
+				set({ kind: "failed", error: reply.error });
 				return;
 			}
 			const rows = reply.value.rows.flatMap(({ request, conversation, place, description: what }) => {
@@ -77,12 +89,12 @@ export function AskingReader() {
 				const name = place.slice(place.lastIndexOf("› ") + 1).trim();
 				return [{ request, session: conversation.session, name, what }];
 			});
-			set({ rows, sessions: Object.fromEntries(rows.map(({ session }) => [session, true])) });
+			set({ kind: "ready", rows, sessions: Object.fromEntries(rows.map(({ session }) => [session, true])) });
 		});
 		return () => {
 			current = false;
 		};
-	}, [held, revision, overlap, connected, set]);
+	}, [held, revision, overlap, connected, set, error, why, inbox.kind]);
 	useEffect(() => () => set(undefined), [set]);
 	return null;
 }
@@ -92,10 +104,10 @@ export function RowMark({ row }: { readonly row: RailRow }) {
 	const { t } = useMessages(messages);
 	const session = row.kind === "workspace" ? row.workspace : undefined;
 	const pending = slotOf(useHost(), Pending, usePerson());
-	const waiting = useSyncExternalStore(
-		pending.subscribe,
-		() => session !== undefined && pending.read()?.sessions[session] === true,
-	);
+	const waiting = useSyncExternalStore(pending.subscribe, () => {
+		const state = pending.read();
+		return session !== undefined && state?.kind === "ready" && state.sessions[session] === true;
+	});
 	if (row.kind !== "workspace" || row.presence.kind !== "present") return null;
 	const status = markOf(row.presence);
 	// 光睁大眼睛和“正在做”分不清，把字写出来。
