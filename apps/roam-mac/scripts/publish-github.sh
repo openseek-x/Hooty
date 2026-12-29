@@ -1,13 +1,6 @@
 #!/bin/bash
-# Publishes what scripts/appcast-github.sh made to GitHub releases: the new DMG (with the release notes) as a normal
-# release of the version's tag `v<short version>` (from <folder>/version), and the appcast alone to the rolling
-# prerelease <feed tag> (`mac`), whose feed URL installed apps follow. The version keeps the DMG and its signed
-# appcast together so a retry can verify both original assets without replacing a public build. The feed
-# release keeps only appcast.xml (old *.dmg and *.delta assets there are removed). Creates each release when missing: the
-# version release at the built commit (in a git checkout), the feed release as a prerelease so GitHub's `latest` is the
-# version release. Then checks that the feed at <feed URL> serves the bytes just uploaded and names the new build (the
-# asset CDN can answer the old bytes for a moment, so it tries for up to 100 s).
-#
+# 三端安装包和签名过的 appcast 共同组成一次发布。先检查草稿中的四份文件，再公开版本并更新 Mac 更新源。
+# 重跑已经公开的版本只允许修复更新源，不能用重新构建的文件覆盖原件。
 # The checked commit must still be main. Resuming a public release needs SPARKLE_BIN and SPARKLE_PRIVATE_KEY
 # for sign_update --verify, just as in appcast-github.sh. Never move an existing tag.
 #
@@ -57,7 +50,28 @@ while IFS= read -r name; do
 done <"$folder/upload"
 [ "${#upload[@]}" = 2 ] && [ "${upload[1]}" = appcast.xml ] || fail "expected one DMG and appcast.xml"
 dmg="${upload[0]}"
-[[ "$dmg" == "Hooty-$short.dmg" || "$dmg" == "Hooty-Dev-$short.dmg" ]] || fail "unexpected DMG $dmg"
+[[ "$dmg" == "Hooty-$short.dmg" ]] || fail "unexpected DMG $dmg"
+windows=("Hooty-$short-windows-x64.msixbundle" "Hooty-$short-windows-arm64.msixbundle")
+for name in "${windows[@]}"; do
+	[ -s "$folder/$name" ] || fail "missing Windows asset: $name"
+done
+
+# 仅检查服务器上已完成上传的文件。草稿必须和本次构建逐项相同，公开版本在重跑时保留原件。
+check_assets() {
+	local state="$1" assets name digest
+	assets="$(gh release view "$version_tag" -R "$repo" --json assets -q '.assets[] | select(.state == "uploaded") | [.name, .digest] | @tsv')" ||
+		fail "cannot inspect assets for $version_tag"
+	for name in "$dmg" appcast.xml "${windows[@]}"; do
+		digest="$(awk -F '\t' -v name="$name" '$1 == name {print $2}' <<<"$assets")"
+		[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "missing uploaded asset: $name"
+		if [[ "$state" == draft ]]; then
+			local actual
+			actual="$(shasum -a 256 "$folder/$name")"
+			[[ "$digest" == "sha256:${actual%% *}" ]] || fail "wrong draft digest: $name"
+		fi
+	done
+	[[ "$(wc -l <<<"$assets")" -eq 4 ]] || fail "unexpected assets for $version_tag"
+}
 appcast="$folder/appcast.xml"
 read_item() {
 	local row
@@ -80,19 +94,22 @@ if ! draft="$(gh release view "$version_tag" -R "$repo" --json isDraft -q .isDra
 	if [ -n "$notes" ]; then
 		args+=(--notes-file "$notes")
 	else
-		args+=(--notes "Hooty macOS $short")
+		args+=(--notes "Hooty $short")
 	fi
 	gh "${args[@]}" >/dev/null || fail "cannot create the release $version_tag"
 	draft="$(gh release view "$version_tag" -R "$repo" --json isDraft -q .isDraft)" || fail "cannot check $version_tag"
 fi
 
 if [ "$draft" = true ]; then
-	gh release upload "$version_tag" "$folder/$dmg" "$appcast" -R "$repo" --clobber >/dev/null ||
+	gh release upload "$version_tag" "$folder/$dmg" "$appcast" "$folder/${windows[0]}" "$folder/${windows[1]}" -R "$repo" --clobber >/dev/null ||
 		fail "cannot upload the draft assets to $version_tag"
+	check_assets draft
+	bash "$(dirname "$0")/verify-release-source.sh"
 	args=(release edit "$version_tag" -R "$repo" --draft=false)
 	if [ -n "$notes" ]; then args+=(--notes-file "$notes"); fi
 	gh "${args[@]}" >/dev/null || fail "cannot publish $version_tag"
 elif [ "$draft" = false ]; then
+	check_assets public
 	# Rebuilding the same commit need not reproduce the DMG byte for byte. Only the original
 	# signed pair may repair the rolling channel. Verify before parsing or publishing anything.
 	[ -n "$sparkle_key" ] && [ -x "${SPARKLE_BIN:-}/sign_update" ] || fail "missing Sparkle verifier"

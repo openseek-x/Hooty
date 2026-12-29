@@ -1,43 +1,63 @@
-# dev、main 和发往 main 的 PR 先执行只读回归。仅 main 的已验证提交可构建发布版 Hooty.app，按 ad-hoc
-# 签名打包成 DMG，生成 Sparkle 签名过的 appcast。版本 Release 保存 DMG、配套的签名清单和更新说明，
-# 同一份清单发布到固定预发布 `mac` 的 appcast.xml，作为已安装 Hooty 的更新源（每 4 小时检查一次，自动下载并在退出
-# 或点“Restart to Update”时安装）。
-#
-# 首次使用前，由有仓库权限的人在自己的终端里运行一次 apps/roam-mac/scripts/setup-mac-channel.sh，生成 Sparkle 密钥并
-# 设置 SPARKLE_PRIVATE_KEY（secret）和 MAC_SPARKLE_PUBLIC_KEY（variable）。
-#
-# 应用是 ad-hoc 签名的（没有 Apple 开发者证书、没有公证）：第一次安装后要在“系统设置 → 隐私与安全性”里点“仍要打开”。
-name: macOS 发布
+# 一个提交、一个版本。仅主分支在三个安装包全部验证后可以写 Release 和 mac 更新源。
+name: Hooty 桌面构建与发布
 
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
-  push:
     branches: [main, dev]
+  push:
+    branches: [main, dev, 'feat/windows*']
 
 permissions:
   contents: read
 
 concurrency:
   group: mac-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/feat/windows') }}
+
+env:
+  MAC_FEED_URL: https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.short }}
+      msix: ${{ steps.version.outputs.msix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        run: bash scripts/desktop-version.sh >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: plan
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      msix: ${{ needs.plan.outputs.msix }}
+    secrets:
+      WINDOWS_PFX_BASE64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.WINDOWS_PFX_BASE64 || '' }}
+      WINDOWS_PFX_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.WINDOWS_PFX_PASSWORD || '' }}
+
   verify:
     runs-on: macos-26
     timeout-minutes: 45
     outputs:
       sha: ${{ steps.verified.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 26.15.1
+          package-manager-cache: false
       - name: 用发布时的 Xcode 编译 Hooty Computer
         # 开发机的 Xcode 可能更新，能编译不代表发布时也能。
         run: |
@@ -79,105 +99,120 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
+  mac:
+    needs: plan
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      PI_VARIANT: ${{ github.ref == 'refs/heads/main' && 'public' || 'dev' }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: 选择 Xcode 并准备依赖
+        run: |
+          set -euo pipefail
+          bash apps/roam-mac/scripts/select-xcode.sh
+          npm ci --ignore-scripts
+          node scripts/fix-deps.mjs
+      - name: 构建、签名和验证 DMG
+        working-directory: apps/roam-mac
+        env:
+          SPARKLE_PUBLIC_KEY: ${{ vars.MAC_SPARKLE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ "$PI_VARIANT" == public ]]; then
+            export PI_FEED_URL="$MAC_FEED_URL" PI_SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:?missing MAC_SPARKLE_PUBLIC_KEY}"
+          fi
+          printf '%s\n' "$VERSION" > version.txt
+          source scripts/variant.sh
+          load_variant
+          node scripts/pieces-hooty.ts --out "$RUNNER_TEMP/pieces"
+          ./scripts/payload.sh "$RUNNER_TEMP/pieces"
+          ./scripts/build-app.sh
+          export DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=
+          ./scripts/sign-app.sh "build/$app_name"
+          ./scripts/smoke-app.sh "build/$app_name"
+          ./scripts/dmg.sh "build/$app_name"
+          mkdir "$RUNNER_TEMP/assets"
+          name="$file_name-$VERSION.dmg"
+          mv "build/dist/$file_name.dmg" "$RUNNER_TEMP/assets/$name"
+          cd "$RUNNER_TEMP/assets"
+          shasum -a 256 "$name" > "$name.sha256"
+      - name: 保存已验证的 DMG
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-arm64
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  rehearsal:
+    needs: [plan, verify, windows, mac]
+    if: github.ref != 'refs/heads/main' && github.event_name != 'pull_request' && needs.verify.outputs.sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+          digest-mismatch: error
+      - name: 核对三端测试包，不写标签或 Release
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          MSIX_VERSION: ${{ needs.plan.outputs.msix }}
+        run: python3 -I scripts/verify-desktop-assets.py "$RUNNER_TEMP/assets" dev "$VERSION" "$MSIX_VERSION"
+
   publish:
-    needs: verify
+    needs: [plan, verify, windows, mac]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.verify.outputs.sha == github.sha
     permissions:
       contents: write
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 45
     env:
       VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      MSIX_VERSION: ${{ needs.plan.outputs.msix }}
       PI_VARIANT: public
-      PI_FEED_URL: https://github.com/openseek-x/Hooty/releases/download/mac/appcast.xml
-      MAC_FEED_TAG: mac
       MAC_REPO: ${{ github.repository }}
+      WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.verify.outputs.sha }}
-          # 完整历史和 tag，用于确定版本号和打版本 tag。
           fetch-depth: 0
-      - name: 核对发布提交
+      - name: 确认当前主分支仍是已验证提交
         run: bash apps/roam-mac/scripts/verify-release-source.sh
-
-      - name: 确定版本号
-        working-directory: apps/roam-mac
-        run: |
-          set -euo pipefail
-          # 版本号由已发布的最新 v* tag 自动递增；还没有版本 tag 时用 version.txt 作为第一个版本。
-          latest="$(git tag --merged HEAD --list 'v*' --sort=-version:refname | head -1 || true)"
-          if [ -n "$latest" ] && [ "$(git rev-parse "$latest^{commit}")" = "$VERIFIED_SHA" ]; then
-            # 恢复在版本标签创建后中断的发布。
-            version="${latest#v}"
-          elif [ -n "$latest" ]; then
-            version="$(./scripts/next-version.sh "${latest#v}")"
-          else
-            version="$(tr -d '[:space:]' < version.txt)"
-            ./scripts/next-version.sh "$version" >/dev/null
-          fi
-          printf '%s\n' "$version" > version.txt
-          echo "版本：$version"
-
-      - name: 选择 Xcode 并检查 macOS SDK
-        run: bash apps/roam-mac/scripts/select-xcode.sh
-
-      - name: 安装 Node 26.15.1
-        uses: actions/setup-node@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 26.15.1
-
-      - name: 检查 Sparkle 密钥
-        env:
-          SPARKLE_PUBLIC_KEY: ${{ vars.MAC_SPARKLE_PUBLIC_KEY }}
-          SPARKLE_KEY_SECRET: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: |
-          [ -n "$SPARKLE_PUBLIC_KEY" ] || { echo "缺少仓库变量 MAC_SPARKLE_PUBLIC_KEY：先在本机运行 apps/roam-mac/scripts/setup-mac-channel.sh" >&2; exit 1; }
-          [ -n "$SPARKLE_KEY_SECRET" ] || { echo "缺少仓库密钥 SPARKLE_PRIVATE_KEY：先在本机运行 apps/roam-mac/scripts/setup-mac-channel.sh" >&2; exit 1; }
-
-      - name: 安装依赖
-        run: |
-          npm ci --ignore-scripts
-          node scripts/fix-deps.mjs
-
-      - name: 构建 runtime 和未签名应用
-        working-directory: apps/roam-mac
-        env:
-          PI_SPARKLE_PUBLIC_KEY: ${{ vars.MAC_SPARKLE_PUBLIC_KEY }}
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+          digest-mismatch: error
+      - name: 复核正式安装包并生成更新说明
         run: |
           set -euo pipefail
-          node scripts/pieces-hooty.ts --out "$RUNNER_TEMP/pieces"
-          ./scripts/payload.sh "$RUNNER_TEMP/pieces"
-          ./scripts/build-app.sh
-
-      - name: ad-hoc 签名
-        working-directory: apps/roam-mac
-        run: DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/sign-app.sh "build/Hooty.app"
-
-      - name: 冒烟测试
-        working-directory: apps/roam-mac
-        run: ./scripts/smoke-app.sh "build/Hooty.app"
-
-      - name: 制作 DMG
-        working-directory: apps/roam-mac
-        run: DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= ./scripts/dmg.sh "build/Hooty.app"
-
-      - name: 生成更新说明
-        run: |
-          set -euo pipefail
-          short="$(tr -d '[:space:]' < apps/roam-mac/version.txt)"
+          python3 -I scripts/verify-desktop-assets.py "$RUNNER_TEMP/assets" public "$VERSION" "$MSIX_VERSION"
           notes="$RUNNER_TEMP/notes.md"
-          source_file=".github/release-notes/v$short.md"
-          # 发布页和应用共用同一份说明。缺少文案时只写版本名，避免公开内部提交标题。
-          if [ -s "$source_file" ]; then
-            cp "$source_file" "$notes"
+          if [[ -s ".github/release-notes/v$VERSION.md" ]]; then
+            cp ".github/release-notes/v$VERSION.md" "$notes"
           else
-            printf '## Hooty %s\n' "$short" >"$notes"
+            printf '## Hooty %s\n' "$VERSION" >"$notes"
           fi
-          cat "$notes"
-
-      - name: 生成 appcast 并发布
+      - name: 发布同一版本的三个安装包，再更新 Sparkle
         working-directory: apps/roam-mac
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -186,11 +221,12 @@ jobs:
           set -euo pipefail
           bin="$(./scripts/sparkle-tools.sh "$RUNNER_TEMP/sparkle")"
           folder="$RUNNER_TEMP/publish"
-          version="$(tr -d '[:space:]' < version.txt)"
-          ./scripts/appcast-github.sh "$bin" build/dist/Hooty.dmg "$PI_FEED_URL" \
-            "https://github.com/${MAC_REPO}/releases/download/v${version}/" "$folder" "$RUNNER_TEMP/notes.md"
+          ./scripts/appcast-github.sh "$bin" "$RUNNER_TEMP/assets/Hooty-$VERSION.dmg" "$MAC_FEED_URL" \
+            "https://github.com/${MAC_REPO}/releases/download/v${VERSION}/" "$folder" "$RUNNER_TEMP/notes.md"
           if [ -d "$folder" ]; then
-            SPARKLE_BIN="$bin" ./scripts/publish-github.sh "$folder" "$MAC_FEED_TAG" "$MAC_REPO" "$PI_FEED_URL" "$RUNNER_TEMP/notes.md"
+            test "$(cat "$folder/version")" = "$VERSION"
+            cp "$RUNNER_TEMP/assets/Hooty-$VERSION-windows-"{x64,arm64}.msixbundle "$folder/"
+            SPARKLE_BIN="$bin" ./scripts/publish-github.sh "$folder" mac "$MAC_REPO" "$MAC_FEED_URL" "$RUNNER_TEMP/notes.md"
           else
             echo "频道已经是最新构建，本次没有发布"
           fi

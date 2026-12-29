@@ -21,6 +21,8 @@ function channel(t) {
 	write("version", "0.1.2\n");
 	write("upload", "Hooty-0.1.2.dmg\nappcast.xml\n");
 	write("Hooty-0.1.2.dmg", "fixture");
+	for (const arch of ["x64", "arm64"])
+		write(`Hooty-0.1.2-windows-${arch}.msixbundle`, arch);
 	const feed = (build, signature) =>
 		`<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><sparkle:version>${build}</sparkle:version><enclosure url="https://github.com/test/fixture/releases/download/v0.1.2/Hooty-0.1.2.dmg" length="7" sparkle:edSignature="${signature}"/></item></channel></rss>`;
 	write("appcast.xml", feed("202612270945", "original"));
@@ -47,10 +49,17 @@ case "$*" in
     elif [[ -f public ]]; then echo false
     elif [[ -f draft ]]; then echo true
     else exit 1; fi ;;
+  "release view v0.1.2 "*"--json assets "*)
+    for file in assets/*; do
+      [[ -z "$PARTIAL" || "$file" != *arm64.msixbundle ]] || continue
+      sha="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+      printf '%s\\tsha256:%s\\n' "$(basename "$file")" "$sha"
+    done ;;
   "release create v0.1.2 "*) [[ ! -f public ]] && touch draft ;;
   "release upload v0.1.2 "*)
     [[ -f draft && -z "$UPLOAD_FAIL" ]] || exit 1
-    mkdir -p assets; cp "$4" "$5" assets/ ;;
+    mkdir -p assets; cp "$4" "$5" "$6" "$7" assets/
+    if [[ -n "$DAMAGED" ]]; then echo changed >>"assets/$(basename "$6")"; fi ;;
   "release edit v0.1.2 "*) mv draft public ;;
   "release download v0.1.2 "*)
     [[ -f public && "$6" == --dir && -z "$MISSING" ]] || exit 1
@@ -163,7 +172,11 @@ it("reserves the tested commit without forcing a tag, and publishes the DMG befo
 	assert.doesNotMatch(retry.actions, /release create v0/);
 	assert.match(
 		retry.actions,
-		/release upload v0\.1\.2 .*\.dmg .*\nrelease edit v0\.1\.2 .*--draft=false\nrelease view mac .*\nrelease upload mac .*appcast\.xml/,
+		/windows-x64\.msixbundle .*windows-arm64\.msixbundle/,
+	);
+	assert.match(
+		retry.actions,
+		/release upload v0\.1\.2 .*\.dmg .*\nrelease view v0\.1\.2 .*--json assets .*\nrelease edit v0\.1\.2 .*--draft=false\nrelease view mac .*\nrelease upload mac .*appcast\.xml/,
 	);
 	assert.match(retry.stdout, /serves build 202612270945/);
 });
@@ -205,5 +218,15 @@ it("stops on an unknown release state, missing assets, bad signatures or a misma
 			result.actions,
 			/release (create|edit|upload|delete-asset)/,
 		);
+	}
+});
+
+it("任一 Windows 安装包上传不完整或摘要不符时不公开草稿，也不更新 Mac 频道", (t) => {
+	const run = channel(t);
+	for (const options of [{ PARTIAL: "1" }, { DAMAGED: "1" }]) {
+		const result = run(options);
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, /missing uploaded asset|wrong draft digest/);
+		assert.doesNotMatch(result.actions, /release edit|release upload mac/);
 	}
 });

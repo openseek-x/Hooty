@@ -33,11 +33,7 @@ public sealed class HootyTests
 			void Open()
 			{
 				using var window = PiApp.LaunchWithWebViewData(profile);
-				Assert.AreEqual("Hooty Dev", window.Window.Title);
-				PiApp.Until(() => $"the real Hooty page ({window.CoverSays})",
-					() => window.CoverUp == false &&
-						window.Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Document)) is not null,
-					TimeSpan.FromMinutes(2));
+				WaitForHooty(window, "Hooty Dev");
 			}
 
 			Open();
@@ -55,7 +51,7 @@ public sealed class HootyTests
 			using var signedIn = await client.PostAsJsonAsync(link.GetLeftPart(UriPartial.Path),
 				new { token = link.Fragment[1..] }, TestContext.CancellationToken);
 			Assert.AreEqual(HttpStatusCode.OK, signedIn.StatusCode);
-			using var list = JsonDocument.Parse(await Command("plugin", "list", "--json"));
+			using var list = JsonDocument.Parse(await Command(runtime, "plugin", "list", "--json"));
 			var plugins = list.RootElement.GetProperty("plugins").EnumerateArray()
 				.Where(p => p.GetProperty("state").GetString() == "loaded")
 				.Select(p => p.GetProperty("name").GetString()!)
@@ -66,28 +62,43 @@ public sealed class HootyTests
 		{
 			try
 			{
-				if (Directory.Exists(runtime.DataDirectory)) await Command("stop");
+				if (Directory.Exists(runtime.DataDirectory)) await Command(runtime, "stop");
 			}
 			finally
 			{
 				PiApp.RemoveFolder(profile);
 			}
 		}
+	}
 
-		async Task<string> Command(params string[] args)
+	internal static void WaitForHooty(PiApp window, string title)
+	{
+		Assert.AreEqual(title, window.Window.Title);
+		PiApp.Until(() => $"the real Hooty page (cover={window.CoverUp}, state={window.CoverSays})", () =>
 		{
-			var command = runtime.StartCommand();
-			string launcher = command.ArgumentList[0];
-			command.ArgumentList.Clear();
-			foreach (string arg in new[] { launcher }.Concat(args).Concat(["--dir", runtime.DataDirectory]))
-				command.ArgumentList.Add(arg);
-			using var process = Process.Start(command)!;
-			using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-			var result = process.StandardOutput.ReadToEndAsync(deadline.Token);
-			var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
-			await Task.WhenAll(process.WaitForExitAsync(deadline.Token), result, errors);
-			Assert.AreEqual(0, process.ExitCode, args[0]);
-			return await result;
-		}
+			if (window.Window.FindFirstDescendant(cf => cf.ByAutomationId("runtime-failed")) is { } failure)
+			{
+				var text = failure.FindAllDescendants(cf => cf.ByControlType(ControlType.Text));
+				Assert.Fail($"Hooty startup failed: {string.Join(" ", text.Select(item => item.Name))}");
+			}
+			return window.CoverUp == false &&
+				window.Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Document)) is not null;
+		}, TimeSpan.FromMinutes(2));
+	}
+
+	internal static async Task<string> Command(HootyRuntime runtime, params string[] args)
+	{
+		var command = runtime.StartCommand();
+		string launcher = command.ArgumentList[0];
+		command.ArgumentList.Clear();
+		foreach (string arg in new[] { launcher }.Concat(args).Concat(["--dir", runtime.DataDirectory]))
+			command.ArgumentList.Add(arg);
+		using var process = Process.Start(command)!;
+		using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+		var result = process.StandardOutput.ReadToEndAsync(deadline.Token);
+		var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
+		await Task.WhenAll(process.WaitForExitAsync(deadline.Token), result, errors);
+		Assert.AreEqual(0, process.ExitCode, args[0]);
+		return await result;
 	}
 }

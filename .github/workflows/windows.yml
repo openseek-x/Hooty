@@ -1,11 +1,19 @@
-# 仅在 Windows 上验证开发包，无签名、发布和更新源权限。
+# 版本和发布条件由桌面流程统一确定。测试证书只在当前 runner 中有效。
 name: Windows 客户端验证
 on:
-  workflow_dispatch:
-  pull_request:
-    branches: [main, dev]
-  push:
-    branches: [main, dev, 'feat/windows*']
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      msix:
+        type: string
+        required: true
+    secrets:
+      WINDOWS_PFX_BASE64:
+        required: false
+      WINDOWS_PFX_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -22,16 +30,20 @@ jobs:
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+      PACKAGE_VERSION: ${{ inputs.msix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 26.15.1
+          package-manager-cache: false
       - name: 测试本地实例选择、登录通道和启动行为
         working-directory: apps/roam-windows
         run: dotnet test Pi.Core.Tests
@@ -40,9 +52,8 @@ jobs:
           npm ci --ignore-scripts
           if ($LASTEXITCODE) { throw 'npm ci failed' }
           node scripts/fix-deps.mjs
-      - name: 构建客户端及未签名 MSIX
-        run: |
-          ./apps/roam-windows/Package/build.ps1 -Arch ${{ matrix.arch }} -Out "$env:RUNNER_TEMP\Hooty"
+      - name: 构建独立运行包
+        run: ./apps/roam-windows/Package/build.ps1 -Arch ${{ matrix.arch }} -Out "$env:RUNNER_TEMP\Hooty" -ProductVersion $env:VERSION -AppOnly
       - name: 用随包 Node 和 Chromium 验证点击和截图
         run: |
           & "$env:RUNNER_TEMP\Hooty\app\runtime\node.exe" apps/roam-mac/scripts/smoke-browser.mjs
@@ -51,3 +62,19 @@ jobs:
         run: |
           $env:PI_APP = "$env:RUNNER_TEMP\Hooty\app\Pi.exe"
           dotnet test Pi.UITests --filter 'TestCategory=Hooty'
+      - name: 签名并验证安装、启动、升级和卸载
+        env:
+          HOOTY_RUNNER: ${{ runner.environment }}
+          WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: ./apps/roam-windows/ci/desktop-package.ps1 -Arch ${{ matrix.arch }} -Version $env:VERSION -PackageVersion $env:PACKAGE_VERSION
+      - name: 保存已验证的安装包和校验值
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/Hooty/artifacts/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
