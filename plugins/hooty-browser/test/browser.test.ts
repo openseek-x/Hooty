@@ -1378,9 +1378,9 @@ it(
 		const popup = rows().find(({ tab }) => tab !== row.tab);
 		assert.ok(popup);
 		const popupTab = `[data-pane-tab="side:hooty.browser.pane/${popup.tab}"]`;
-		// 等顶栏标题绘制后再取关闭按钮的位置，标题会改变标签宽度。
+		// 标题和异步加载的共享按钮都会改变标签可用宽度。
 		await b.wait(
-			`document.querySelector('${popupTab}[data-active] [data-pane-title]')?.textContent==='Upload result'`,
+			`document.querySelector('[data-title-bar] [data-coding-here]')?.offsetWidth > 0 && document.querySelector('${popupTab}[data-active] [data-pane-title]')?.textContent==='Upload result'`,
 		);
 		await b.click(workClose(popup.tab));
 		await showing("Results");
@@ -1426,9 +1426,9 @@ it(
 		);
 		assert.equal(rows().length, 2);
 		const popup = rows()[1].tab;
-		// 标题改变会重新排布顶栏，等新标签和原标签分别选中后再定位按钮。
+		// 共享按钮占位后再切回原标签，避免按下时关闭按钮移出可见区域。
 		await b.wait(
-			`document.querySelector('${tabOf(popup)}[data-active] [data-pane-title]')?.textContent==='Upload result'`,
+			`document.querySelector('[data-title-bar] [data-coding-here]')?.offsetWidth > 0 && document.querySelector('${tabOf(popup)}[data-active] [data-pane-title]')?.textContent==='Upload result'`,
 		);
 		await b.click(`${tabOf(row.tab)} [role=tab]`);
 		await b.wait(

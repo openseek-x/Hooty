@@ -4,7 +4,15 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
 import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { BROWSER_SKIP, callAnswer, DESKTOP, owner, PHONE, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	callAnswer,
+	DESKTOP,
+	owner,
+	PHONE,
+	thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
 import {
 	badgeText,
 	historyStatus,
@@ -20,6 +28,16 @@ const HOME = "/?app=hooty.ui.mobile";
 const SESSION = "[data-hooty-mobile-session]";
 const FIELD = "[data-coding-session] [data-message]";
 
+// 玻璃效果受宿主的辅助功能偏好影响。模拟媒体特性时要同时指定配色和透明度。
+function transparency(browser: Browser, value: "no-preference" | "reduce", scheme: "light" | "dark") {
+	return browser.call("Emulation.setEmulatedMedia", {
+		features: [
+			{ name: "prefers-color-scheme", value: scheme },
+			{ name: "prefers-reduced-transparency", value },
+		],
+	});
+}
+
 it("iPhone 透出原生背景，降低透明度时关闭玻璃反光与模糊", { skip: BROWSER_SKIP }, async () => {
 	const page = await open(PHONE);
 	const b = page.browser;
@@ -27,14 +45,8 @@ it("iPhone 透出原生背景，降低透明度时关闭玻璃反光与模糊", 
 	const dock = `${home} nav`;
 	const composer = "[data-composer-field]";
 	const clear = "rgba(0, 0, 0, 0)";
-	const transparency = (value: string) =>
-		b.call("Emulation.setEmulatedMedia", {
-			features: [
-				{ name: "prefers-color-scheme", value: "dark" },
-				{ name: "prefers-reduced-transparency", value },
-			],
-		});
 	try {
+		await transparency(b, "no-preference", "light");
 		await page.open(HOME);
 		await b.wait(has(SESSION));
 		assert.notEqual(await b.evaluate(css(home, "backgroundColor")), clear);
@@ -47,7 +59,7 @@ it("iPhone 透出原生背景，降低透明度时关闭玻璃反光与模糊", 
 		assert.notEqual(await b.evaluate(css(dock, "backdropFilter")), "none");
 		assert.notEqual(await b.evaluate(css(dock, "backgroundImage")), "none");
 		assert.notEqual(await b.evaluate(css(`${dock} [aria-current]`, "backgroundImage")), "none");
-		await transparency("reduce");
+		await transparency(b, "reduce", "dark");
 		const dark = await b.evaluate(css(home, "backgroundColor"));
 		assert.notEqual(dark, clear);
 		assert.equal(await b.evaluate(css(dock, "backdropFilter")), "none");
@@ -62,7 +74,7 @@ it("iPhone 透出原生背景，降低透明度时关闭玻璃反光与模糊", 
 		assert.equal(await b.evaluate(css('[data-transcript-scroller] + [aria-hidden="true"]', "display")), "none");
 		assert.equal(await b.evaluate(css(composer, "backdropFilter")), "none");
 		assert.equal(await b.evaluate(css(composer, "backgroundImage")), "none");
-		await transparency("no-preference");
+		await transparency(b, "no-preference", "dark");
 		assert.equal(await b.evaluate(css("[data-coding-session]", "backgroundColor")), clear);
 		assert.equal(await b.evaluate(css("[data-coding-session]", "backgroundImage")), "none");
 		assert.notEqual(await b.evaluate(css(composer, "backgroundImage")), "none");
@@ -79,7 +91,7 @@ it("iPhone 透出原生背景，降低透明度时关闭玻璃反光与模糊", 
 		assert.notEqual(await b.evaluate(css('[data-me="sheet"]', "backgroundImage")), "none");
 		assert.notEqual(await b.evaluate(css('[data-me="sheet"] [data-me-sections]', "backgroundImage")), "none");
 		assert.notEqual(await b.evaluate(css('[data-me="sheet"] [data-me-sections]', "backdropFilter")), "none");
-		await transparency("reduce");
+		await transparency(b, "reduce", "dark");
 		assert.equal(await b.evaluate(css('[data-me="sheet"]', "backgroundColor")), dark);
 		assert.equal(await b.evaluate(css('[data-me="sheet"]', "backgroundImage")), "none");
 		assert.equal(await b.evaluate(css('[data-me="sheet"] [data-me-sections]', "backdropFilter")), "none");
@@ -141,6 +153,7 @@ for (const size of [PHONE, DESKTOP]) {
 			const page = await open(size, ["from mobile"]);
 			const b = page.browser;
 			try {
+				await transparency(b, "no-preference", "light");
 				await b.call("Page.addScriptToEvaluateOnNewDocument", {
 					source:
 						"document.addEventListener('DOMContentLoaded', () => document.documentElement.setAttribute('data-hooty-iphone',''))",
@@ -417,6 +430,7 @@ it("手机首页和收件箱同步待办，拒绝后不再显示", { skip: BROWS
 	const page = await open(PHONE, [callAnswer("bash", { command: "rm unused-mobile-test.txt" }), "cancelled"]);
 	const b = page.browser;
 	try {
+		await transparency(b, "no-preference", "light");
 		await page.open(HOME);
 		await b.wait(has(SESSION));
 		await b.click(SESSION);
