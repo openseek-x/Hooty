@@ -9,7 +9,6 @@ import {
 	ChevronRightIcon,
 	DescriptionIcon,
 	ErrorLine,
-	ForumIcon,
 	GroupIcon,
 	type Held,
 	LockIcon,
@@ -29,7 +28,7 @@ import { SessionBot } from "./bots.ts";
 import { DispatchCard } from "./dispatch-card.tsx";
 import { messages } from "./messages.ts";
 import s from "./room.module.css";
-import { Discussion, type Line, type Participant, roomParts } from "./room.ts";
+import { Discussion, type Line, type Participant, type RoomInfo, roomParts } from "./room.ts";
 import { RoomAvatar } from "./room-avatar.tsx";
 import { quoted, RoomComposer, useDraft } from "./room-composer.tsx";
 import { type Management, ManageRoom } from "./room-management.tsx";
@@ -441,6 +440,78 @@ function Paper({ session, held, close }: { session: SessionId; held: RoomHold; c
 		</Dialog>
 	);
 }
+function RoomHeader({
+	info,
+	session,
+	privateChat,
+	back,
+	manage,
+}: {
+	info: RoomInfo;
+	session: SessionId;
+	privateChat: boolean;
+	back: () => void;
+	manage: (kind: "bots" | "paper") => void;
+}) {
+	const { t } = useMessages(messages);
+	const scope = t(privateChat ? "roomOnlyMe" : info.team ? "roomTeam" : "roomPersonal");
+	return (
+		<section
+			className={s.header}
+			data-bot-room={session}
+			data-bot-active={info.bots[0]?.bot}
+			data-private={privateChat}
+			aria-label={`${scope} · ${info.title}`}
+		>
+			{privateChat ? (
+				<>
+					<span className={s.identity}>
+						<LockIcon />
+						{scope}
+					</span>
+					<Button hierarchy="tertiary" iconStart={<ArrowBackIcon />} data-room-back="" onClick={back}>
+						{t("roomBack")}
+					</Button>
+				</>
+			) : (
+				<>
+					<div className={s.members} data-room-people="">
+						{info.people.map((p) => (
+							<ProfileButton key={p.person} speaker={p} room={info}>
+								<RoomAvatar speaker={p} />
+								<span className={s.clip}>{p.name}</span>
+							</ProfileButton>
+						))}
+					</div>
+					<div className={s.controls}>
+						{info.team ? (
+							<Button
+								type="button"
+								hierarchy="tertiary"
+								data-room-bots=""
+								iconStart={<SmartToyIcon />}
+								onClick={() => manage("bots")}
+							>
+								{t("roomBots")} <span className={s.count}>{info.bots.length}</span>
+							</Button>
+						) : (
+							<Invite source={{ session, bots: info.bots }} />
+						)}
+						<Button
+							type="button"
+							hierarchy="tertiary"
+							data-room-paper=""
+							iconStart={<DescriptionIcon />}
+							onClick={() => manage("paper")}
+						>
+							{t(info.team ? "roomJoint" : "roomPaper")}
+						</Button>
+					</div>
+				</>
+			)}
+		</section>
+	);
+}
 type Overlay = Management | { kind: "paper" } | { kind: "publish"; preview: ReturnPreview } | { kind: "closed" };
 function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	const { t } = useMessages(messages);
@@ -452,6 +523,21 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	const rows = privateChat ? branch.rows : thread.rows;
 	const latest = rows[0];
 	const area = useRef<HTMLDivElement>(null);
+	// 只有消息区的控件需要让开上下两栏。引用和多行草稿会改变输入框高度。
+	useLayoutEffect(() => {
+		const viewport = area.current!;
+		const header = viewport.firstElementChild!;
+		const footer = viewport.lastElementChild!;
+		const observer = new ResizeObserver((entries) => {
+			for (const entry of entries) {
+				const inset = entry.target === header ? "--room-head" : "--room-foot";
+				viewport.style.setProperty(inset, `${entry.borderBoxSize[0].blockSize}px`);
+			}
+		});
+		observer.observe(header, { box: "border-box" });
+		observer.observe(footer, { box: "border-box" });
+		return () => observer.disconnect();
+	}, []);
 	useLayoutEffect(() => {
 		if (!latest) return;
 		const el = area.current;
@@ -459,106 +545,56 @@ function Room({ held, session }: { held: RoomHold; session: SessionId }) {
 	}, [latest]);
 	return (
 		<ProfileCards>
-			<div
-				className={s.header}
-				data-bot-room={session}
-				data-bot-active={info.bots[0]?.bot}
-				data-private={privateChat}
-			>
-				<div className={s.identity} title={info.title}>
-					{privateChat ? <LockIcon /> : info.team ? <GroupIcon /> : <ForumIcon />}
-					<strong>{privateChat ? t("roomOnlyMe") : t(info.team ? "roomTeam" : "roomPersonal")}</strong>
-					<small className={s.code} data-room-code="">
-						{roomParts(info.title).code}
-					</small>
-				</div>
-				<div className={s.actions}>
-					{privateChat ? (
-						<Button
-							hierarchy="secondary"
-							iconStart={<ArrowBackIcon />}
-							data-room-back=""
-							onClick={() => enter(false)}
-						>
-							{t("roomBack")}
-						</Button>
-					) : (
-						<>
-							{info.team ? (
-								<Button
-									type="button"
-									hierarchy="tertiary"
-									data-room-bots=""
-									iconStart={<SmartToyIcon />}
-									onClick={() => show({ kind: "bots" })}
-								>
-									{t("roomBots")} ({info.bots.length})
-								</Button>
-							) : (
-								<Invite source={{ session, bots: info.bots }} />
-							)}
-							<Button
-								type="button"
-								hierarchy="secondary"
-								data-room-paper=""
-								iconStart={<DescriptionIcon />}
-								onClick={() => show({ kind: "paper" })}
-							>
-								{t(info.team ? "roomJoint" : "roomPaper")}
-							</Button>
-						</>
-					)}
-				</div>
-				{!privateChat && (
-					<small className={s.members} data-room-people="">
-						{info.people.map((p) => (
-							<ProfileButton key={p.person} speaker={p} room={info}>
-								<RoomAvatar speaker={p} />
-								<span className={s.clip}>{p.name}</span>
-							</ProfileButton>
-						))}
-					</small>
-				)}
-			</div>
-			<div ref={area} className={s.feed} data-room-lane={privateChat ? "private" : "group"}>
-				<More held={held} lane={privateChat ? "branch" : "thread"} />
-				{!rows.length && privateChat && (
-					<div className={s.empty}>
-						<span className={s.privateMark}>
-							<LockIcon />
-						</span>
-						<strong>{t("roomPrivate")}</strong>
-						<small>{t("roomPrivateHint")}</small>
-					</div>
-				)}
-				{!rows.length && !privateChat && (
-					<div className={s.empty}>
-						<strong className={s.wrap}>{roomParts(info.title).name}</strong>
-						<div className={s.faces}>
-							{info.bots.map((bot) => (
-								<ProfileButton key={bot.bot} speaker={bot} room={info} />
-							))}
+			<div ref={area} className={s.viewport} data-room-lane={privateChat ? "private" : "group"}>
+				<RoomHeader
+					info={info}
+					session={session}
+					privateChat={privateChat}
+					back={() => enter(false)}
+					manage={(kind) => show({ kind })}
+				/>
+				<div className={s.feed}>
+					<More held={held} lane={privateChat ? "branch" : "thread"} />
+					{!rows.length && privateChat && (
+						<div className={s.empty}>
+							<span className={s.privateMark}>
+								<LockIcon />
+							</span>
+							<strong>{t("roomPrivate")}</strong>
+							<small>{t("roomPrivateHint")}</small>
 						</div>
-						<small>{t(!info.bots.length ? "roomNoBots" : info.team ? "roomTeamHint" : "roomSoloHint")}</small>
-					</div>
-				)}
-				{[...rows].reverse().map((line) => (
-					<Entry
-						session={session}
-						key={line.id}
-						line={line}
-						held={held}
-						privateChat={privateChat}
-						branch={() => {
-							draft((current) => quoted(line, current, info.bots[0]?.bot));
-							enter(true);
-						}}
-						recall={() => show({ kind: "recall", source: line.id })}
-						publish={() => show({ kind: "publish", preview: { line, audience: info.people } })}
-					/>
-				))}
+					)}
+					{!rows.length && !privateChat && (
+						<div className={s.empty}>
+							<strong className={s.wrap}>{roomParts(info.title).name}</strong>
+							<div className={s.faces}>
+								{info.bots.map((bot) => (
+									<ProfileButton key={bot.bot} speaker={bot} room={info} />
+								))}
+							</div>
+							<small>{t(!info.bots.length ? "roomNoBots" : info.team ? "roomTeamHint" : "roomSoloHint")}</small>
+						</div>
+					)}
+					{[...rows].reverse().map((line) => (
+						<Entry
+							session={session}
+							key={line.id}
+							line={line}
+							held={held}
+							privateChat={privateChat}
+							branch={() => {
+								draft((current) => quoted(line, current, info.bots[0]?.bot));
+								enter(true);
+							}}
+							recall={() => show({ kind: "recall", source: line.id })}
+							publish={() => show({ kind: "publish", preview: { line, audience: info.people } })}
+						/>
+					))}
+				</div>
+				<div className={s.footer}>
+					<RoomComposer key={String(privateChat)} held={held} session={session} privateChat={privateChat} />
+				</div>
 			</div>
-			<RoomComposer key={String(privateChat)} held={held} session={session} privateChat={privateChat} />
 			{(dialog.kind === "member" ||
 				dialog.kind === "bots" ||
 				dialog.kind === "remove" ||

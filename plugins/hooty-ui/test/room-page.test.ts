@@ -17,7 +17,8 @@ const send = "[data-room-send]:not(:disabled)";
 const thread = "[data-room-lane=group]";
 const reply = "[data-room-entry=reply]";
 const profile = "[data-room-profile][data-open]";
-const shortCode = `${q("[data-bot-room] [data-room-code]")}.textContent`;
+const header = "[data-bot-room]";
+const shortCode = `${q(header)}.ariaLabel.split(" · ").at(-1)`;
 
 async function openTeam(page: Awaited<ReturnType<typeof open>>, phone: boolean, body: string) {
 	const b = page.browser;
@@ -48,6 +49,49 @@ async function openTeam(page: Awaited<ReturnType<typeof open>>, phone: boolean, 
 	await b.click(row);
 	return { mate, host, session };
 }
+
+it("会话两边的留白都能滚动群聊，顶部成员和底部输入框保持原位", { skip: BROWSER_SKIP }, async () => {
+	const page = await open(DESKTOP);
+	const b = page.browser;
+	try {
+		await openTeam(page, false, "讨论记录\n".repeat(60));
+		await b.settled(input);
+		const top = `${q(thread)}.scrollTop`;
+		await b.wait(`${top}>0`);
+		const title = await b.box(header);
+		const member = await b.box("[data-room-people] [data-room-identity]");
+		const paper = await b.box("[data-room-paper]");
+		assert.ok(member.y < paper.y + paper.height && paper.y < member.y + member.height);
+		const editor = await b.box(input);
+		const panel = await b.box(thread);
+		const entry = await b.box("[data-room-entry=post]");
+		const sidebar = await b.box("[data-coding-sidebar]");
+		assert.ok(panel.x >= sidebar.x + sidebar.width);
+		assert.ok(panel.x < entry.x && panel.x + panel.width > entry.x + entry.width);
+		assert.ok(editor.x >= entry.x && editor.x + editor.width <= entry.x + entry.width);
+		const left = (panel.x + entry.x) / 2;
+		const right = (entry.x + entry.width + panel.x + panel.width) / 2;
+		const y = panel.y + panel.height / 2;
+		for (const [x, at, deltaY] of [
+			[left, y, -160],
+			[right, y, 160],
+			[right, editor.y, -160],
+			[left, title.y + title.height / 2, 160],
+		]) {
+			const before = await b.evaluate<number>(top);
+			await b.call("Input.dispatchMouseEvent", { type: "mouseWheel", x, y: at, deltaX: 0, deltaY });
+			await b.wait(`${top} ${deltaY < 0 ? "<" : ">"} ${before}`);
+			assert.deepEqual(await b.box(header), title);
+			assert.deepEqual(await b.box(input), editor);
+		}
+		await b.click("[data-room-entry=post] [data-room-identity]");
+		await b.wait(has(profile));
+		assert.ok((await b.text(profile)).includes("小周"));
+		assert.deepEqual(b.errors, []);
+	} finally {
+		await page.close(context);
+	}
+});
 
 for (const size of [DESKTOP, PHONE]) {
 	const phone = size === PHONE;
