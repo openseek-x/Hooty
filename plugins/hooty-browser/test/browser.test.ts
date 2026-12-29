@@ -691,6 +691,25 @@ it(
 		await host.setViewport("s", row.tab, 400, 300, row.epoch, 2);
 		await waitSize(800, 600);
 		assert.equal(host.tabsOf("s", "a")[0].viewportScale, 2);
+		// 滚动后首次点击要重启采集，但不能在按下和松开之间改写坐标系。
+		const channel = t.mock.method(ProfileChannel.prototype, "send");
+		const point = { x: 200, y: 150 };
+		await host.input("s", row.tab, row.epoch, {
+			kind: "wheel",
+			...point,
+			deltaX: 0,
+			deltaY: 120,
+		});
+		for (const type of ["down", "up"] as const)
+			await host.input("s", row.tab, row.epoch, {
+				kind: "mouse",
+				type,
+				...point,
+			});
+		const methods = channel.mock.calls.map((call) => call.arguments[0]);
+		channel.mock.restore();
+		assert.ok(!methods.includes("Emulation.setDeviceMetricsOverride"));
+		assert.ok(methods.includes("Page.startScreencast"));
 		// 超过 3840×2400 的像素上限时退回 1 倍，避免截帧过大。
 		await host.setViewport("s", row.tab, 1921, 1200, row.epoch, 2);
 		await waitSize(1921, 1200);

@@ -921,9 +921,9 @@ export class BrowserHost {
 		if (event.kind === "wheel") tab.scrolled = tab.screencast;
 		if (event.kind === "mouse" && event.type === "down" && tab.scrolled) {
 			// 连续滚动后 Chromium 会将首次点击的画面推迟约 300 毫秒。
-			// 只在切换手势时重置采集。同一管道先停后开，输入无需等待首帧。
+			// 当前页仍在前台。只重启采集，重新设置视口会让按下与松开用不同的倍率。
 			void this.#stopScreencast(tab);
-			void this.#startScreencast(tab);
+			void this.#startScreencast(tab, "afterScroll");
 		}
 		await this.#dispatchInput(tab, event);
 	}
@@ -2984,7 +2984,10 @@ export class BrowserHost {
 		}, 180);
 		tab.frameTimer.unref();
 	}
-	async #startScreencast(tab: TabRuntime): Promise<void> {
+	async #startScreencast(
+		tab: TabRuntime,
+		reason: "activate" | "afterScroll" = "activate",
+	): Promise<void> {
 		if (tab.closed || tab.screencast) return;
 		tab.screencast = true;
 		const epoch = (tab.castEpoch ?? 0) + 1;
@@ -2993,12 +2996,13 @@ export class BrowserHost {
 			epoch !== tab.castEpoch || !tab.screencast || tab.closed;
 		tab.lastFrame = undefined;
 		try {
-			await this.#send(tab, "Page.bringToFront");
-			if (stale()) return;
-			// When a background target is activated, Chromium can restore the native window-sized compositor
-			// surface while retaining its narrower DOM layout. Reassert the tab's CSS viewport before the first frame.
-			await this.#applyViewport(tab);
-			if (stale()) return;
+			if (reason === "activate") {
+				await this.#send(tab, "Page.bringToFront");
+				if (stale()) return;
+				// 从后台恢复时，合成表面可能已变回窗口大小，首帧前要重新应用标签页的视口。
+				await this.#applyViewport(tab);
+				if (stale()) return;
+			}
 			await this.#send(tab, "Page.startScreencast", {
 				format: "jpeg",
 				quality: 84,
