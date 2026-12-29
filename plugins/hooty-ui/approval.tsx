@@ -10,11 +10,13 @@ import {
 	TerminalIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
+import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import type { ReactNode } from "react";
 import styles from "./approval.module.css";
 import { CommandApproval, ToolApproval } from "./guard.ts";
 import { type Risk, reviewLine } from "./guard-rules.ts";
 import { messages } from "./messages.ts";
+import { MobileApp } from "./plugin.ts";
 import { DAYS, PublishApproval } from "./publishing.ts";
 
 type Command = Static<typeof CommandApproval.input>;
@@ -100,9 +102,11 @@ function Why({ input }: { readonly input: Command }) {
 
 function CommandForm(props: Props<Command>) {
 	const { t } = useMessages(messages);
+	const route = useRoute();
+	const confirmDelete = props.input.risk === "delete" && route.kind === "home" && route.app?.app === MobileApp;
 	const line = props.input.risk === "review" ? reviewLine(props.input.command) : undefined;
 	return (
-		<Approval {...props}>
+		<Approval {...props} confirmDelete={confirmDelete}>
 			{props.input.risk === "review" && <Text>{t("reviewCode")}</Text>}
 			{line && (
 				<div className={styles.evidence} data-hooty-review-line={line.line}>
@@ -158,6 +162,7 @@ function PublishForm(props: Props<Publish>) {
 /** 具体是什么、允许和不允许。 */
 function Approval<Input>({
 	children,
+	confirmDelete,
 	status,
 	canAnswer,
 	refreshing,
@@ -165,7 +170,7 @@ function Approval<Input>({
 	failed,
 	answer,
 	decline,
-}: Props<Input> & { readonly children: ReactNode }) {
+}: Props<Input> & { readonly children: ReactNode; readonly confirmDelete?: boolean }) {
 	const { t } = useMessages(messages);
 	// 答完还留着上面的内容，回头能看到当时放行的是什么。重新读取的一瞬间按钮只是点不了，不消失。
 	const asking = canAnswer || (refreshing && status === "open");
@@ -194,12 +199,13 @@ function Approval<Input>({
 						</Button>
 						<Button
 							data-hooty-allow=""
+							semantic={confirmDelete ? "negative" : "neutral"}
 							disabled={busy}
 							hierarchy="primary"
 							onClick={() => void answer({ allow: true })}
 							type="button"
 						>
-							{t("askAllow")}
+							{t(confirmDelete ? "mobileConfirmDelete" : "askAllow")}
 						</Button>
 					</Stack>
 				</Stack>

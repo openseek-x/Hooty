@@ -111,19 +111,24 @@ export function registerSchedules(self: FacetSelf): void {
 /** 读 Pi 是什么用的那一项：它的编号。 */
 const PI_INFO = ["info"] as const;
 
-/** 侧边栏“新会话”下面的入口：打开 Pi 里那个定时任务事物，地址里带着当前应用（编码应用）。 */
-export function SchedulesEntry() {
-	const { t } = useMessages(messages);
-	const links = useLinks();
+/** 侧栏和手机工作区都从当前账号能看到的事物里找定时任务。 */
+export function useSchedulesTarget() {
 	const hold = useWorkspace(PI_WORKSPACE, PI_INFO);
 	const pi = hold.kind === "ready" && hold.held.data.info.present ? hold.held.data.info.workspace : undefined;
-	// 事物还没列出来（刚打开、正在建）时先画一个不带链接的占位，免得侧边栏跳一下。
+	// 事物还没列出来时没有可打开的目标，侧边栏保留占位，手机入口等加载完成再显示。
 	const listed = useThings(pi ?? PI_WORKSPACE, { kind: SchedulesKind });
 	const thing =
 		pi === undefined || listed.kind !== "ready"
 			? undefined
 			: listed.rows.map((row) => idOf(SchedulesKind, row)).find((id) => id !== undefined);
-	if (pi === undefined || thing === undefined)
+	return pi === undefined || thing === undefined ? undefined : ({ kind: "thing", workspace: pi, thing } as const);
+}
+
+export function SchedulesEntry() {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const target = useSchedulesTarget();
+	if (target === undefined)
 		return (
 			<span aria-disabled="true" className={styles.entry} data-hooty-schedules="">
 				<CalendarMonthIcon />
@@ -131,7 +136,7 @@ export function SchedulesEntry() {
 			</span>
 		);
 	return (
-		<a className={styles.entry} data-hooty-schedules="" href={links.href({ kind: "thing", workspace: pi, thing })}>
+		<a className={styles.entry} data-hooty-schedules="" href={links.href(target)}>
 			<CalendarMonthIcon />
 			<span className={styles.entryName}>{t("schedules")}</span>
 		</a>

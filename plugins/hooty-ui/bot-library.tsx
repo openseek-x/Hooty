@@ -1,6 +1,7 @@
 // 管理、侧栏共用真实会话。新建入口决定保存后去哪里，输入框不跳转到主聊天。
 import { Button, IconButton, Input, TextArea } from "@earendil-works/elanor-react";
 import { type PersonId, PickerList, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	AddIcon,
 	CheckIcon,
@@ -73,7 +74,7 @@ export function useOpen(library: Library) {
 				: library.hold.plain.start({ ...value, model }, ctx),
 		);
 		if (result.kind === "done" && current.current === screen) {
-			links.open({ kind: "workspace", workspace: result.value.session });
+			links.open({ kind: "workspace", workspace: result.value.session }, { kind: "app", app: CodingApp });
 			return true;
 		}
 		return false;
@@ -494,4 +495,31 @@ export function BotRail() {
 }
 export function BotSettings() {
 	return <BotDirectory at="settings" />;
+}
+
+export function MobileGroups() {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	return (
+		<>
+			<LibraryView>
+				{(library, bots) => (
+					<>
+						<Button
+							hierarchy="secondary"
+							data-hooty-mobile-group=""
+							iconStart={<GroupIcon />}
+							onClick={() => sheet.open("room")}
+						>
+							{t("botGroup")}
+						</Button>
+						{sheet.isOpen("room") && (
+							<NewRoom library={library} bots={bots.map(visibleBot)} close={sheet.close} />
+						)}
+					</>
+				)}
+			</LibraryView>
+			<RoomList at="mobile" />
+		</>
+	);
 }

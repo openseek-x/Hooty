@@ -24,6 +24,7 @@ import { StartHint } from "./hint.tsx";
 import { Mark, Working } from "./marks.tsx";
 import { AnswerActions, SentActions } from "./message-actions.tsx";
 import { messages } from "./messages.ts";
+import { registerMobile } from "./mobile.tsx";
 import { ModePicker } from "./mode-picker.tsx";
 import { Notifier, NotifyNudge } from "./notify.tsx";
 import { SessionContent } from "./room-panel.tsx";
@@ -69,6 +70,7 @@ export default defineFacet((_host, self) => {
 		// “新会话”下面、搜索上面。
 		{ slot: "header", part: hooty.id("schedules"), order: 1, component: SchedulesEntry },
 	]);
+	registerMobile(self);
 	registerSchedules(self);
 	settingsSections(self);
 	preferenceRows(self);

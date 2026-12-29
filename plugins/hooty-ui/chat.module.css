@@ -116,6 +116,13 @@
 		pointer-events: auto;
 	}
 
+	/* 触屏连续点发送时，停止按钮和工具栏都要离开上一次的落点。 */
+	@media (pointer: coarse) {
+		[data-composer]:has([data-composer-stop]) :is([data-composer-stop], [data-composer-footer]) {
+			margin-inline-end: var(--semantic-dimension-size-large);
+		}
+	}
+
 	[data-providers-model-trigger] {
 		min-inline-size: 0;
 		block-size: 32px;
