@@ -21,9 +21,11 @@ case "${1:-}" in
       plugins/hooty-browser plugins/hooty-computer/{*.ts,*.tsx,host/*.ts,test/*.ts}
     node_modules/.bin/biome check --error-on-warnings plugins/hooty-browser extensions/hooty-chrome \
       scripts/browser-backup.test.mjs scripts/test/bundled-browser.test.mjs scripts/pi-upgrade.mjs scripts/test/pi-upgrade.test.mjs \
-      apps/roam-mac/scripts/{bundle-chromium.ts,hooty-plugins.ts,pins/chromium.ts,smoke-browser.mjs}
+      apps/roam-mac/scripts/{bundle-chromium.ts,hooty-plugins.ts,pins/chromium.ts,smoke-browser.mjs} \
+      apps/roam-windows/Package/runtime.ts scripts/test/windows-runtime.test.mjs
     node_modules/.bin/tsc --noEmit --ignoreConfig --target esnext --module nodenext --types node --strict \
-      --allowImportingTsExtensions --skipLibCheck apps/roam-mac/scripts/{bundle-chromium,hooty-plugins}.ts
+      --allowImportingTsExtensions --skipLibCheck apps/roam-mac/scripts/{bundle-chromium,hooty-plugins}.ts \
+      apps/roam-windows/Package/runtime.ts
     # 核少的机器（GitHub 的 macOS 机器）同时跑会互相拖到超时：浏览器测试等别的跑完再开始，一次一个文件。
     # 时限只用来发现卡死，机器慢就放宽。
     small=$(( $(getconf _NPROCESSORS_ONLN) < 8 ))

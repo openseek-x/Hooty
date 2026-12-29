@@ -12,6 +12,7 @@
     "status": "bash scripts/dev.sh status",
     "stop": "bash scripts/dev.sh stop",
     "check": "bash scripts/dev.sh check",
+    "windows:runtime": "node apps/roam-windows/Package/runtime.ts",
     "upstream": "bash scripts/upstream.sh",
     "postinstall": "node scripts/fix-deps.mjs"
   },

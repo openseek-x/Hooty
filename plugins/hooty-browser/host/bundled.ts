@@ -3,19 +3,25 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, lstatSync } from "node:fs";
 import { open, readdir, readFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
+import { windowsManifest } from "./embedded.ts";
+
+const windows = windowsManifest !== undefined;
+const program = windows ? "chrome-headless-shell.exe" : "chrome-headless-shell";
 
 export function embeddedPath(node: string) {
-	const root = resolve(dirname(node), "../..");
+	const root = windows ? dirname(node) : resolve(dirname(node), "../..");
 	const folder = join(root, "chromium");
-	const binary = join(folder, "chrome-headless-shell");
+	const binary = join(folder, program);
 	try {
 		if (
-			node !== join(root, "node/bin/node") ||
-			!/^[0-9a-f]{64}$/.test(basename(root)) ||
-			!lstatSync(folder).isDirectory() ||
-			!lstatSync(binary).isFile()
+			windows
+				? basename(node).toLowerCase() !== "node.exe"
+				: node !== join(root, "node/bin/node") ||
+					!/^[0-9a-f]{64}$/.test(basename(root))
 		)
+			return undefined;
+		if (!lstatSync(folder).isDirectory() || !lstatSync(binary).isFile())
 			return undefined;
 		accessSync(binary, constants.X_OK);
 		return binary;
@@ -28,22 +34,25 @@ export function embeddedPath(node: string) {
 export async function verifyEmbedded(binary: string) {
 	const folder = dirname(binary);
 	const root = dirname(folder);
-	const manifest = await readFile(join(root, "MANIFEST"));
-	if (createHash("sha256").update(manifest).digest("hex") !== basename(root))
+	const manifest = windowsManifest ?? (await readFile(join(root, "MANIFEST")));
+	if (
+		!windows &&
+		createHash("sha256").update(manifest).digest("hex") !== basename(root)
+	)
 		throw Error("browser: runtime manifest changed");
 	const entries = new Map<string, string>();
-	for (const line of manifest.toString("utf8").split("\n")) {
+	for (const line of manifest.toString().split("\n")) {
 		const match = /^([a-f0-9]{64}) (\d+) chromium\/(.+)$/.exec(line);
 		if (match?.[3] && match[1]) entries.set(match[3], match[1]);
 	}
-	if (!entries.has("chrome-headless-shell"))
-		throw Error("browser: no bundled engine");
+	if (!entries.has(program)) throw Error("browser: no bundled engine");
 	const folders = [""];
 	for (const sub of folders) {
 		for (const item of await readdir(join(folder, sub), {
 			withFileTypes: true,
 		})) {
-			const name = join(sub, item.name);
+			// 清单中的路径跨平台固定为正斜杠，访问磁盘时再使用系统路径。
+			const name = posix.join(sub, item.name);
 			if (item.isDirectory()) {
 				folders.push(name);
 				continue;
