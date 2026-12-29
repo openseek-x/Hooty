@@ -5,7 +5,9 @@ param(
   [Parameter(Mandatory)] [string]$Out,
   [ValidateSet('dev', 'public')] [string]$Variant = 'dev',
   [string]$Archives,
-  [ValidatePattern('^[0-9a-fA-F]{40}$')] [string]$Thumbprint
+  [ValidatePattern('^\d+\.\d+\.\d+$')] [string]$ProductVersion,
+  [ValidatePattern('^[0-9a-fA-F]{40}$')] [string]$Thumbprint,
+  [switch]$AppOnly
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\pe.ps1"
@@ -19,6 +21,8 @@ $publisher = if ($Thumbprint) { (Get-Item -LiteralPath "Cert:\CurrentUser\My\$Th
 $extra = @()
 if ($Archives) { $extra = @('--archives', (Resolve-Path -LiteralPath $Archives).ProviderPath) }
 $platform = if ($Arch -eq 'arm64') { 'ARM64' } else { 'x64' }
+$properties = @()
+if ($ProductVersion) { $properties += "-p:Version=$ProductVersion" }
 $now = [datetime]::UtcNow
 $version = '{0}.{1}.{2}.0' -f $now.Year, ($now.Month * 100 + $now.Day), ($now.Hour * 100 + $now.Minute)
 $own = Variant $Variant
@@ -29,7 +33,7 @@ $msix = Join-Path $Out 'msix'
 
 Push-Location "$PSScriptRoot\.."
 try {
-  dotnet publish Pi\Pi.csproj -c Release -r "win-$Arch" "-p:Platform=$platform" -p:PiStandIn=false -o $app
+  dotnet publish Pi\Pi.csproj -c Release -r "win-$Arch" "-p:Platform=$platform" -p:PiStandIn=false @properties -o $app
   if ($LASTEXITCODE) { throw "dotnet publish failed ($LASTEXITCODE)" }
   if (Test-Path -LiteralPath "$app\StandIn") { throw 'Stand-in pages in Hooty' }
   Set-Location ..\..
@@ -50,6 +54,8 @@ foreach ($file in @(
 }
 if ((Architecture "$runtime\chromium\chrome-headless-shell.exe") -ne 'x64') { throw 'Expected win64 Chromium' }
 
+# CI 先运行未打包窗口测试，签名步骤不再重建已经验证的程序。
+if ($AppOnly) { return }
 # 只向本次构建新建的目录写入。没有正式更新源，不生成 App Installer 订阅。
 if ($Thumbprint) { & "$PSScriptRoot\sign.ps1" -Path "$app\Pi.exe" -Thumbprint $Thumbprint }
 & "$PSScriptRoot\pack.ps1" -Publish $app -Variant $Variant -Version $version -Publisher $publisher -Out $msix

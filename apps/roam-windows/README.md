@@ -1,6 +1,6 @@
 # Hooty Windows 开发版
 
-面向 Windows 11 x64 和 ARM64。窗口使用 WinUI 3 和 WebView2，包内带有 Node、Pi、本机界面和 Chromium。Windows 原生电脑控制、正式签名和自动更新尚未接入。Windows 客户端需要在 Windows 上编译和验证。
+面向 Windows 11 x64 和 ARM64。窗口使用 WinUI 3 和 WebView2，包内带有 Node、Pi、本机界面和 Chromium。正式签名需要配置证书。Windows 原生电脑控制和自动更新尚未接入。Windows 客户端需要在 Windows 上编译和验证。
 
 ## 构建与运行
 
@@ -17,6 +17,16 @@ $out = Join-Path $env:TEMP ("Hooty-" + [guid]::NewGuid())
 ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，ARM64 的浏览器依赖 Windows 11 对 x64 的兼容支持。输出目录必须是新路径。`app` 是一套可独立运行的程序，保留整个目录。未打包的程序一律使用 Hooty Dev 数据目录。
 
 `msix` 下默认是**未签名**的开发版安装包。需要安装测试时，可传 `-Thumbprint` 指定已在当前用户证书存储中配置的代码签名证书，目标机必须信任它。脚本不创建证书、不修改信任设置。仅当明确测试正式版身份时才传 `-Variant public`。构建不会发布或生成更新订阅。
+
+## 桌面发版
+
+[桌面工作流](../../.github/workflows/mac.yml)统一计算产品版本。Windows 包的四段版本按提交 UTC 时间生成，和 Mac 构建号用同一分钟。推送到 `dev` 或 `feat/windows*` 时生成开发版，分别保存 `macos-arm64`、`windows-x64`、`windows-arm64` 三份 Actions 构件及 SHA-256，保留 7 天。PR 只验证，不发布。
+
+演练在每台 Windows 测试机上单独生成临时证书，只在本次机器上信任。用同一构建生成两个包版本，验证安装、打开窗口、覆盖升级、卸载及实例文件保留。测试包没有公开信任，不能用作正式发行包。
+
+正式发布前，在 GitHub Actions 的 Secrets 配置 `WINDOWS_PFX_BASE64`（含私钥的代码签名 PFX 文件的 Base64）和 `WINDOWS_PFX_PASSWORD`，在 Variables 配置 `WINDOWS_PUBLISHER`，与证书 Subject 完全一致。沿用 Mac 的 `MAC_SPARKLE_PUBLIC_KEY` 和 `SPARKLE_PRIVATE_KEY`。不要提交证书或密码。
+
+只有 `main` 推送或在 `main` 手动运行才走正式路径。缺证书、发布者不符、系统不信任签名或缺时间戳都会阻断联合发布。正式构建只签当前版本，在干净机器上安装、启动和卸载。全部检查通过后再向同一个 GitHub Release 草稿上传 `Hooty-<版本>.dmg`、两个 `Hooty-<版本>-windows-<架构>.msixbundle` 和 `appcast.xml`。核对四份摘要后公开，再更新 Mac 频道。Windows 用户下载对应架构的包手动升级。
 
 ## 本机服务
 
