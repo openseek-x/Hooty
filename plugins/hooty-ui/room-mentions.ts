@@ -117,6 +117,9 @@ function separateTasks(sentence: string) {
 		})
 		.join("");
 }
+// 「开场点子两行」只约束篇幅。没有指定负责人时，不能仅凭这里的「点子」给作者再派一项。
+const ideaLength =
+	/(?:点子|點子|想法|灵感|靈感)\s*(?:(?:最多|至多|不超过|不超過|限)\s*)?[\d一二两兩三四五六七八九十百千]+\s*(?:行|字|句|段)(?:以内|以內)?$/u;
 export function proposal(room: Roster, author: Participant, text: string) {
 	const actions: { line: string; who: Participant[] }[] = [];
 	for (const rawSentence of text.split(/[\n。；;！？!?]+|\.(?:\s|$)/u)) {
@@ -135,7 +138,9 @@ export function proposal(room: Roster, author: Participant, text: string) {
 			else if (drop === "last" && actions.length > start) {
 				const last = actions.at(-1)!;
 				if (!explicit.length || explicit.some((p) => last.who.includes(p))) actions.pop();
-			} else if (!drop && hasSignal(line)) actions.push({ line, who: who.length ? who : [author] });
+			} else if (!drop && hasSignal(who.length ? line : line.replace(ideaLength, ""))) {
+				actions.push({ line, who: who.length ? who : [author] });
+			}
 		}
 	}
 	const targets = new Set<PersonId>();

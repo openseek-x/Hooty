@@ -128,6 +128,18 @@ it("逐项保留负责人，取消、未知目标和同名均不改发", () => {
 	assert.equal(mentioned({ ...room, people: [lin, zhou, zhou] }, "@小周 明天交稿"), undefined);
 	assert.equal(mentioned({ ...room, people: [{ ...zhou, name: "Hooty" }] }, "@Hooty 明天交稿"), undefined);
 });
+it("单独成句的篇幅说明不会给发言人追加任务，另行分工仍按人点名", () => {
+	const chen = { person: "chen" as PersonId, name: "小陈" };
+	const team = { ...room, people: [lin, zhou, chen], bots: [visibleBot(mainBot), ...starters.map(visibleBot)] };
+	const text =
+		"@小周 明天试讲，开场还没定，想试两个点子，也要准备清单。每部分最多两行。开场点子两行，准备清单两行，整份答复恰好四行，不加标题、解释或空行。";
+	const card = proposal(team, lin, text)!;
+	assert.deepEqual(card.mentions, [zhou.person]);
+	assert.doesNotMatch(card.text, /小林|开场点子两行/);
+	assert.deepEqual(planTurn(team, lin, text, false, undefined, [zhou.person]).offer, card);
+	assert.deepEqual(proposal(team, lin, `${text}小陈明天校对。`)?.mentions, [zhou.person, chen.person]);
+	assert.deepEqual(proposal(team, lin, `${text}我来写开场点子两行。`)?.mentions, [zhou.person, lin.person]);
+});
 it("逐项解析礼貌语、时间、改派、不同专长和末项取消", () => {
 	const chen = { person: "chen" as PersonId, name: "小陈" };
 	const team = { ...room, people: [lin, zhou, chen] };

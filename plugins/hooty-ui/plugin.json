@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "hooty.ui",
-	"version": "0.10.1",
+	"version": "0.10.4",
 	"title": "Hooty",
 	"description": "Hooty's look and settings, bots, command approvals, scheduled tasks, file sharing and notifications.",
 	"requires": [

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, Person, until, uuidv7, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
@@ -17,13 +17,15 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-roam/v1/worker";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { Discover, Discoveries } from "../bot-work.ts";
 import { type BotId, Bots, MAIN, mainBot, starters, visibleBot } from "../bots.ts";
 import { newWork, PersonalDispatch, planWork, RunDispatch, StartDispatch, WorkItem } from "../dispatch.ts";
+import { stepRequest } from "../dispatch-worker.ts";
 import { Discussion } from "../room.ts";
 import { RoomStore } from "../room-store.ts";
 import { SharedDesk } from "../shared-work.ts";
+import { chooseThinking } from "./bot-model.ts";
 
 const plugin = join(import.meta.dirname, "..");
 const subagents = join(import.meta.dirname, "../../../apps/roam/plugins/subagents");
@@ -47,10 +49,17 @@ it("普通会话先出备选再选择，理一理接到的只有选中方案，�
 	t.after(() => server.close(context));
 	const h = await testHarness(server, { plugins: [plugin, subagents], settings: "agent thing" }, context);
 	try {
+		await chooseThinking(h, "high");
+		let selection: string | undefined;
+		let selectionInput = "";
 		let planning = "";
 		h.respond([
 			answer("备选甲乙丙"),
-			answer("选择乙，准备少"),
+			({ messages }, options) => {
+				selection = options?.reasoning;
+				selectionInput = JSON.stringify(messages);
+				return answer("选择乙，准备少");
+			},
 			({ messages }) => {
 				planning = JSON.stringify(messages);
 				return answer("步骤乙");
@@ -59,6 +68,9 @@ it("普通会话先出备选再选择，理一理接到的只有选中方案，�
 		]);
 		const msg = await h.ask(club, context);
 		assert.equal(msg.status, "done");
+		assert.equal(selection, "high", "主 Bot 选案沿用当前会话的推理档位");
+		assert.match(selectionInput, /备选甲乙丙/);
+		assert.doesNotMatch(selectionInput, /灵感搭子|理一理/, "选方案时不混入执行者名单");
 		const client = await server.client(await owner(server, context), context);
 		await client.root(async (ctx) => {
 			const item = await ctx.get(WorkItem, { session: h.session, id: `p${msg.entry}` });
@@ -135,6 +147,55 @@ it("同名群只在原群给被点名者一张建议，明确点名 Hooty 时只
 });
 
 const independent = "同时做两件事，给我三个开场点子，另外列一份物品清单。";
+it("选择条件和并行任务中的「不需要」保留原意，明确取消仍生效", () => {
+	const bots = [mainBot, ...starters].map(visibleBot);
+	const serial = "给小舟社想三个开场，挑一个完全不需要道具的，帮我列出恰好三步。";
+	const parallel = "同时做两件事，给青柠小队想两个不需要道具的开场点子，另外给白帆小队列两件物品的清单。";
+	assert.deepEqual(
+		planWork(serial, bots, "personal").map((s) => s.goal),
+		["ideas", "steps"],
+	);
+	assert.deepEqual(
+		planWork(parallel, bots, "reply").map((s) => s.task),
+		["给青柠小队想两个不需要道具的开场点子", "另外给白帆小队列两件物品的清单"],
+	);
+	assert.deepEqual(planWork(`不用派工。${serial}`, bots, "personal"), []);
+	assert.deepEqual(planWork("给我想三个开场，挑一个不用道具的，全部取消了。", bots, "reply"), []);
+});
+
+it("主动跟进的串行派工也把每部分的篇幅限制交给两位执行者", () => {
+	const question = "@小周 明天试讲，开场还没定，想试几个点子，也要准备清单。每项最多两行。";
+	const steps = planWork(question, [mainBot, ...starters].map(visibleBot), "suggestion");
+	const job = newWork(
+		{ id: "a", mode: "suggestion", owner: ids.person("lin"), question, entry: 0, answer: "b", targets: [] },
+		steps,
+	);
+	assert.deepEqual(
+		steps.map((s) => s.goal),
+		["ideas", "steps"],
+	);
+	for (const step of steps) assert.match(stepRequest(job, step), /整份回复最多两行/);
+});
+
+it("拆分并行任务时保留每项的篇幅限制，不转发其他分工或无关材料", () => {
+	const question = `${independent}每项最多三行，额外备注仅给主 Bot。`;
+	const steps = planWork(question, [mainBot, ...starters].map(visibleBot), "personal");
+	const job = newWork(
+		{ id: "p1", mode: "personal", owner: ids.person("lin"), question, entry: 1, answer: "a", targets: [] },
+		steps,
+	);
+	assert.equal(steps.length, 2);
+	const [ideas, plan] = steps.map((step) => stepRequest(job, step));
+	assert.match(ideas!, /开场点子/);
+	assert.doesNotMatch(ideas!, /物品清单/);
+	assert.match(plan!, /物品清单/);
+	assert.doesNotMatch(plan!, /开场点子/);
+	for (const input of [ideas!, plan!]) {
+		assert.match(input, /整份回复最多三行/);
+		assert.doesNotMatch(input, /额外备注/);
+	}
+});
+
 it("并行工作中停止整单，两个在途子 Agent 都取消，迟到结果不交付", async (t) => {
 	const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	t.after(() => server.close(context));
@@ -181,10 +242,17 @@ it("空回答按失败处理，重启后保留成功项和重试入口", async (
 	t.after(() => server.close(context));
 	const h = await testHarness(server, { plugins: [plugin, subagents], settings: "agent thing" }, context);
 	try {
-		h.respond([answer("原始成果"), answer(""), answer("部分完成")]);
+		h.respond([answer("原始成果"), answer(""), answer("两项都完成了。另一项的清单由我补齐。")]);
 		const msg = await h.ask(independent, context);
+		const report = h.sections().get("hooty-bot")!;
+		assert.match(report, /1 of 2/);
+		assert.doesNotMatch(report, /原始成果/, "未完成的派工仅报告进度，不让主对话依据半成品补写");
 		const client = await server.client(await owner(server, context), context);
 		await h.restart(context);
+		const root = await (await h.harness(context)).durable.root(context);
+		const last = (await root.context(context)).messages.at(-1)!;
+		assert.equal(last.role, "assistant");
+		assert.deepEqual(last.content, [fauxText("本轮派工完成了 1/2 项。可在进度卡中查看最新结果或重试失败项。")]);
 		await client.root(async (ctx) => {
 			const id = `p${msg.entry}`;
 			const item = await ctx.get(WorkItem, { session: h.session, id });
@@ -193,6 +261,32 @@ it("空回答按失败处理，重启后保留成功项和重试入口", async (
 			assert.equal(v.retry, true);
 			assert.deepEqual(v.progress.steps.map((s) => s.output).sort(), ["", "原始成果"]);
 		}, context);
+		assert.deepEqual(h.errors, []);
+	} finally {
+		await h.close(context);
+	}
+});
+
+it("串行首步失败后只保存派工状态，不执行主模型的工具调用，也不影响下一轮", async (t) => {
+	const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+	t.after(() => server.close(context));
+	const h = await testHarness(server, { plugins: [plugin, subagents], settings: "agent thing" }, context);
+	try {
+		h.respond([
+			answer(""),
+			fauxAssistantMessage([fauxText("已经全部完成"), fauxToolCall("codemode", { code: "return 1" })], {
+				stopReason: "toolUse",
+			}),
+			answer("下一轮正常回答"),
+		]);
+		await h.ask(club, context);
+		const root = await (await h.harness(context)).durable.root(context);
+		const last = (await root.context(context)).messages.at(-1)!;
+		assert.equal(last.role, "assistant");
+		assert.deepEqual(last.content, [fauxText("本轮派工完成了 0/2 项。可在进度卡中查看最新结果或重试失败项。")]);
+		assert.equal(last.stopReason, "stop");
+		await h.ask("你好", context);
+		assert.deepEqual((await root.context(context)).messages.at(-1)?.content, [fauxText("下一轮正常回答")]);
 		assert.deepEqual(h.errors, []);
 	} finally {
 		await h.close(context);
@@ -574,7 +668,17 @@ it("个人未交办事项在主对话回答后协作，只有 Hooty 的一张建
 	}
 });
 
-it("群任务仅带本次交办，不能读取历史对话或文稿，也不向主聊天回填", async (t) => {
+it("群任务仅带本次交办，不能读取历史对话或文稿，也不向主聊天回填", (t) =>
+	checkGroupReply(t, ["候选项", "准备事项", "汇总完毕"], "汇总完毕", 3));
+it("群里只汇报未完成的进度，不用半份原稿生成群回复", (t) =>
+	checkGroupReply(
+		t,
+		["候选项", "", "虚构的完整方案"],
+		"本轮派工完成了 1/2 项。可在进度卡中查看最新结果或重试失败项。",
+		2,
+	));
+
+async function checkGroupReply(t: TestContext, script: string[], expected: string, callsExpected: number) {
 	const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
 	t.after(() => server.close(context));
 	const h = await testHarness(server, { plugins: [plugin, subagents], settings: "agent thing" }, context);
@@ -590,8 +694,10 @@ it("群任务仅带本次交办，不能读取历史对话或文稿，也不向�
 		const root = await (await h.harness(context)).durable.root(context);
 		const before = await root.context(context);
 		const calls: string[] = [];
+		const levels: (string | undefined)[] = [];
 		h.respond(
-			["候选项", "准备事项", "汇总完毕"].map((text) => (input) => {
+			script.map((text) => (input, options) => {
+				levels.push(options?.reasoning);
 				calls.push(JSON.stringify(input));
 				return answer(text);
 			}),
@@ -605,7 +711,7 @@ it("群任务仅带本次交办，不能读取历史对话或文稿，也不向�
 			);
 			const group = await ctx.get(Discussion, { session });
 			await group.note({ request: uuidv7(), text: "仅在文稿中" }, ctx);
-			const question = "分别给三个开场方案和准备清单";
+			const question = "分别给三个开场方案和准备清单。每部分最多两行。";
 			await group.send({ text: question, privately: false, request: uuidv7() }, ctx);
 			const id = (await until(group.thread, (q) => q.rows[0]?.kind === "post", ctx)).rows[0]!.id;
 			// 在可检查模型输入的进程内工作进程上接手本次发言。
@@ -628,8 +734,14 @@ it("群任务仅带本次交办，不能读取历史对话或文稿，也不向�
 				result.rows.map((r) => r.kind),
 				["reply", "post", "excerpt"],
 			);
-			assert.equal(result.rows[0]!.text, "汇总完毕");
-			assert.equal(calls.length, 3);
+			assert.equal(result.rows[0]!.text, expected);
+			assert.deepEqual(
+				levels,
+				Array.from({ length: callsExpected }, () => undefined),
+				"关闭推理时不指定档位",
+			);
+			assert.equal(calls.length, callsExpected);
+			if (calls.length === 3) assert.match(calls[2]!, /每份交付物合计最多两行/);
 			for (const input of calls) {
 				assert.ok(input.includes(question));
 				assert.doesNotMatch(input, /个人背景|仅限个人的历史|仅在摘录中|仅在文稿中/);
@@ -640,7 +752,7 @@ it("群任务仅带本次交办，不能读取历史对话或文稿，也不向�
 	} finally {
 		await h.close(context);
 	}
-});
+}
 
 it("共享普通会话按原消息点名、就地写稿与派工，不写个人发现", async (t) => {
 	const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);

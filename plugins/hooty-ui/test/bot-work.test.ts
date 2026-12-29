@@ -61,6 +61,12 @@ it("逐句区分取消、未决事项和明确选择的 Bot", () => {
 	const bots = starters.map(visibleBot);
 	assert.deepEqual(outstanding("@小周，明天交稿"), ["@小周 明天交稿"]);
 	assert.deepEqual(outstanding("@小周 不用改排版，明天只交初稿"), ["@小周 明天只交初稿"]);
+	assert.deepEqual(outstanding("@小周 不用改小陈的排版，明天只交初稿"), ["@小周 明天只交初稿"]);
+	assert.deepEqual(outstanding("想两个不需要道具的开场，挑一个不用准备的"), [
+		"想两个不需要道具的开场",
+		"挑一个不用准备的",
+	]);
+	assert.deepEqual(outstanding("想两个不需要道具的开场，不用了"), []);
 	assert.deepEqual(outstanding("@小周 明天交初稿，不用了"), []);
 	assert.deepEqual(outstanding("@小周 明天交初稿。另一个活动不用办了"), ["@小周 明天交初稿"]);
 	assert.equal(suggest("明天发提纲", MAIN, bots, false)?.bot, planner);

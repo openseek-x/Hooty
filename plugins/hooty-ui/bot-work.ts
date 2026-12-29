@@ -130,6 +130,9 @@ const signals = {
 export const hasSignal = (text: string) => Object.values(signals).some((pattern) => pattern.test(text));
 const cancel =
 	/已完成|已取消|取消了|不用|不需要|别再|別再|算了|不办了|不辦了|作废|作廢|\b(?:cancelled|canceled|already done|never mind)\b/iu;
+// 「想两个不需要道具的开场」限定要找的方案。只排除修饰词，仍检查同一句里的取消指令。
+const condition =
+	/(?:想|挑|选|選|找|给我|給我|推荐|推薦|提供|设计|設計|构思|構思)(?:出|要)?(?:[一二两兩三四五六七八九十几幾\d]+[个個种種份套条條])?(?:完全)?(?:不需要|不用)(?=.+的)/gu;
 const trailing =
 	/^(?:不用了|不需要了|取消了|已取消|已完成|算了|别办了|不用办了|不办了|作废|never mind|cancelled|canceled)$/iu;
 const names = /^((?:@[^\s，。；！？、,;:!?]+\s*)+)/u;
@@ -137,7 +140,7 @@ const names = /^((?:@[^\s，。；！？、,;:!?]+\s*)+)/u;
 export function cancellation(text: string) {
 	if (/^(?:都|全部|全都)(?:不用了|不需要了|取消了|已取消|已完成|算了|作废|作廢)$/u.test(text)) return "all";
 	if (trailing.test(text)) return "last";
-	return cancel.test(text) ? "item" : undefined;
+	return cancel.test(text.replace(condition, "")) ? "item" : undefined;
 }
 
 /** 取消只作用于本句。删去句首否定项时，留下仍然负责后续事项的人名。 */

@@ -12,6 +12,7 @@ import {
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { chord, defineTask, recordUsage } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import { botModelOptions } from "./bot-model.ts";
 import { PAPER_LIMIT } from "./bot-work.ts";
 import { botPrompt } from "./bot-worker.ts";
 import { hooty } from "./plugin.ts";
@@ -65,10 +66,12 @@ export function groupTask(session: SessionId) {
 							const ref = agent.model;
 							const model = ref && runtime.models.getModel(ref.provider, ref.modelId);
 							if (model && !cancel.signal.aborted) {
-								const message = await runtime.models.completeSimple(model, turnInput(prompt, Date.now()), {
-									signal: AbortSignal.any([runtime.signal, cancel.signal, AbortSignal.timeout(120000)]),
-									maxTokens: 4096,
-								});
+								const signal = AbortSignal.any([runtime.signal, cancel.signal, AbortSignal.timeout(120000)]);
+								const message = await runtime.models.completeSimple(
+									model,
+									turnInput(prompt, Date.now()),
+									botModelOptions(agent, signal),
+								);
 								await runtime.commit(async (tx) => {
 									await recordUsage(
 										tx,

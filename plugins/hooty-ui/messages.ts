@@ -21,6 +21,8 @@ export const messages = hooty.messages({
 		dispatchSummary: "Updated answer",
 		dispatchNoSummary: "Could not combine the results",
 		dispatchFailedAll: "No steps succeeded. Retry to continue.",
+		dispatchReport: (count: string) =>
+			`This attempt completed ${count} steps. See the progress card for the latest results or retry failed steps.`,
 		roomOlder: "More groups",
 		roomOriginal: "Original message",
 		roomAccess:
@@ -566,6 +568,7 @@ export const messages = hooty.messages({
 		dispatchSummary: "更新后的答复",
 		dispatchNoSummary: "汇总失败，已保留各项成果",
 		dispatchFailedAll: "本次派工没有取得结果。",
+		dispatchReport: (count: string) => `本轮派工完成了 ${count} 项。可在进度卡中查看最新结果或重试失败项。`,
 		roomOlder: "更多群聊",
 		roomOriginal: "原消息",
 		roomAccess: "共享管理会话权限。只有建群时受邀且仍有权限的人能看到群内讨论。",
@@ -1099,6 +1102,7 @@ export const messages = hooty.messages({
 		dispatchSummary: "更新後的答覆",
 		dispatchNoSummary: "彙總失敗，已保留各項成果",
 		dispatchFailedAll: "本次派工沒有取得結果。",
+		dispatchReport: (count: string) => `本輪派工完成了 ${count} 項。可在進度卡中查看最新結果或重試失敗項。`,
 		roomOlder: "更多群組",
 		roomOriginal: "原訊息",
 		roomAccess: "共享管理對話權限。只有建立群組時受邀且仍有權限的人能看到群組討論。",

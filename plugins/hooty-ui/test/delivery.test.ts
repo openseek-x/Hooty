@@ -36,6 +36,7 @@ import { newWork, RunDispatch, StartDispatch, WorkItem } from "../dispatch.ts";
 import { hooty } from "../plugin.ts";
 import { Discussion, Generate, type LineV1 as Line, Results } from "../room.ts";
 import { AssignmentsV1, LinesV1, RoomStore, shared } from "../room-store.ts";
+import { chooseThinking } from "./bot-model.ts";
 
 const plugin = join(import.meta.dirname, "..");
 const post = (text: string) => ({ request: uuidv7(), text, privately: false });
@@ -669,10 +670,13 @@ for (const cause of ["群发言撤回", "执行者被移除", "普通回复被�
 		const direct = revoked || cause === "普通回复被撤回";
 		const worker = await holdWorker(t, server);
 		let calls = 0;
+		let level: string | undefined;
 		try {
+			await chooseThinking(h, "medium");
 			h.respond([
 				async (_input, opts) => {
 					calls++;
+					level = opts?.reasoning;
 					const signal = opts!.signal!;
 					started.resolve(signal);
 					await Promise.race([
@@ -720,6 +724,7 @@ for (const cause of ["群发言撤回", "执行者被移除", "普通回复被�
 					{ principal: { kind: "server" } },
 				);
 				const signal = await started.promise;
+				assert.equal(level, "medium", "群内普通回复和派工都使用当前会话档位");
 				assert.equal(signal.aborted, false);
 				const task = await ctx.get(WorkItem, { session, id });
 				if (cause === "执行者被移除") {

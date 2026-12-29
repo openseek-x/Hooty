@@ -84,6 +84,7 @@ export function botRequest(
 	// 一个主对话同时只运行一轮。失败、取消、切换到共享受众都丢弃候选。
 	const settings = sources.settings;
 	const privacy = hooty.id("private-response");
+	const notice = hooty.id("dispatch-notice");
 	let turn:
 		| {
 				shared: Brief["shared"];
@@ -133,9 +134,10 @@ export function botRequest(
 			if (delegated) {
 				turn.delegated = true;
 				turn.selected = undefined;
+				if (delegated.notice) await api.memo(notice, delegated.notice, context);
 			}
 			const prompt =
-				delegated ??
+				delegated?.prompt ??
 				(turn.delegated || (aloneRequest && chat.selected === MAIN)
 					? "Answer on your own. Do not delegate."
 					: undefined) ??
@@ -164,7 +166,8 @@ export function botRequest(
 						)));
 			if (guarded) await api.memo(privacy, true, context);
 			const sections = {
-				...(guarded ? { "hooty-private": "" } : {}),
+				// 需要替换成进度说明的答复同样不能先流式展示模型草稿。
+				...(guarded || delegated?.notice ? { "hooty-private": "" } : {}),
 				"hooty-bot": `<hooty-bot>\n${prompt}\n</hooty-bot>`,
 			};
 			// 只替换发送副本，保留工具声明和上游提示。没有系统消息时补上请求头。
@@ -196,6 +199,19 @@ export function botRequest(
 						delete message.rawStopReason;
 					}
 				}
+			}
+			// 在受众复核之后、宿主保存正文或执行工具之前处理。中止和传输错误仍交给宿主。
+			const status = await api.memo<string>(notice, context);
+			if (status) {
+				if (message.stopReason === "aborted" || message.stopReason === "error") {
+					message.content = [];
+					return;
+				}
+				message.content = [{ type: "text", text: status }];
+				message.stopReason = "stop";
+				delete message.diagnostics;
+				delete message.rawStopReason;
+				return;
 			}
 			if (turn?.task !== api.taskId) return;
 			if (
