@@ -1,9 +1,4 @@
-// The app's variant (README, "Variants"): dev, which every local build is, or public, the stable channel's release.
-// Both are defined once, in Package/variants.conf, which this assembly embeds (Pi.Core.csproj) and reads as pack.ps1
-// reads it. One build serves both: the running app knows its own by its package's Name (Pi/AppPackage.cs), and every
-// other package, the test packages and an unpackaged development build is dev, as every local build is. The app names
-// itself by its variant's display name wherever it says its own name (the window's title, its dialogs; "Pi Roam Dev"
-// in the dev app) and shows its variant's window icon.
+// 构建脚本和客户端共用 Package/variants.conf。只有正式版包名使用 Hooty，其余使用 Hooty Dev。
 namespace Pi.Core;
 
 /// <summary>
@@ -13,10 +8,10 @@ namespace Pi.Core;
 /// </summary>
 public sealed record AppVariant(string Name, string DisplayName, string Alias, string Icon)
 {
-	/// <summary>The dev variant: Pi Roam Dev.</summary>
+	/// <summary>开发版 Hooty Dev。</summary>
 	public static AppVariant Dev { get; }
 
-	/// <summary>The public variant: Pi Roam.</summary>
+	/// <summary>正式版 Hooty。</summary>
 	public static AppVariant Public { get; }
 
 	/// <summary>Both variants, dev first.</summary>

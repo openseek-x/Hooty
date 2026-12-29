@@ -18,8 +18,7 @@
 // tree; README.md, "Known limits"); the keyboard goes back to the page once it is inert no more, so the page's window
 // `focus` comes when it can take the focus.
 //
-// The window, its dialogs and its icon are its variant's (AppPackage.Variant, AppVariant in Pi.Core): "Pi Roam Dev" in
-// the dev app.
+// 窗口、对话框和图标跟随安装包身份。开发版显示 Hooty Dev。
 //
 // A command line pi-roam would refuse (PiChoice in Pi.Core) starts no page: the window shows only its cover, without
 // the progress ring and the state, and over it a dialog saying why (`choice-refused`), as Restart to Update says its
@@ -47,17 +46,13 @@ public sealed partial class PiWindow : Window
 	/// <summary>The text scale's source, kept for its change event.</summary>
 	readonly UISettings settings = new();
 	/// <summary>
-	/// The channel to the Pi and what it prepares in each web view (<see cref="ChannelOf"/>). The only place that names
-	/// them: the web view gets them. None for a refused command line, which starts no page.
+	/// 初始化成功后交给页面，替换 WebView 时复用同一通道。
 	/// </summary>
-	readonly (IPiChannel Channel, Action<CoreWebView2> Prepare)? pi;
+	(IPiChannel Channel, Action<CoreWebView2> Prepare)? pi;
+	readonly CancellationTokenSource opening = new();
 	/// <summary>The command line's refusal, said once the window is laid out; none when it chose a Pi.</summary>
 	readonly PiChoice.Refused? refused;
 	readonly TitlebarLayout layout;
-	/// <summary>
-	/// WebView2's environment (its browser process), started with the window so it starts while XAML loads.
-	/// </summary>
-	Task<CoreWebView2Environment> environment = CreateEnvironment();
 	PageHost? page;
 	/// <summary>
 	/// A button pressed on the cover while no web view takes presses: the next one's, once its start is over.
@@ -87,7 +82,7 @@ public sealed partial class PiWindow : Window
 	public PiWindow(PiChoice choice)
 	{
 		refused = choice as PiChoice.Refused;
-		pi = refused is null ? ChannelOf(choice) : null;
+		if (refused is null) pi = ChannelOf(choice);
 		InitializeComponent();
 		Title = AppPackage.Variant.DisplayName;
 		// No XAML element is the title bar (no SetTitleBar): the caption is what the page answers the window may drag
@@ -130,7 +125,7 @@ public sealed partial class PiWindow : Window
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Unawaited.Run(refused is null ? StartPageAsync(WindowStart.Opened()) : SayRefusedAsync(refused), App.End);
+		Unawaited.Run(refused is null ? OpenAsync() : SayRefusedAsync(refused), App.End);
 	}
 
 	/// <summary>Says <paramref name="refusal"/> in a dialog over the bare cover, then closes the window.</summary>
@@ -173,6 +168,8 @@ public sealed partial class PiWindow : Window
 	void OnClosed(object sender, WindowEventArgs args)
 	{
 		closed = true;
+		opening.Cancel();
+		opening.Dispose();
 		Root.Loaded -= OnLoaded;
 		if (root is not null) root.Changed -= OnRootChanged;
 		Root.SizeChanged -= OnSizeChanged;
@@ -213,26 +210,69 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The channel to the Pi: the Pi <paramref name="choice"/> names (<c>--pi</c> or <c>--dir</c>, PiChoice in
-	/// Pi.Core), else the default Pi on this PC once Pi Roam made its data directory (<c>pi-roam</c> started it once:
-	/// <c>%LOCALAPPDATA%\Pi\pis\default</c>, Pi Roam's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
-	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
-	/// never the stand-in: the window waits for one that isn't running. The channel to a remote Pi comes beside them
-	/// (ERNDL-1227).
+	/// 显式指定的 Pi 保留原来的只连接语义。默认入口不能以原版 Pi 是否存在来决定连接目标。
 	/// </summary>
-	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf(PiChoice choice)
+	static (IPiChannel Channel, Action<CoreWebView2> Prepare)? ChannelOf(PiChoice choice)
 	{
 		string pis = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "pis");
-		string? chosen = choice.DataDirectory(pis);
-		string data = chosen ?? Path.Combine(pis, "default");
-		if (chosen is not null || Directory.Exists(data))
-		{
-			// By its real path, as Pi Roam names its pipe and as the profile's key needs it.
-			string real = PiDataDirectory.RealPath(data);
-			return (new LocalPiChannel(real, PiDataDirectory.Key(real)), _ => { });
-		}
+		if (choice.DataDirectory(pis) is { } chosen) return (LocalChannel(chosen, null), _ => { });
+#if PI_STAND_IN
 		var standIn = new StandInChannel();
 		return (standIn, standIn.Prepare);
+#else
+		return null;
+#endif
+	}
+
+	static LocalPiChannel LocalChannel(string directory, string? build)
+	{
+		string real = PiDataDirectory.RealPath(directory);
+		return new LocalPiChannel(real, PiDataDirectory.Key(real), build);
+	}
+
+	async Task OpenAsync()
+	{
+		if (pi is null)
+		{
+			StateText.Text = $"Starting {AppPackage.Variant.DisplayName}…";
+			var runtime = new HootyRuntime(AppContext.BaseDirectory, AppPackage.DataFolder);
+			var token = opening.Token;
+			try
+			{
+				var channel = await runtime.OpenAsync(LocalChannel, token);
+				pi = (channel, _ => { });
+			}
+			catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+				or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or LocalPiException
+				or OperationCanceledException)
+			{
+				if (closed) return;
+				Progress.IsActive = false;
+				StateText.Visibility = Visibility.Collapsed;
+				var dialog = new ContentDialog
+				{
+					Title = $"{AppPackage.Variant.DisplayName} couldn't start",
+					Content = error switch
+					{
+						LocalPiException { Failure: LocalPiFailure.DifferentBuild } =>
+							"Another version is running. Finish your tasks and stop the previous Hooty service before reopening the app.",
+						OperationCanceledException => "Startup took too long. Check the server log before opening the app again.",
+						UnauthorizedAccessException =>
+							$"Check permissions and make sure the Hooty data folder has no links or junctions: {runtime.DataDirectory}",
+						FileNotFoundException or DirectoryNotFoundException or InvalidDataException or System.Text.Json.JsonException =>
+							"The runtime is missing or damaged. Reinstall the app.",
+						_ => $"Check the runtime and the server log in {Path.Combine(runtime.DataDirectory, "logs")}.",
+					},
+					CloseButtonText = "Close",
+					XamlRoot = Root.XamlRoot,
+				};
+				AutomationProperties.SetAutomationId(dialog, "runtime-failed");
+				await dialog.ShowAsync();
+				if (!closed) Close();
+				return;
+			}
+		}
+		if (!closed) await StartPageAsync(WindowStart.Opened());
 	}
 
 	/// <summary>
@@ -255,7 +295,8 @@ public sealed partial class PiWindow : Window
 		// What the new web view's model starts in, before it tells anything.
 		Show(started.State);
 		if (layout.Areas is { } areas) started.Update(areas);
-		await started.StartAsync(environment);
+		// 默认实例确认数据目录后才允许 WebView2 写入同一应用目录。
+		await started.StartAsync(CreateEnvironment());
 		if (page == started) presses.Started(started);
 	}
 
@@ -270,7 +311,6 @@ public sealed partial class PiWindow : Window
 		// same turn.
 		gone.Close();
 		Root.Children.Remove(gone.View);
-		environment = CreateEnvironment();
 		// The page's answers were the web view's that is gone.
 		layout.Drag(null);
 		Unawaited.Run(StartPageAsync(next), App.End);
@@ -379,7 +419,8 @@ public sealed partial class PiWindow : Window
 		TroubleText.Text = trouble switch
 		{
 			FallbackReason.Crashed => "The page stopped working.",
-			FallbackReason.Unreachable => "Pi isn't reachable.",
+			FallbackReason.Unreachable => "Hooty isn't reachable.",
+			FallbackReason.IncompatibleService => "The Hooty service doesn't match this app.",
 			FallbackReason.SignInRefused => "Couldn't sign in.",
 			FallbackReason.NotReady => "The page isn't responding.",
 			_ => "",

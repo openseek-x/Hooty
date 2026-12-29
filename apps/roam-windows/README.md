@@ -1,3 +1,57 @@
+# Hooty Windows 开发版
+
+面向 Windows 11 x64 和 ARM64。窗口使用 WinUI 3 和 WebView2，包内带有 Node、Pi、本机界面和 Chromium。Windows 原生电脑控制、正式签名和自动更新尚未接入。Windows 客户端需要在 Windows 上编译和验证。
+
+## 构建与运行
+
+准备 PowerShell 7、Node.js 26.15.1、npm、.NET 10 SDK、含对应架构 C++ 桌面工具链和 Windows SDK 的 Visual Studio Build Tools，以及 WebView2 Runtime。在仓库根目录执行以下命令。安装依赖前，先停止使用这个工作目录的源码服务。
+
+```powershell
+npm ci --ignore-scripts
+node scripts/fix-deps.mjs
+$out = Join-Path $env:TEMP ("Hooty-" + [guid]::NewGuid())
+./apps/roam-windows/Package/build.ps1 -Arch x64 -Out $out
+& "$out\app\Pi.exe"
+```
+
+ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，ARM64 的浏览器依赖 Windows 11 对 x64 的兼容支持。输出目录必须是新路径。`app` 是一套可独立运行的程序，保留整个目录。未打包的程序一律使用 Hooty Dev 数据目录。
+
+`msix` 下默认是**未签名**的开发版安装包。需要安装测试时，可传 `-Thumbprint` 指定已在当前用户证书存储中配置的代码签名证书，目标机必须信任它。脚本不创建证书、不修改信任设置。仅当明确测试正式版身份时才传 `-Variant public`。构建不会发布或生成更新订阅。
+
+## 本机服务
+
+| 版本 | 安装后的执行别名 | 数据目录 |
+| --- | --- | --- |
+| Hooty Dev | `hooty-dev-app` | `%LOCALAPPDATA%\Hooty.DesktopDev` |
+| Hooty | `hooty-app` | `%LOCALAPPDATA%\Hooty.Desktop` |
+
+默认实例保存在数据目录的 `instances\default`，只监听 `127.0.0.1`。初次启动自动选端口并记住它。重开窗口时先通过命名管道认证，复用同一构建的服务。有有效登录态时不会刷新一次性登录链接。
+
+Hooty 不导入原版 Pi 的数据。包名目录、`instances` 和 `default` 中任一级是目录联接或符号链接时，默认入口会拒绝启动。明确传入 `--pi <名字>` 或 `--dir <目录>` 时，窗口只连接已有 Pi，保留原来的实例选择语义。
+
+关闭窗口后，服务继续运行，定时任务仍会执行。更换开发包前，等运行中的任务结束，关闭窗口，使用原来的输出目录停止开发版的后台。此命令只针对上面的 Hooty Dev 实例。
+
+```powershell
+$runtime = "$out\app\runtime"
+$cli = "$runtime\node_modules\@earendil-works\pi-roam\dist\pi-roam.js"
+$data = "$env:LOCALAPPDATA\Hooty.DesktopDev\instances\default"
+& "$runtime\node.exe" $cli status --dir $data
+& "$runtime\node.exe" $cli stop --dir $data
+```
+
+启动失败时检查 `$data\logs\server.log`。运行包缺失时重新构建，不会调用系统的 Node 或打开演示页。浏览器插件只使用同一运行包的 Chromium，冷启动前会验证引擎文件，连接后核对版本。校验失败时请更换完整运行包。
+
+## 验证
+
+- 在 `apps/roam-windows` 运行 `dotnet test Pi.Core.Tests`。实际窗口测试需要干净的 Windows 桌面测试账户，具体命令见 [Windows 验证工作流](../../.github/workflows/windows.yml)。它会启动和关闭 Hooty Dev 并停止测试实例。
+- 只组装运行包时，在仓库根目录用 `npm run windows:runtime -- --arch x64 --out <新目录>`。macOS 也可执行这一步。可选的 `--archives <目录>` 从本地读取对应架构的 Node ZIP 与 `chrome-headless-shell-win64.zip`，仍校验摘要，npm 依赖仍需可用。
+- `tools/vm` 用显式的 `PiStandIn=true` 验证上游窗口和更新机制。它生成的演示包不用于 Hooty 交付。
+
+<details>
+<summary>上游 Pi Roam 参考资料（保留原版说明）</summary>
+
+下文记录上游的架构和测试方法。其中的包名、默认实例、演示页、发布账户及更新源仅适用于原版。Hooty 请使用上面的入口。
+
 # Pi Roam for Windows
 
 The Windows app of Pi Roam, named Pi Roam (its window's title, its package's display name; the program stays `Pi.exe`),
@@ -687,3 +741,5 @@ before the variants (`Earendil.PiDev`), which read its feed and get no update to
   unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).
+
+</details>

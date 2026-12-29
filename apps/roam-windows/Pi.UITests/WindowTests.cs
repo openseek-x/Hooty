@@ -1,8 +1,6 @@
-// The window as a person uses it, on the stand-in Pi (PiApp.cs drives it; the page, the host bridge's shared stand-in,
-// is read through DevTools: StandIn.cs). Unpackaged, the app is the dev variant: its window is named Pi Roam Dev
-// (AppVariant in Pi.Core). The page loads through the channel and the cover goes once it is ready; the
-// values the page shows are those the app measured: the titlebar area from the leading edge to the caption buttons less
-// the gap, the top inset the bar's height, the caption buttons the `window-controls` region; the page's top bar stays
+// 通过 PiApp 和 DevTools 测试上游演示页。未打包时窗口显示 Hooty Dev。
+// 验证通道完成登录后才撤下遮罩，页面读到的标题栏和安全区域与窗口测量结果一致。
+// The top bar stays
 // clear of the caption buttons. Windows' hit test (ERNDL-1474, section 6): while the page is shown, caption only at the
 // pixel the pointer rests on in the bar's drag region once the page answered it free, client on the page's control
 // (also with the pointer on it), on the bar away from the pointer and on the content, and minimize, maximize (Snap
@@ -765,8 +763,8 @@ public sealed class WindowTests
 		// signed out before the page rendered anything, and the ready once it rendered keeps the cover.
 		SignOut(Page.DevTools, "location.replace('/?render=held')");
 		PiApp.Until(() => $"signed out (the cover says {App.CoverSays})", () => App.CoverSays == "signed out");
-		PiApp.Until(() => $"Signed out of Pi (the cover says {App.SignedOutSays})",
-			() => App.SignedOutSays == "Signed out of Pi");
+		PiApp.Until(() => $"Signed out of Hooty (the cover says {App.SignedOutSays})",
+			() => App.SignedOutSays == "Signed out of Hooty");
 		Assert.AreEqual("\"Pi stand-in, signed out\"", Page.DevTools.Evaluate("document.title"));
 		PiApp.Until(() => "the page parsed", () => Page.DevTools.Evaluate("document.readyState") != "\"loading\"");
 		Assert.AreEqual("0", Page.DevTools.Evaluate("document.getElementById('root').childElementCount"));

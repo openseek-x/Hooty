@@ -9,6 +9,9 @@
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
     <RootNamespace>Pi</RootNamespace>
     <AssemblyName>Pi</AssemblyName>
+    <Product>Hooty</Product>
+    <Company>Hooty</Company>
+    <AssemblyTitle>Hooty</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- The program's own icon, which Explorer shows: the public variant's (Package/variants.conf, PI_ICON_public).
          One build serves both variants. -->
@@ -32,8 +35,12 @@
     <!-- For the source-generated P/Invokes (LibraryImport) and WindowSubclass's window procedure (a function
          pointer). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- Published with Native AOT (ERNDL-1085, decided); a build that is not published runs on the JIT. -->
+    <!-- 发布包使用 Native AOT。 -->
     <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <!-- 上游 UI 和更新测试使用固定页面，发行构建不编入该入口和测试资源。 -->
+  <PropertyGroup Condition="'$(PiStandIn)' == 'true'">
+    <DefineConstants>$(DefineConstants);PI_STAND_IN</DefineConstants>
   </PropertyGroup>
   <!-- WinUI alone of the Windows App SDK's components (the smallest that has WinUI 3 and WebView2; the spike's), and the
        Windows SDK's build tools, which the component package expects beside it. -->
@@ -48,10 +55,8 @@
     <!-- Both variants' window icons (Package/logos.sh): one build serves both, and the app shows its own
          (AppVariant in Pi.Core). -->
     <Content Include="Assets\*.ico" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The stand-in Pi's pages: the host bridge's shared stand-ins (ERNDL-1474, section 8), its page and its page
-         with no sign-in, taken from the page side's fixture as they are (tools/vm sync copies them into the VM beside
-         the app's folder: a new file is named there too, as is Pi.Core.Tests' conformance.json), into the app's
-         StandIn folder. -->
+  </ItemGroup>
+  <ItemGroup Condition="'$(PiStandIn)' == 'true'">
     <Content Include="..\..\roam\plugins\host-bridge\spec\fixture\stand-in.html;..\..\roam\plugins\host-bridge\spec\fixture\stand-in.js;..\..\roam\plugins\host-bridge\spec\fixture\stand-in-signed-out.html;..\..\roam\plugins\host-bridge\spec\fixture\stand-in-signed-out.js"
              Link="StandIn\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

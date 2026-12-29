@@ -1,0 +1,53 @@
+# 仅在 Windows 上验证开发包，无签名、发布和更新源权限。
+name: Windows 客户端验证
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev, 'feat/windows*']
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.15.1
+      - name: 测试本地实例选择、登录通道和启动行为
+        working-directory: apps/roam-windows
+        run: dotnet test Pi.Core.Tests
+      - name: 准备构建依赖
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE) { throw 'npm ci failed' }
+          node scripts/fix-deps.mjs
+      - name: 构建客户端及未签名 MSIX
+        run: |
+          ./apps/roam-windows/Package/build.ps1 -Arch ${{ matrix.arch }} -Out "$env:RUNNER_TEMP\Hooty"
+      - name: 用随包 Node 和 Chromium 验证点击和截图
+        run: |
+          & "$env:RUNNER_TEMP\Hooty\app\runtime\node.exe" apps/roam-mac/scripts/smoke-browser.mjs
+      - name: 在真实窗口中首次启动、关闭和重新登录
+        working-directory: apps/roam-windows
+        run: |
+          $env:PI_APP = "$env:RUNNER_TEMP\Hooty\app\Pi.exe"
+          dotnet test Pi.UITests --filter 'TestCategory=Hooty'

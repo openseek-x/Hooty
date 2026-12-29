@@ -1,20 +1,7 @@
-// The app as an MSIX package (ERNDL-1387): the bundle `PI_BUNDLE` names, packed with the channel feed `PI_FEED` (a
-// directory address; `tools/vm package-test`, test-signed), or without a feed when PI_FEED is unset (`tools/vm
-// package-test --no-feed`: a development package). The bundle is one of the app's variants (README, "Variants"), told
-// by its own identity (its Name, AppVariant in Pi.Core), so the tests run on either. The bundle holds a package for x64
-// and one for ARM64, and Windows installs this PC's. It installs for the person signed in, without admin rights (the
-// tests run with the desktop session's limited token), as the variant's display name ("Pi Roam Dev", "Pi Roam") by
-// "Earendil Inc"; the package carries its channel's App Installer file, naming the feed and this very bundle, where the
-// app reads its feed (ERNDL-1388), and packed without a feed neither architecture's package carries one. Launched as
-// Start launches it (its AUMID) on a PC where the variant never ran, it shows its page, its window named by its
-// variant, and its data lands in the real %LocalAppData%\<its package's Name> (Earendil.PiRoamDev for the dev
-// variant), not in the package's private folder: the manifest's win32App (packagedClassicApp redirects the folders the
-// app creates under AppData to the package's LocalCache, which an uninstall deletes; ERNDL-1219, "What MSIX imposes";
-// the mutation fails the test, measured). Started through its variant's app execution alias (pi-roam-dev-app.exe,
-// pi-roam-app.exe), it gets its command line, so `--dir` chooses its Pi (PiChoice in Pi.Core). Only packages of the
-// bundle's family (its name and signer) are touched: any installed before goes first, the bundle's once the tests end;
-// a release-signed package of the variant stays. The app's data stays, as after any uninstall; the person's data
-// folder, moved aside for the test, is put back, also by the next run after a killed one.
+// tools/vm 的 MSIX 测试使用独立证书和演示页。只操作对应测试证书和包名的安装，保留正式签名的版本。
+// PI_BUNDLE 指定 x64 和 ARM64 合包，PI_FEED 可选。检查安装身份、开始菜单启动、命令别名和更新源。
+// 开发版的 Hooty.DesktopDev 与正式版的 Hooty.Desktop 使用各自的本地目录。win32App 保证卸载后数据仍在。
+// 测试临时移开应用目录并在结束时恢复。上一次被中断时由下一次运行恢复。
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -95,7 +82,7 @@ public sealed class PackageTests
 	/// </summary>
 	[TestMethod]
 	[TestCategory("LimitedToken")]
-	public void TheBundleInstallsForThePersonWithoutAdminRightsAsItsVariantByEarendil()
+	public void TheBundleInstallsForThePersonWithoutAdminRightsAsItsVariantByHooty()
 	{
 		Assert.IsFalse(
 			new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
@@ -105,8 +92,8 @@ public sealed class PackageTests
 		// the test certificate's CN is the release's), Start and Settings by the manifest's PublisherDisplayName: one
 		// spelling for both.
 		Assert.IsTrue(
-			installed.Id.Publisher.StartsWith("CN=Earendil Inc, ", StringComparison.Ordinal), installed.Id.Publisher);
-		Assert.AreEqual("Earendil Inc", installed.PublisherDisplayName);
+			installed.Id.Publisher.StartsWith("CN=Hooty, ", StringComparison.Ordinal), installed.Id.Publisher);
+		Assert.AreEqual("Hooty", installed.PublisherDisplayName);
 	}
 
 	[TestMethod]

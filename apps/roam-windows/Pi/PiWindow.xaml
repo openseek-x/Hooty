@@ -19,7 +19,7 @@
                 <StackPanel Spacing="12">
                     <ProgressRing x:Name="Progress" Width="24" Height="24" IsActive="True" />
                     <TextBlock x:Name="SignedOutText" AutomationProperties.AutomationId="signed-out"
-                               HorizontalAlignment="Center" Text="Signed out of Pi" Visibility="Collapsed" />
+                               HorizontalAlignment="Center" Text="Signed out of Hooty" Visibility="Collapsed" />
                     <Button x:Name="SignInButton" AutomationProperties.AutomationId="sign-in" Content="Sign in"
                             HorizontalAlignment="Center" Visibility="Collapsed" Click="OnSignIn" />
                     <TextBlock x:Name="TroubleText" AutomationProperties.AutomationId="trouble"

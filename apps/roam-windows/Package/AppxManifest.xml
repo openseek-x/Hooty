@@ -14,7 +14,7 @@
   <Identity Name="set-by-pack.ps1" Publisher="CN=set by pack.ps1" Version="0.0.0.0" ProcessorArchitecture="neutral" />
   <Properties>
     <DisplayName>set by pack.ps1</DisplayName>
-    <PublisherDisplayName>Earendil Inc</PublisherDisplayName>
+    <PublisherDisplayName>Hooty</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
