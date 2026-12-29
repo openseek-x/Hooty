@@ -96,9 +96,9 @@ public sealed class HootyTests
 		using var process = Process.Start(command)!;
 		using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 		var result = process.StandardOutput.ReadToEndAsync(deadline.Token);
-		var errors = process.StandardError.ReadToEndAsync(deadline.Token);
+		var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
 		await Task.WhenAll(process.WaitForExitAsync(deadline.Token), result, errors);
-		Assert.AreEqual(0, process.ExitCode, args[0] == "--version" ? await errors : args[0]);
+		Assert.AreEqual(0, process.ExitCode, args[0]);
 		return await result;
 	}
 }

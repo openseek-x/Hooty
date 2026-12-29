@@ -103,11 +103,17 @@ foreach ($folder in $Publish) {
   $layout = Join-Path $work $arch
   # A second folder of the same architecture would be copied into the first's layout.
   if (Test-Path -LiteralPath $layout) { throw "two publish folders for $arch" }
+  [void][IO.Directory]::CreateDirectory($layout)
   # The publish folder's files into the layout, its debug symbols (.pdb) left out: they never ship, and Native AOT's
   # are a large part of the folder, so they are skipped rather than copied and deleted again.
   $root = $folder.TrimEnd('\')
+  # WindowsApps 下的辅助程序可能被拒绝执行。运行包由 MSIX 保护，安装后在本应用的缓存中使用。
+  $runtime = Join-Path $root 'runtime'
+  if (Test-Path -LiteralPath $runtime -PathType Container) {
+    [IO.Compression.ZipFile]::CreateFromDirectory($runtime, "$layout\runtime.zip", [IO.Compression.CompressionLevel]::Fastest, $true)
+  }
   foreach ($file in Get-ChildItem -Recurse -File -Force -LiteralPath $root) {
-    if ($file.Extension -eq '.pdb') { continue }
+    if ($file.Extension -eq '.pdb' -or $file.FullName.StartsWith("$runtime\", [StringComparison]::OrdinalIgnoreCase)) { continue }
     $target = $layout + $file.FullName.Substring($root.Length)
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
     [IO.File]::Copy($file.FullName, $target)

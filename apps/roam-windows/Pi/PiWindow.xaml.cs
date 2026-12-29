@@ -239,6 +239,13 @@ public sealed partial class PiWindow : Window
 			var token = opening.Token;
 			try
 			{
+				if (AppPackage.Current is not null)
+				{
+					string cache = Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path;
+					string archive = Path.Combine(AppContext.BaseDirectory, "runtime.zip");
+					string copy = await Task.Run(() => InstalledRuntime.Prepare(archive, cache, token), token);
+					runtime = new HootyRuntime(copy, AppPackage.DataFolder);
+				}
 				var channel = await runtime.OpenAsync(LocalChannel, token);
 				pi = (channel, _ => { });
 			}

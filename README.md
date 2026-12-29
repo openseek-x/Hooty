@@ -117,7 +117,7 @@ Windows 11 x64 和 ARM64 的开发版构建入口见 [Windows 客户端](apps/ro
 | --- | --- | --- |
 | `Pi/{PiWindow.xaml,PiWindow.xaml.cs,Pi.csproj,AppPackage.cs,app.manifest}`、`Pi.Core/{AppVariant,PiChoice,PiChannel,LocalPiChannel,HootyRuntime}.cs` | 默认使用 Hooty 或 Hooty Dev 各自的实例，拒绝目录联接，先认证并复用已运行的服务。显式选择时连接指定 Pi | 页面加载前就要确定数据目录、服务身份和 WebView2 配置 |
 | `Pi.Core/{PageModel,WindowState}.cs` | 连接到不兼容的服务时停止等待，允许恢复后重新加载 | 服务就绪前没有版本信息，窗口在登录前处理连接结果 |
-| `Package/{variants.conf,AppxManifest.xml,logos.sh,Assets,build.ps1,runtime.ts}`、`Pi/Assets/` | 准备 Windows 图标、包名和别名，组装 Node、Pi、界面、浏览器和 MSIX | 安装身份、系统架构和随包程序由 Windows 构建确定 |
+| `Package/{variants.conf,AppxManifest.xml,logos.sh,Assets,build.ps1,pack.ps1,runtime.ts}`、`Pi/Assets/`、`Pi.Core/InstalledRuntime.cs` | 准备 Windows 图标、包名和别名，组装 Node、Pi、界面、浏览器和 MSIX。安装后从签名包展开独立运行目录 | WindowsApps 中的辅助程序无法直接启动，运行包和用户数据需要分开 |
 | `ci/desktop-package.ps1`、根目录 `.github/workflows/{mac,windows}.yml`、`scripts/{desktop-version.sh,verify-desktop-assets.py}`、`apps/roam-mac/scripts/publish-github.sh` | [桌面发版](apps/roam-windows/README.md#桌面发版)统一版本，验证双架构签名和安装，核对三个安装包再公开同一份 Release | Windows 需要在两种系统架构上验证安装身份，Mac 另有 Sparkle 更新源 |
 | `Pi.Core.Tests/`、`Pi.UITests/`、`tools/vm`、`ci/test/`、根目录 `.github/workflows/windows.yml`、`package.json`、`scripts/{dev.sh,test/windows-runtime.test.mjs}` | 检查两种架构、打包边界、启动与登录，分开真实窗口和上游演示页测试 | 网页测试覆盖不到原生启动和打包流程 |
 

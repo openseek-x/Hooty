@@ -30,6 +30,8 @@ ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，A
 
 ## 本机服务
 
+安装版首次打开会将 MSIX 内的 `runtime.zip` 展开到本应用的 `LocalCache`，请为每份不同的运行包另留约 800 MB 空间。窗口在后台解包，内容相同的包复用同一目录，复用前逐文件对照签名包。卸载或清理缓存前请先结束正在运行的任务。下表中的实例数据和缓存分开存放。
+
 | 版本 | 安装后的执行别名 | 数据目录 |
 | --- | --- | --- |
 | Hooty Dev | `hooty-dev-app` | `%LOCALAPPDATA%\Hooty.DesktopDev` |
