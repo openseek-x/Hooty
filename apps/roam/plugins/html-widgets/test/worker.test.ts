@@ -6,7 +6,8 @@
 // new version is written. A mentioned widget expands to its newest version's HTML. `frames` lists no frame of a widget
 // nobody has open and `run` runs nothing in a frame that isn't. `state` reads a widget's state (`{}` at 0 until
 // changed) and `change-state` changes it by Delta's ops, answering the revision that holds them; a change that doesn't
-// apply, a whole replacement and a widget the agents can't read are refused with what went wrong.
+// apply, a whole replacement and a widget the agents can't read are refused with what went wrong. Code mode tells a
+// widget's author how to read a person's local files without sharing their contents.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -106,6 +107,22 @@ async function report(widget: WidgetId, version: number, errors: string[], who?:
 const BY_SERVER = "(uncaught error; reported by the server, who can write the widget)";
 
 describe("the widget kind's tools", () => {
+	it("shows how to open local files and save results without sharing the inputs", async () => {
+		const result = await script(`
+			const name = "pi__html_widgets__widget";
+			const apiText = await api(name);
+			const { description, instructions } = await describeNamespace(name);
+			return {
+				discoverable: description.includes("local files") && apiText.includes("local files") && apiText.includes("describeNamespace"),
+				inputs: ['<input type="file">', "event.dataTransfer.files"].every(part => instructions.includes(part)),
+				local: ["file.stream()", "URL.createObjectURL(file)", "pi.download(blob, name)"].every(part => instructions.includes(part)),
+				private: instructions.includes("keep its contents out of \`pi.state\`") && instructions.includes("never upload"),
+				blocked: instructions.includes("showSaveFilePicker") && !instructions.includes("blocks \`<a download>\`, file pickers"),
+			};
+		`);
+		assert.deepEqual(result, { discoverable: true, inputs: true, local: true, private: true, blocked: true });
+	});
+
 	it("make a widget (no role of the agents' own on it), then write, edit, read a version and read its errors", async () => {
 		const result = (await script(`
 			const { widget, version } = await tools.pi__html_widgets__widget__make({ name: "Chart", html: "<p>one</p>" });

@@ -3,15 +3,18 @@
 // grant), a Radius user's and a guest's (Pi Roam decides what they reach), an anonymous joiner's and a join grant's
 // under the join prefix, every other refused with 1008 (another service account, a joiner or a join grant elsewhere)
 // (forwards' channels: `remote-forward.test.ts`); replaced by another host (1012) it connects without `replace=1`
-// (refused with 409) until it is the host again, then replaces again; a refused handshake says why (401, 403, 429
-// waiting out `Retry-After`); the heartbeat pings after 20 s of silence and gives up after 60 s.
+// (refused with 409) until it is the host again, then replaces again; a refused handshake says why (401, 403, 429,
+// 503), waits out `Retry-After` and gives up on a stalled body. A sign-out ends the wait. The heartbeat pings after
+// 20 s of silence and gives up after 60 s.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { INVITE_PATH } from "@earendil-works/pi-roam/v1";
-import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
+import { BACKGROUND_CONTEXT as context, INVITE_PATH } from "@earendil-works/pi-roam/v1";
+import { ServerCommands } from "@earendil-works/pi-roam/v1/server";
+import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
-import { heartbeat } from "../remote-link.ts";
+import { messages } from "../messages.ts";
+import { Backoff, type Ended, heartbeat, retryAfterMs } from "../remote-link.ts";
 import { controlText } from "../remote-protocol.ts";
 import { OWNER } from "./fake-relay.ts";
 import { RADIUS_BUILT_INS } from "./radius-world.ts";
@@ -84,7 +87,7 @@ describe("whose channels", () => {
 describe("holding the server", () => {
 	eachCase();
 
-	// The link waits out RETRY_MIN_MS (1 s), twice that after the refusal, then 1 s after the drop.
+	// The link waits out RETRY_MIN_MS (1 s), then twice as long each time, no connection lasting STABLE_MS.
 	it("waits without replace=1 after another host replaced it, and replaces again once it is the host (slow)", async () => {
 		await w.online();
 		const from = w.relay.attempts.length;
@@ -101,20 +104,17 @@ describe("holding the server", () => {
 		w.relay.drop();
 		const again = await w.relay.attempt(from + 2);
 		assert.equal(again.url.searchParams.get("replace"), "1");
+		assert.ok(again.at - taken.at >= 3_900, "a short connection keeps the 4 s backoff");
 		await w.relay.connected();
 	});
 
 	// Real 1 s and 2 s retries. The 429 must hold it longer than the 4 s backoff that would follow.
 	it("says why Radius refused the handshake, and waits out a 429's Retry-After (slow)", async () => {
-		const refusals: [number, string][] = [
-			[401, "sessionEnded"],
-			[403, "remoteNotEnabled"],
-		];
+		w.relay.refusing = { status: 401 };
 		await w.setRemote(true);
-		for (const [status, key] of refusals) {
-			w.relay.refusing = { status };
-			await w.statusUntil((now) => now.status === "offline" && now.problem.message.key === key, `${status}: ${key}`);
-		}
+		await w.statusUntil((now) => now.status === "offline" && now.problem.message.key === "sessionEnded", "401");
+		w.relay.refusing = { status: 403 };
+		await w.statusUntil((now) => now.status === "offline" && now.problem.message.key === "remoteNotEnabled", "403");
 		w.relay.refusing = { status: 429, retryAfter: "5" };
 		const limited = await w.relay.attempt(w.relay.attempts.length);
 		await w.statusUntil((now) => now.status === "offline" && now.problem.message.key === "remoteRateLimited", "429");
@@ -123,6 +123,88 @@ describe("holding the server", () => {
 		// A lower bound only: the wait began once the refusal was read.
 		assert.ok(after.at - limited.at >= 4_900, `waited ${after.at - limited.at} ms`);
 		await w.statusUntil((now) => now.status === "online", "online");
+	});
+
+	// BODY_MS (5 s) for the body, then the 503's Retry-After instead of the 1 s retry.
+	it("gives up on a refusal whose body stalls, and tries again (slow)", async () => {
+		w.relay.refusing = { status: 503, retryAfter: "2", stalls: true };
+		await w.setRemote(true);
+		const stalled = await w.relay.attempt(0);
+		await w.statusUntil((now) => now.status === "offline" && now.problem.message.key === "remoteFailed", "503");
+		w.relay.refusing = undefined;
+		const after = await w.relay.attempt(1);
+		assert.ok(after.at - stalled.at >= 6_900, "waited for the body and the 503's Retry-After");
+		await w.statusUntil((now) => now.status === "online", "online");
+	});
+
+	for (const refusal of [{ status: 403 }, { status: 503, retryAfter: "3600", stalls: true }]) {
+		it(`can be turned off as Radius refuses with ${refusal.status} and on again`, async () => {
+			w.relay.refusing = refusal;
+			await w.setRemote(true);
+			assert.equal((await w.relay.attempt(0)).refused, refusal.status);
+			await w.setRemote(false);
+			await w.statusUntil((now) => now.status === "off", "off");
+			w.relay.refusing = undefined;
+			await w.online();
+			assert.equal(w.relay.attempts.length, 2);
+		});
+	}
+
+	it("ends a long retry wait on sign-out so the next account can connect", async () => {
+		w.relay.refusing = { status: 429, retryAfter: "3600" };
+		await w.setRemote(true);
+		await w.statusUntil((now) => now.status === "offline" && now.problem.message.key === "remoteRateLimited", "429");
+		await (await w.t.host.registry(ServerCommands, context)).value.get("radius-logout")!.run(context);
+		await w.statusUntil((now) => now.status === "off", "signed out");
+		w.relay.refusing = undefined;
+		w.relay.oauth.organization = "org-2";
+		await signInRadius(w.t.host, context);
+		await w.online();
+		assert.equal(w.relay.attempts.length, 2);
+		assert.notEqual(w.relay.attempts[1]!.url.pathname, w.relay.attempts[0]!.url.pathname);
+	});
+});
+
+describe("a refusal's Retry-After", () => {
+	it("takes seconds as digits only, at most an hour, and else a minute for a 429 only", () => {
+		assert.equal(retryAfterMs(503, " 120 "), 120_000);
+		assert.equal(retryAfterMs(409, "300"), 300_000);
+		assert.equal(retryAfterMs(429, "0"), 0);
+		assert.equal(retryAfterMs(503, "9".repeat(310)), 3_600_000, "a number too long for a double");
+		assert.equal(retryAfterMs(429, "1e3"), 60_000);
+		assert.equal(retryAfterMs(429, undefined), 60_000);
+		assert.equal(retryAfterMs(503, "Wed, 21 Oct 2015 07:28:00 GMT"), 0);
+	});
+});
+
+describe("the wait before a connect", () => {
+	const problem = { message: messages.message("unreachable"), details: "ECONNREFUSED" };
+	const failed = (waitMs = 0): Ended => ({ kind: "failed", problem, waitMs });
+	const occupied = (waitMs = 0): Ended => ({ kind: "occupied", problem, waitMs });
+	const closed = (lastedMs: number): Ended => ({ kind: "closed", problem, lastedMs });
+	const waits = (ended: readonly Ended[], random = 0) => {
+		const backoff = new Backoff();
+		return ended.map((end) => backoff.after(end, random) / 1000);
+	};
+
+	it("doubles from 1 to 30 s, and to 5 min while another host holds the server", () => {
+		assert.deepEqual(waits(Array(7).fill(failed())), [1, 2, 4, 8, 16, 30, 30]);
+		assert.deepEqual(waits(Array(11).fill(occupied())), [1, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
+		assert.equal(waits([...Array(11).fill(occupied()), failed()]).at(-1), 30, "another failure's own limit");
+	});
+
+	it("is at least what Radius asked for", () => {
+		assert.deepEqual(waits([failed(60_000), failed(3_000), failed()]), [60, 3, 4]);
+		assert.deepEqual(waits([occupied(60_000), occupied(600_000), occupied()]), [60, 600, 4], "while occupied");
+	});
+
+	it("starts over only after a connection that lasted a minute", () => {
+		assert.deepEqual(waits([failed(), failed(), closed(59_999), closed(60_000), failed()]), [1, 2, 4, 1, 2]);
+		assert.deepEqual(waits([failed(), { kind: "replaced", problem, lastedMs: 60_000 }]), [1, 1]);
+	});
+
+	it("is up to a quarter longer at random, never shorter", () => {
+		assert.deepEqual(waits([failed(60_000)], 1), [75]);
 	});
 });
 

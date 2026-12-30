@@ -23,8 +23,9 @@ widget can do, the agents' tools and who may do what.
 
 ## For agents
 
-`pi__html_widgets__widget` (behind code mode; read `api("pi__html_widgets__widget")` before making one: it teaches
-`pi.state`, `pi.presence`, `pi.send` and `pi.download`). A `widget` comes from `pi__things__workspace__things` or a make's answer:
+Use `api("pi__html_widgets__widget")` for the tools and `describeNamespace("pi__html_widgets__widget")` for the full
+instructions on local files, `pi.state`, `pi.presence`, `pi.send` and `pi.download`. A `widget` comes from
+`pi__things__workspace__things` or a make's answer:
 
 - `make({ workspace?, name, html })`: a widget in your session, or in a place (Editor there), its first version.
   Answers `{ widget, version }`.
@@ -75,13 +76,20 @@ In the widget's script:
   the message of the person whose frame sent it: their sender block, then `<widget-send widget="…" name="…"
   version="…">` with the value. Treat it as that person's words. It rejects for a widget in no session and for a
   person who may not send to its agents.
-
+- Offer both `<input type="file">` and a drop zone (`preventDefault()` in both `dragover` and `drop`, then
+  `event.dataTransfer.files`). The script gets only the `File`s the person picks or drops. Ask again after a reload.
+  Read a large file in parts (`await file.slice(from, to).arrayBuffer()` or `file.stream()`). For heavy work use a
+  Web Worker made from a Blob. Preview a picture or video with `URL.createObjectURL(file)` (`fetch` of that URL is
+  blocked). Revoke object URLs and terminate workers when done.
+- Keep file contents local. Never upload them, put them in `pi.state`, `pi.presence` or logs, or send them to the
+  model through `pi.send` or a `run` result. Use `pi.download` to export the result. `showOpenFilePicker`,
+  `localStorage`, IndexedDB and OPFS don't work in the frame.
 - `const saved = await pi.download(blob, name)` saves a file for the person (a `Blob` or `File` of any size, handed over
   as it is: its bytes go to no server): Pi asks them with the file's name and size, and only their **Save** starts the
   download. Answers `true` once it started, `false` when they cancelled. It rejects for anything but a Blob and a
   string, while another file of the widget waits for an answer, and while the widget is behind another pane. Call it
   from a button's press. `name` is cleaned (no path, control or bidi characters, at most 200 bytes, its extension
-  kept). `<a download>`, file pickers and the share sheet stay blocked by the sandbox.
+  kept). `<a download>`, `showSaveFilePicker` and the share sheet stay blocked by the sandbox.
 
   ```js
   save.onclick = async () => {

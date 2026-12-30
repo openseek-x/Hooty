@@ -145,8 +145,14 @@ Windows 11 x64 和 ARM64 的开发版构建入口见 [Windows 客户端](apps/ro
 | `PiKit/Sources/` 下的 `Background.swift`、`Installation/ServerUpdate.swift`、`Pi/{LocalPiState,RadiusSource}.swift`、`Window/{AppCommands,BrowserSignIn,MenuBarItem,PiMenuContent,PiMenuRow,PiSwitcher,SignOutAlert,WindowCover}.swift`、`Resources/Localizable.xcstrings` | 命令安装菜单与本机登录、切换、升级提示 | 由原生菜单和窗口呈现 |
 | `PiKit/Tests/` 对应的服务与窗口测试、`AppTests/Support/PackagedApp.swift`、`UITests/{Downloads,History,Pi}UITests.swift` | 检查安装冲突、路径、启动以及提示文案 | 涉及应用包、系统菜单及进程 |
 
+### 升级 Pi Roam 时
+
+当前基于 1.12.0，已提前引入 [云端重连 6549fef](https://github.com/earendil-works/pi/commit/6549fef836a13f6e9e8a073761c809616e5dd19a) 和 [Widget 本地文件指引 1d33def](https://github.com/earendil-works/pi/commit/1d33deffc8887752ca63ffcf4732b34264f1e82e)。正式版包含相应改动后，逐项核对并去掉重复补丁。合并 `remote-link.ts` 时保留团队名单通知、分享能力和撤权检查。合并 Widget 工具时核对模型能看到选取和拖入文件的说明，保留本地处理与下载确认要求。按[开发记录](apps/roam/docs/development-records/2026-12-30-云重连与Widget本地文件指引.md)复测后更新下表。
+
 | 服务及内置插件文件（相对 `apps/roam/`） | 改动 | 原因 |
 | --- | --- | --- |
+| `plugins/radius/remote-link.ts`、`plugins/radius/test/{remote-link.test,fake-relay,mutations}.ts` | 按连接时长和拒绝原因退避，处理 `Retry-After` 与悬挂响应，验证被顶替、重连和取消 | 只有内置连接管理器能直接获取握手响应、关闭原因和当前连接的取消信号 |
+| `plugins/html-widgets/{worker.ts,README.md,test/worker.test.ts}` | 说明如何选取、拖入、分块处理和导出本地文件，测试模型实际可见的指引 | Widget 的工具描述和按需说明由内置插件注册，其他插件无法覆盖 |
 | `plugins/sessions/{contract.worker.ts,README.md}` | 向工作进程公开已有的 `Revisions` 文档 | 任务详情与聊天共用编辑及回退范围，避免通过旧任务号读取已撤回内容 |
 | `src/{bin,bot-command}.ts`、`test/hooty-cli.test.ts`、`plugins/sign-in/{device-link,test/device-link.test}.ts`、`plugins/sign-in/README.md` | [Bot、群聊和任务 CLI](plugins/hooty-ui/README.md#bot-命令行) 的参数、设备登录和本机通信 | 本地命令分派早于插件执行，登录插件负责核销一次性链接，业务和权限校验在 `hooty.ui` |
 | `src/{bin,files,login-command}.ts`、`src/plugin-kit/{commands,scaffold}.ts`、`test/{files.test,hooty-cli.test,mutations}.ts` | 命令、配置目录、独立端口与测试 | 服务启动前需要确定实例和加载路径 |
@@ -159,7 +165,8 @@ Windows 11 x64 和 ARM64 的开发版构建入口见 [Windows 客户端](apps/ro
 | `plugins/providers/held-provider.ts`、`test/held-provider.test.ts`、`README.md` | 含个人 Bot 资料的请求跳过缓存预热，仅传递最终事件 | 流式片段会早于插件的受众复核写入会话。须与 `hooty.ui` 0.9.0 一起更新 |
 | `plugins/providers/` 下的 `{contract,server,discovery,discovery-server,discover-models,model-provider,model-provider-store}.ts` | 兼容端点按需读取模型，兼容使用 Bearer 获取列表的 Anthropic 网关，创建时一并保存所选模型 | 凭据解析、配置版本和创建事务由内置提供商插件管理 |
 | `plugins/providers/` 下的 `{web,compatible-make,compatible-models,config-sheets,model-provider-settings,model-sheet,model-editor,model-selection,directory-list}.tsx`、`{model-drafts,model-numbers,messages}.ts`、`test/{compatible.test,contract.test,discovery.test,mutations,provider-case.node}.ts`、`test/{config-sheets,sign-in-make}.test.tsx`、`README.md`，以及 `plugins/translations/catalogs/*/providers.ts`、`docs/target-api.md` | 搜索、多选、参考模型和参数编辑，配套说明、翻译与验证 | 兼容端点创建表单和模型设置没有供其他插件替换的入口 |
-| `plugins/translations/{hooty,hooty-abroad}.ts`、`plugins/translations/test/hooty.test.ts` | 统一命令和路径的多语言提示 | 在已有翻译层处理固定文案，保留用户输入 |
+| `plugins/radius/messages.ts`、`plugins/translations/catalogs/*/radius.ts` | 远程访问遇到 403 时提醒核对账号和在线设备数量，429 时说明会自动重试 | 拒绝原因和等待时间可能不同，命令行直接读取内置英文消息，页面插件无法单独修正 |
+| `plugins/translations/{hooty,hooty-abroad}.ts`、`plugins/translations/test/hooty.test.ts` | 统一命令和路径的多语言提示，去掉旧的 403 提示覆盖，检查八种语言的拒绝与限流提示 | 在已有翻译层处理固定文案，保留用户输入，避免页面覆盖共用消息 |
 
 </details>
 

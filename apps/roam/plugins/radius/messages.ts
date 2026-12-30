@@ -163,9 +163,9 @@ export const messages = radiusPlugin.messages({
 		ownerOnlyName: "Only an owner of this Pi can change its name at Radius.",
 		remoteFailed: "Radius refused this Pi. The details say what it answered.",
 		remoteNotEnabled:
-			"Radius hasn't turned on remote access for this account yet. Ask your Radius administrator. This Pi keeps trying meanwhile.",
+			"The server refused the remote connection. Check which account you're signed in to and how many devices are online.",
 		remoteTaken: "Another copy of this Pi is online at Radius. This Pi comes online once it leaves.",
-		remoteRateLimited: "This Pi tried to reach Radius too often. It tries again in a minute.",
+		remoteRateLimited: "The server is limiting connections. This computer will try again automatically.",
 		remoteLost: "This Pi lost its connection to Radius. It tries again.",
 		remoteSignIn: "Radius",
 		// This device's port forwards, carried on the link.
