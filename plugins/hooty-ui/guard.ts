@@ -8,8 +8,8 @@ import { RISKS } from "./guard-rules.ts";
 import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 
-/** 保留已有的三个存储值。只有会话可以选“跟随默认”。 */
-export const MODES = ["read-only", "risky", "all", "off"] as const;
+/** 两档：`risky` 按规则逐个确认危险命令，`off` 完全访问。沿用旧的存储值，只有会话可以选“跟随默认”。 */
+export const MODES = ["risky", "off"] as const;
 export const Mode = oneOf(...MODES);
 export type Mode = (typeof MODES)[number];
 export const DEFAULT_MODE: Mode = "risky";

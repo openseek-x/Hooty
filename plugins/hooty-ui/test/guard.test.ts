@@ -133,16 +133,11 @@ it("在脚本里跑命令、往终端里敲命令，也都问", async () => {
 	assert.ok(there("a.txt"));
 });
 
-it("选了每条都问，普通命令也停下；选了不问，删文件也直接跑", async () => {
-	await setMode("all");
-	const careful = await sessionCalling("bash", { command: "echo hello > b.txt" });
-	const done = send(careful);
-	const { request, input } = await question();
-	assert.equal((input as { risk: string }).risk, "any");
-	assert.ok(!there("b.txt"));
-	await as(owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { allow: true } }, ctx));
-	await done;
+it("逐个确认放行普通命令；完全访问时删文件也直接跑", async () => {
+	await setMode("risky");
+	await send(await sessionCalling("bash", { command: "echo hello > b.txt" }));
 	assert.ok(there("b.txt"));
+	assert.equal(await inboxCount(), 0);
 
 	await setMode("off");
 	await send(await sessionCalling("bash", { command: "rm b.txt" }));
@@ -274,36 +269,36 @@ it("会话独立保存，跟随默认的会话才随全局值变化，重启后�
 	const a = await sessionCalling("bash", { command: "echo first > a.txt" });
 	const b = await sessionCalling("bash", { command: "echo second > b.txt" });
 	assert.equal(await effective(a), "risky");
-	await choose(a, "read-only");
-	await setMode("off");
-	assert.equal(await effective(a), "read-only");
-	assert.equal(await effective(b), "off");
+	await choose(a, "off");
+	await setMode("risky");
+	assert.equal(await effective(a), "off");
+	assert.equal(await effective(b), "risky");
 	t = await t.restart(context);
-	assert.equal(await effective(a), "read-only");
-	assert.match(lastToolResult(await send(a)), /Read-only/);
-	assert.ok(!there("a.txt"));
+	assert.equal(await effective(a), "off");
+	await send(a);
 	await send(b);
+	assert.ok(there("a.txt"));
 	assert.ok(there("b.txt"));
 	await choose(a, "inherit");
+	assert.equal(await effective(a), "risky");
+	await setMode("off");
 	assert.equal(await effective(a), "off");
-	await setMode("all");
-	assert.equal(await effective(a), "all");
 });
 
 it("归档保留审批选择，永久删除只清掉该会话的选择，重启后仍成立", async () => {
 	const a = await sessionCalling("bash", { command: "true" });
 	const b = await sessionCalling("bash", { command: "true" });
-	await setMode("all");
-	await choose(a, "read-only");
-	await choose(b, "off");
+	await setMode("risky");
+	await choose(a, "off");
+	await choose(b, "risky");
 	const store = await thingsStore(t.host, context);
 	await asServer(async (ctx) => {
 		const ref = await ctx.get(SessionMode, { session: a });
 		const settings = await ctx.get(SettingsStore, {});
 		await store.setArchived({ parent: home, workspace: a, archived: true }, ctx);
-		await settings.set({ session: a, value: "read-only" }, ctx);
+		await settings.set({ session: a, value: "off" }, ctx);
 		await store.setArchived({ parent: home, workspace: a, archived: false }, ctx);
-		assert.equal(ref.choice.value, "read-only");
+		assert.equal(ref.choice.value, "off");
 		await store.removeWorkspace({ workspace: a }, ctx);
 		await until(ref.choice, (value) => value === "inherit", within("session setting removed", ctx));
 		// 模拟删除前已通过鉴权，删除回调完成后才到达存储的写入。
@@ -313,66 +308,49 @@ it("归档保留审批选择，永久删除只清掉该会话的选择，重启�
 	await asServer(async (ctx) => {
 		const ref = await ctx.get(SessionMode, { session: a });
 		assert.equal(ref.choice.value, "inherit");
-		assert.equal(ref.mode.value, "all");
+		assert.equal(ref.mode.value, "risky");
 	});
-	assert.equal(await effective(b), "off");
+	assert.equal(await effective(b), "risky");
 });
 
-it("只读允许读文件，阻止直接写入、编辑与嵌套脚本", async () => {
-	await setMode("read-only");
-	await put("keep.txt");
-	const read = await sessionCalling("read", { path: "keep.txt" });
-	assert.match(lastToolResult(await send(read)), /^x/);
-	for (const session of [
-		await sessionCalling("write", { path: "new.txt", content: "new" }),
-		await sessionCalling("edit", { path: "keep.txt", edits: [{ oldText: "x", newText: "changed" }] }),
-		await sessionCalling("codemode", { code: 'return await tools.bash({command:"rm keep.txt"})' }),
-	])
-		assert.match(lastToolResult(await send(session)), /Read-only/);
-	assert.ok(!there("new.txt"));
-	assert.ok(there("keep.txt"));
+it("旧的只读和每次询问设置都归到逐个确认，不扩大为完全访问", async () => {
+	const a = await sessionCalling("bash", { command: "true" });
+	await asServer(async (ctx) => {
+		const settings = await ctx.get(SettingsStore, {});
+		await settings.set({ value: "read-only" }, ctx);
+		await settings.set({ session: a, value: "all" }, ctx);
+	});
+	await asServer(async (ctx) => {
+		assert.equal((await ctx.get(CommandMode, {})).mode.value, "risky");
+		const mode = await ctx.get(SessionMode, { session: a });
+		assert.equal(mode.mode.value, "risky");
+	});
+});
+
+it("逐个确认拒绝清空根目录的命令，不弹审批", async () => {
+	await setMode("risky");
+	assert.match(
+		lastToolResult(await send(await sessionCalling("bash", { command: "rm -rf /" }))),
+		/Blocked by the approval rules/,
+	);
 	assert.equal(await inboxCount(), 0);
-});
-
-it("每次询问覆盖写入和编辑，等待中改成只读后原批准不能执行", async () => {
-	const write = await sessionCalling("write", { path: "new.txt", content: "x" });
-	await choose(write, "all");
-	const done = send(write);
-	const first = await question();
-	assert.equal((first.input as { tool: string }).tool, "write");
-	assert.ok(!there("new.txt"));
-	await as(owner, async (ctx) =>
-		(await ctx.get(Request, { request: first.request })).answer!({ answer: { allow: true } }, ctx),
-	);
-	await done;
-	assert.ok(there("new.txt"));
-	const edit = await sessionCalling("edit", { path: "new.txt", edits: [{ oldText: "x", newText: "y" }] });
-	await choose(edit, "all");
-	const edited = send(edit);
-	const second = await question();
-	assert.equal((second.input as { tool: string }).tool, "edit");
-	await choose(edit, "read-only");
-	await as(owner, async (ctx) =>
-		(await ctx.get(Request, { request: second.request })).answer!({ answer: { allow: true } }, ctx),
-	);
-	assert.match(lastToolResult(await edited), /Read-only/);
 });
 
 it("成员不能改会话模式，会话进程只能读取自己那一档", async () => {
 	const session = await sessionCalling("bash", { command: "true" });
 	const other = await sessionCalling("bash", { command: "true" });
 	const guest = await person(t, { name: "Guest", in: [home] }, context);
-	await choose(session, "read-only");
+	await choose(session, "off");
 	await as({ kind: "worker", session }, async (ctx) => {
 		const ref = await ctx.get(SessionMode, { session });
-		assert.equal(ref.mode.value, "read-only");
-		await assert.rejects(ref.setMode({ mode: "off" }, ctx), { code: "forbidden" });
+		assert.equal(ref.mode.value, "off");
+		await assert.rejects(ref.setMode({ mode: "risky" }, ctx), { code: "forbidden" });
 		await assert.rejects(ctx.get(SessionMode, { session: other }));
 	});
 	await assert.rejects(
 		as(guest, async (ctx) => (await ctx.get(SessionMode, { session })).setMode({ mode: "off" }, ctx)),
 	);
-	assert.equal(await effective(session), "read-only");
+	assert.equal(await effective(session), "off");
 });
 
 async function signedCommand() {
@@ -456,9 +434,9 @@ it("CLI 停止待审批的任务后撤回对应审批且不再执行", async () 
 
 it("CLI 连续排队后停止第三项，第二项的审批和执行保持独立", async () => {
 	const call = await signedCommand();
-	const args = { command: "echo check" };
+	const args = { command: "rm -f check.txt" };
 	const session = await sessionCalling("bash", args, [callAnswer("bash", args), "Second.", "Third."]);
-	await choose(session, "all");
+	await choose(session, "risky");
 	const start = (requestId: string) => call("bot run", { session, text: requestId, requestId });
 	const one = await start("one");
 	const first = await question();
@@ -491,8 +469,8 @@ it("CLI 连续排队后停止第三项，第二项的审批和执行保持独立
 
 it("CLI 停止当前审批后继续下一项，列表和详情同步", async () => {
 	const call = await signedCommand();
-	const session = await sessionCalling("bash", { command: "echo check" });
-	await choose(session, "all");
+	const session = await sessionCalling("bash", { command: "rm -f check.txt" });
+	await choose(session, "risky");
 	const first = await call("bot run", { session, text: "首条", requestId: "first" });
 	await question();
 	const next = await call("bot run", { session, text: "后续", requestId: "later" });

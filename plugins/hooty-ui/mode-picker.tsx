@@ -4,7 +4,6 @@ import {
 	CheckIcon,
 	ErrorLine,
 	KeyboardArrowDownIcon,
-	LockIcon,
 	Menu,
 	PolicyIcon,
 	useAction,
@@ -12,7 +11,6 @@ import {
 	useHost,
 	useMessages,
 	usePopup,
-	VisibilityIcon,
 	WarningIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { type PrepareSession, StartSessionSetup } from "@earendil-works/pi-roam/v1/web/coding";
@@ -22,9 +20,9 @@ import styles from "./chat.module.css";
 import { type Choice, CommandMode, MODES, type Mode, SessionMode } from "./guard.ts";
 import { messages } from "./messages.ts";
 
-export const MODE_WORDS = { "read-only": "askReadOnly", risky: "askRisky", all: "askAll", off: "askOff" } as const;
-const ICONS = { "read-only": VisibilityIcon, risky: PolicyIcon, all: LockIcon, off: WarningIcon };
-const TIPS = { "read-only": "readOnlyTip", risky: "smartTip", all: "alwaysTip", off: "autoTip" } as const;
+export const MODE_WORDS = { risky: "askRisky", off: "askOff" } as const;
+const ICONS = { risky: PolicyIcon, off: WarningIcon };
+const TIPS = { risky: "rulesTip", off: "autoTip" } as const;
 const GLOBAL = ["mode", "editable"] as const;
 const SESSION = ["choice", "defaultMode", "editable"] as const;
 

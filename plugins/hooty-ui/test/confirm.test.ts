@@ -202,16 +202,16 @@ it("电脑：AI 干活时才问要不要通知，说了不用就不再出现", {
 
 for (const viewport of [DESKTOP, PHONE]) {
 	it(
-		`${viewport === DESKTOP ? "电脑" : "手机"}：菜单只列四种模式并勾选生效项，首条消息和刷新后沿用选择`,
+		`${viewport === DESKTOP ? "电脑" : "手机"}：菜单只列两种模式并勾选生效项，首条消息和刷新后沿用选择`,
 		{ skip: BROWSER_SKIP },
 		async () => {
-			const page = await open(viewport, [callAnswer("bash", { command: "echo ready" }), "Done."]);
+			const page = await open(viewport, [callAnswer("bash", { command: "rm -rf build" }), "Done."]);
 			const b = page.browser;
 			const mode = "[data-hooty-mode]";
 			const choose = async (current: string, value: string) => {
 				await b.click(mode);
 				await b.wait(has("[data-hooty-mode-menu]"));
-				assert.equal(await b.evaluate('document.querySelectorAll("[data-hooty-pick]").length'), 4);
+				assert.equal(await b.evaluate('document.querySelectorAll("[data-hooty-pick]").length'), 2);
 				assert.ok(!(await b.evaluate(has("[data-hooty-pick=inherit]"))));
 				assert.ok(await b.evaluate(has(`[data-hooty-pick="${current}"][aria-checked=true]`)));
 				assert.ok(await b.evaluate("document.documentElement.scrollWidth <= innerWidth"));
@@ -221,17 +221,17 @@ for (const viewport of [DESKTOP, PHONE]) {
 			try {
 				await page.open("/");
 				await b.wait(has(`${START} [data-hooty-mode=risky][data-hooty-choice=inherit]`));
-				await choose("risky", "all");
+				await choose("risky", "off");
+				await choose("off", "risky");
 				await b.type(`${START} [data-message]`, "hello");
 				await b.click(`${START} [data-composer-send]:not([data-disabled])`);
-				await b.wait(`${has(COMMAND)} && ${has("[data-coding-session] [data-hooty-mode=all]")}`);
+				await b.wait(`${has(COMMAND)} && ${has("[data-coding-session] [data-hooty-mode=risky]")}`);
 				await decide(page, "button[data-hooty-refuse]");
 				await b.wait('document.body.textContent.includes("Done.")');
 				await b.reload();
-				await b.wait(has("[data-hooty-mode=all][data-hooty-choice=all]"));
-				await choose("all", "read-only");
-				await choose("read-only", "risky");
-				await b.wait(has("[data-hooty-mode=risky]"));
+				await b.wait(has("[data-hooty-mode=risky][data-hooty-choice=risky]"));
+				await choose("risky", "off");
+				await b.wait(has("[data-hooty-mode=off][data-hooty-choice=off]"));
 				assert.deepEqual(b.errors, []);
 			} finally {
 				await page.close(context);

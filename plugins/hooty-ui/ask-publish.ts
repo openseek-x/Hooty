@@ -1,5 +1,5 @@
 // 发布前要不要问：发出去所有人都能看的就问。更新一个本来就公开的链接也算，因为新内容一样会被所有人看到。
-// 只给自己或团队看的不问，除非设置里选了每条都问。
+// 只给自己或团队看的不问；完全访问（`off`）什么都不问。
 
 import { type Context, checkValue, type SessionId } from "@earendil-works/pi-roam/v1";
 import { raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
@@ -25,9 +25,8 @@ export function publishStep(session: SessionId) {
 			words: WORDS,
 			look: async (mode, context) => {
 				if (mode === "off") return undefined;
-				const always = mode === "all";
-				if (!always && wish.who !== undefined && wish.who !== "anyone") return undefined;
-				if (!always && wish.who === undefined && (update === undefined || path === undefined)) return undefined;
+				if (wish.who !== undefined && wish.who !== "anyone") return undefined;
+				if (wish.who === undefined && (update === undefined || path === undefined)) return undefined;
 				let now: Published | undefined;
 				if (update !== undefined) {
 					try {
@@ -40,12 +39,12 @@ export function publishStep(session: SessionId) {
 					if (now === undefined) return undefined;
 				}
 				const who = wish.who ?? now?.who ?? "me";
-				if (!always && who !== "anyone") return undefined;
+				if (who !== "anyone") return undefined;
 				const input = {
 					path: path ?? "",
 					title: wish.title ?? now?.title ?? lastPart(path ?? ""),
 					who,
-					team: who === "team" ? (wish.team ?? now?.team ?? "") : "",
+					team: "",
 					days: wish.days ?? 0,
 					update: now?.url ?? "",
 				};

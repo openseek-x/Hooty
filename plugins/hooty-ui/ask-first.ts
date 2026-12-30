@@ -51,12 +51,12 @@ export function askFirst(session: SessionId, steps: readonly ((name: string, arg
 			let step: Step | undefined;
 			for (const each of steps) step ??= each(call.name, call.arguments);
 			const asked = await api.memo<Asked>(ASKED, context);
-			if (mode === "read-only") {
+			if (mode === "unavailable") {
 				if (asked) await withdraw(session, asked.request, context);
-				return { block: "Read-only mode allows only the read tool. Do not run commands or make changes." };
+				return { block: "Read-only fallback allows only the read tool. Do not run commands or make changes." };
 			}
-			// codemode 内部实际调用的每个工具都会再进一次这里。
-			if (!step && call.name !== "codemode" && (mode === "all" || asked)) step = toolStep(call.name, call.arguments);
+			// codemode 内部实际调用的每个工具都会再进一次这里。旧“每次询问”留下的待审批仍要能结束。
+			if (!step && call.name !== "codemode" && asked) step = toolStep(call.name, call.arguments);
 			if (step === undefined) return undefined;
 			const { what, words } = step;
 			if (asked !== undefined && asked.command !== what) return { block: words.changed };
@@ -100,21 +100,21 @@ function toolStep(tool: string, input: Args): Step {
 			closed: "The tool approval was closed. Nothing ran.",
 			declined: "The person declined this tool call. Do not retry it another way.",
 		},
-		look: async (mode) => {
-			if (mode !== "all") return undefined;
+		look: async () => {
 			if (args.length > COMMAND_MAX) return { block: "The tool arguments are too long to review. Split the work." };
 			return { raise: (ctx) => raiseAsAgents(ToolApproval, { input: { tool, args }, why: "" }, ctx) };
 		},
 	};
 }
 
-async function modeNow(session: SessionId, context: Context): Promise<Mode> {
+/** 读不到设置时返回 `unavailable`：只允许读取文件，不按任何一档放行。 */
+async function modeNow(session: SessionId, context: Context): Promise<Mode | "unavailable"> {
 	try {
 		return await chord(async (ctx) => (await ctx.get(SessionMode, { session })).mode.value, context);
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
 		reportError("hooty: approval mode unavailable, restricting tool calls to reads", error, context);
-		return "read-only";
+		return "unavailable";
 	}
 }
 

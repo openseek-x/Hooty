@@ -92,7 +92,6 @@ it("什么时候先问", async () => {
 	assert.equal(await asks("risky", { path: "a", who: "team" }), false);
 	assert.equal(await asks("risky", { path: "a", who: "anyone" }), true);
 	assert.equal(await asks("risky", { update: "p_1", title: "新标题" }), false);
-	assert.equal(await asks("all", { path: "a" }), true);
 	assert.equal(await asks("off", { path: "a", who: "anyone" }), false);
 	assert.equal(step("bash", { command: "ls" }), undefined);
 });

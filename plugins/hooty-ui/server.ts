@@ -34,7 +34,6 @@ import {
 	CommandApproval,
 	CommandMode,
 	DEFAULT_MODE,
-	MODES,
 	type Mode,
 	SessionMode,
 	ToolApproval,
@@ -179,7 +178,7 @@ export default defineFacet((host, self) => {
 	);
 });
 
-/** 没设置用默认值，无法识别的设置不能扩大权限。 */
+/** 没设置用默认值；旧的 `read-only`、`all` 和无法识别的值都归到逐个确认，只有明确写了 `off` 才是完全访问。 */
 function modeOf(value: string | undefined): Mode {
-	return value === undefined ? DEFAULT_MODE : (MODES.find((mode) => mode === value) ?? "read-only");
+	return value === "off" ? "off" : DEFAULT_MODE;
 }

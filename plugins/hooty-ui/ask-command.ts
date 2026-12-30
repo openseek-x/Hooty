@@ -5,7 +5,7 @@ import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
 import type { Step } from "./ask-first.ts";
 import { COMMAND_MAX, CommandApproval, type Mode } from "./guard.ts";
-import { commandRisk, type Risk } from "./guard-rules.ts";
+import { commandVerdict, type Decision } from "./guard-rules.ts";
 
 const OPEN = agentTool(TerminalToolsKind.name, "open");
 const SEND = agentTool(TerminalToolsKind.name, "send");
@@ -26,11 +26,20 @@ export function commandStep(name: string, args: Readonly<Record<string, unknown>
 		what: command,
 		words: WORDS,
 		look: async (mode) => {
-			const risk = riskIn(mode, command);
-			if (risk === undefined) return undefined;
+			const decision = decide(mode, command);
+			if (decision.verdict === "allow") return undefined;
+			if (decision.verdict === "deny")
+				return {
+					block:
+						"Blocked by the approval rules: this command could wipe the disk or delete critical files. " +
+						"Don't run it another way; tell the person what you wanted to do and why.",
+				};
 			if (command.length > COMMAND_MAX)
 				return { block: `This command is too long to show a person whole (${command.length} characters).` };
-			return { raise: (context) => raiseAsAgents(CommandApproval, { input: { command, risk }, why: "" }, context) };
+			return {
+				raise: (context) =>
+					raiseAsAgents(CommandApproval, { input: { command, risk: decision.risk }, why: "" }, context),
+			};
 		},
 	};
 }
@@ -46,7 +55,7 @@ function commandOf(name: string, args: Readonly<Record<string, unknown>>): strin
 /** tmux 的按键名。 */
 const KEY = /^(?:[CMS]-.+|Enter|Escape|B?Tab|BSpace|Up|Down|Left|Right|Home|End|[NP]Page|Page(?:Up|Down)|[DI]C|F\d+)$/;
 
-function riskIn(mode: Mode, command: string): Risk | undefined {
-	if (mode === "off" || command.trim() === "") return undefined;
-	return commandRisk(command) ?? (mode === "all" ? "any" : undefined);
+/** `off` 完全访问，只拒绝灾难性命令、不询问；`risky` 按规则逐个确认，危险命令先问，直接拒绝的始终不跑。 */
+function decide(mode: Mode, command: string): Decision {
+	return commandVerdict(mode, command);
 }
