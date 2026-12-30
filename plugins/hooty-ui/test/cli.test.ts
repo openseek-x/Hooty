@@ -97,7 +97,7 @@ it("CLI 设备登录隔离、并发重放、同名拒绝和登出", async (t) =>
 	assert.ok(personal.bots.some((bot) => bot.botId === a.botId));
 	assert.doesNotMatch(JSON.stringify(personal), /私人资料|私有记忆/);
 	assert.ok(!(await other("bot list")).bots.some((bot) => bot.botId === a.botId));
-	assert.notEqual((await other("bot create", input)).botId, a.botId);
+	assert.equal((await other("bot create", input)).error?.code, "forbidden");
 	assert.equal((await other("bot list", { person: "root" })).error?.code, "invalid_argument");
 	assert.equal(
 		(await own("bot create", { requestId: "leak", text: '{"name":"X","room":"A"}' })).error?.code,

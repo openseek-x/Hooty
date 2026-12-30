@@ -84,10 +84,10 @@ const SessionRows = hooty.table("bot-sessions", {
 const Binding = obj({ session: SessionId, person: PersonId, home: str(), chat: Chat });
 export type Binding = Static<typeof Binding>;
 export const BotStore = hooty.local("bot-store", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
-		profiles: queries(Bot, { mine: obj({ person: PersonId }) }),
+		profiles: queries(Bot, { mine: obj({ person: union([PersonId, nul()]) }) }),
 		bindings: queries(Binding, { one: obj({ session: SessionId }) }),
 		profile: method(obj(key), Bot),
 		roster: method(obj({ person: PersonId, selected: opt(arr(BotId, { min: 1, max: BOT_LIMIT })) }), arr(PublicBot)),
@@ -158,7 +158,7 @@ export function serveBotStore(host: FacetHost<PiRoamPrincipal>) {
 					// 联合主键的账号前缀，按稳定编号排序。
 					mine: ({ person }) =>
 						query(Profiles)
-							.where((row) => eq(row.person, person))
+							.where((row) => (person ? eq(row.person, person) : inArray(row.person, [])))
 							.orderBy((row) => row.bot, "asc"),
 				},
 			),

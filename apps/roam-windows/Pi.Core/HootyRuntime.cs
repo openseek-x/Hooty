@@ -37,6 +37,7 @@ public sealed class HootyRuntime(string appDirectory, string dataFolder)
 		}
 		foreach (string name in new[] { "NODE_OPTIONS", "NODE_PATH", "ESBUILD_BINARY_PATH", "HOOTY_APP_VERSION" })
 			command.Environment.Remove(name);
+		command.Environment["HOOTY_INSTANCE_PURPOSE"] = "personal";
 		command.Environment["HOOTY_CHROMIUM_BIN"] = Browser;
 		command.Environment["HOOTY_BROWSER_HEADLESS"] = "1";
 		return command;

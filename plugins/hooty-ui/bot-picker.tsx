@@ -160,17 +160,19 @@ function NewPicker({ setup }: { setup: Set<PrepareSession> }) {
 	}, [host, bot, setup]);
 	return (
 		<LibraryView>
-			{(library, bots) => (
-				<div className={s.shortcuts} data-bot-shortcuts="">
-					<Picker
-						choices={bots.map(visibleBot)}
-						selected={bot}
-						start
-						choose={setBot}
-						personal={{ library, bots }}
-					/>
-				</div>
-			)}
+			{(library, bots) =>
+				library.hold.data.personal && (
+					<div className={s.shortcuts} data-bot-shortcuts="">
+						<Picker
+							choices={bots.map(visibleBot)}
+							selected={bot}
+							start
+							choose={setBot}
+							personal={{ library, bots }}
+						/>
+					</div>
+				)
+			}
 		</LibraryView>
 	);
 }
@@ -224,18 +226,20 @@ function ChatPicker({ session }: { session: SessionId }) {
 				<Picker choices={chat.members} selected={chat.selected} choose={choose} busy={action.pending} />
 			) : (
 				<LibraryView>
-					{(library, bots) => (
-						<>
-							<Picker
-								choices={bots.map(visibleBot)}
-								selected={chat.selected}
-								choose={choose}
-								busy={action.pending}
-								personal={{ library, bots }}
-							/>
-							<NewTopic library={library} bot={chat.selected} />
-						</>
-					)}
+					{(library, bots) =>
+						library.hold.data.personal && (
+							<>
+								<Picker
+									choices={bots.map(visibleBot)}
+									selected={chat.selected}
+									choose={choose}
+									busy={action.pending}
+									personal={{ library, bots }}
+								/>
+								<NewTopic library={library} bot={chat.selected} />
+							</>
+						)
+					}
 				</LibraryView>
 			)}
 			{!shared && !chat.group && <PaperLink />}

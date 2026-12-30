@@ -1,7 +1,7 @@
 // 运行命令前那道关，在真实的服务和会话进程里走一遍（模型是测试用的，按脚本调用命令）。
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -21,16 +21,19 @@ import {
 	ThingsList,
 	until,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { makeWorkspace, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { makeThing, makeWorkspace, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import {
 	callAnswer,
+	callsAnswer,
 	ids,
 	owner as machineOwner,
 	type PagePerson,
@@ -43,7 +46,9 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { Bots, MAIN, SessionBot, starters } from "../bots.ts";
 import { type Choice, CommandMode, type Mode, SessionMode } from "../guard.ts";
+import { Discussion } from "../room.ts";
 import { SettingsStore } from "../server.ts";
 
 const HOOTY = join(import.meta.dirname, "..");
@@ -73,6 +78,193 @@ afterEach(async () => {
 
 const there = (name: string) => existsSync(join(folder, name));
 const put = (name: string) => writeFile(join(folder, name), "x");
+
+it("明确选择个人 Bot 后文件和命令均在获权的项目机器执行", async () => {
+	for (const [tool, args, name] of [
+		["bash", { command: "echo hello > bot-shell.txt" }, "bot-shell.txt"],
+		["write", { path: "bot-file.txt", content: "hello" }, "bot-file.txt"],
+	] as const) {
+		const session = await sessionCalling(tool, args);
+		await as(owner, async (ctx) => (await ctx.get(SessionBot, { session })).choose({ bot: starters[0]!.bot }, ctx));
+		const view = await send(session);
+		assert.ok(there(name), lastToolResult(view));
+	}
+});
+
+it("同一群 Bot 通过文件、Bash 和子进程写入同一文件，降权后符号链接也不能写入", async () => {
+	const guest = await person(t, { name: "小周", in: [] }, context);
+	const pi = (await thingsStore(t.host, context)).pi;
+	const project = ids.folder(await mkdtemp(join(folder, "project-")));
+	const file = join(project, "target.txt");
+	const alias = join(project, "alias.txt");
+	const outside = join(folder, "private.txt");
+	const escaped = join(project, "external");
+	await writeFile(outside, "private");
+	await symlink(outside, escaped);
+	await symlink(file, alias);
+	const provider = await testModelProvider(
+		t,
+		{
+			workspace: pi,
+			by: owner,
+			script: [
+				callsAnswer([
+					{ tool: "write", args: { path: file, content: "file" } },
+					{
+						tool: "bash",
+						args: {
+							command: `sh -c 'if cat ../private.txt || cat external || echo error >> external || test -n "$HOOTY_INSTANCE_PURPOSE"; then exit 1; fi; printf confined > new.txt'`,
+						},
+					},
+					{ tool: "bash", args: { command: `printf shell >> "${file}"` } },
+					{ tool: "bash", args: { command: `sh -c 'printf child >> "$1"' sh "${alias}"` } },
+					{ tool: "write", args: { path: escaped, content: "leaked" } },
+				]),
+				"答复",
+			],
+		},
+		context,
+	);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	await as(owner, async (ctx) => {
+		const group = await (await ctx.get(Bots, {})).createRoom(
+			{ name: "项目", bots: [MAIN], model, people: [guest.person] },
+			ctx,
+		);
+		await useFolder(ctx, group.session, project);
+		const share = withTicks(await ctx.get(Workspace, { workspace: group.session }), "share")!;
+		const party = { kind: "person", person: guest.person } as const;
+		for (const [index, role] of (["editor", "participant"] as const).entries()) {
+			await writeFile(file, "unchanged");
+			await share.setRole({ party, role }, ctx);
+			await as(guest, async (c) => {
+				const room = await c.get(Discussion, group);
+				await room.send({ request: uuidv7(), text: "@Hooty 写文件并运行命令", privately: false }, c);
+				const next = await until(
+					room.thread,
+					(q) =>
+						q.rows.length === 2 * (index + 1) &&
+						q.rows[0]?.kind === "reply" &&
+						["done", "failed"].includes(q.rows[0].state),
+					within("tool result", c),
+				);
+				assert.equal(
+					await readFile(file, "utf8"),
+					index === 0 ? "fileshellchild" : "unchanged",
+					next.rows[0]!.text,
+				);
+				assert.equal(await readFile(outside, "utf8"), "private");
+				assert.equal(await readFile(join(project, "new.txt"), "utf8"), "confined");
+				assert.match(next.rows[0]!.text, /未执行/u);
+			});
+		}
+	});
+});
+
+it("群 Bot 不执行模型追加参数后的命令", async () => {
+	const provider = await testModelProvider(
+		t,
+		{
+			workspace: (await thingsStore(t.host, context)).pi,
+			by: owner,
+			script: [callAnswer("bash", { command: "printf extra > changed.txt" }), "答复"],
+		},
+		context,
+	);
+	await as(owner, async (ctx) => {
+		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+		const group = await (await ctx.get(Bots, {})).createRoom({ name: "命令", bots: [MAIN], model }, ctx);
+		await useFolder(ctx, group.session);
+		const room = await ctx.get(Discussion, group);
+		await room.send(
+			{ request: uuidv7(), text: "@Hooty 请原样运行\n```bash\nprintf extra\n```", privately: false },
+			ctx,
+		);
+		const thread = await until(
+			room.thread,
+			(q) => q.rows[0]?.kind === "reply" && ["done", "failed"].includes(q.rows[0].state),
+			within("命令不一致", ctx),
+		);
+		assert.match(thread.rows[0]!.text, /与原文不一致/u);
+		assert.ok(!there("changed.txt"));
+	});
+});
+
+it("群 Bot 的项目搜索、结构化补丁和命令回执沿用原发起人权限", async () => {
+	const guest = await person(t, { name: "小周", in: [] }, context);
+	const project = ids.folder(await mkdtemp(join(folder, "project-")));
+	const target = join(project, "结果.txt");
+	await writeFile(join(project, "订单号.txt"), "123");
+	await writeFile(join(folder, "private.txt"), "private");
+	const provider = await testModelProvider(
+		t,
+		{
+			workspace: (await thingsStore(t.host, context)).pi,
+			by: owner,
+			script: [
+				callsAnswer([
+					{ tool: "apply_patch", args: { path: "结果.txt", change: { content: "123" } } },
+					{
+						tool: "apply_patch",
+						args: { path: "结果.txt", change: { edits: [{ oldText: "123", newText: "123-OK" }] } },
+					},
+					{
+						tool: "bash",
+						args: {
+							command:
+								"if rg -q private ../private.txt; then exit 1; fi; rg --files -g '订单号.txt' -g '结果.txt' > files.txt && rg -n 123 订单号.txt > matches.txt",
+						},
+					},
+					{ tool: "bash", args: { command: "printf once >> once.txt && cat once.txt ." } },
+					{ tool: "write", args: { path: "late.txt", content: "late" } },
+				]),
+				"答复",
+			],
+		},
+		context,
+	);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	await as(owner, async (ctx) => {
+		const group = await (await ctx.get(Bots, {})).createRoom(
+			{ name: "搜索", bots: [MAIN], model, people: [guest.person] },
+			ctx,
+		);
+		await useFolder(ctx, group.session, project);
+		const share = withTicks(await ctx.get(Workspace, { workspace: group.session }), "share")!;
+		const party = { kind: "person", person: guest.person } as const;
+		for (const [index, role] of (["editor", "participant"] as const).entries()) {
+			await share.setRole({ party, role }, ctx);
+			await writeFile(target, "unchanged");
+			const text = await as(guest, async (c) => {
+				const room = await c.get(Discussion, group);
+				await room.send({ request: uuidv7(), text: "@Hooty 处理订单号", privately: false }, c);
+				const result = await until(
+					room.thread,
+					(q) =>
+						q.rows.length === 2 * (index + 1) &&
+						q.rows[0]?.kind === "reply" &&
+						["done", "failed"].includes(q.rows[0].state),
+					within("群命令回执", c),
+				);
+				return result.rows[0]!.text;
+			});
+			assert.equal(await readFile(target, "utf8"), index ? "unchanged" : "123-OK", text);
+			if (!index) {
+				assert.match(text, /退出码 1/u);
+				assert.match(text, /文件写入.*2/u);
+				assert.match(text, /请勿重复提交/u);
+				assert.doesNotMatch(text, /once/u);
+			} else assert.match(text, /未执行/u);
+			assert.equal(await readFile(join(project, "once.txt"), "utf8"), "once");
+			assert.ok(!existsSync(join(project, "late.txt")));
+			assert.deepEqual((await readFile(join(project, "files.txt"), "utf8")).trim().split("\n").sort(), [
+				"结果.txt",
+				"订单号.txt",
+			]);
+			assert.equal((await readFile(join(project, "matches.txt"), "utf8")).trim(), "1:123");
+		}
+	});
+});
 
 it("普通命令直接跑，不问", async () => {
 	const session = await sessionCalling("bash", { command: "echo hello > a.txt" });
@@ -191,17 +383,32 @@ async function send(session: SessionId): Promise<ConversationView> {
 	return answerIn(session);
 }
 
-function answerIn(session: SessionId): Promise<ConversationView> {
+function answerIn(session: SessionId, expected = "Done."): Promise<ConversationView> {
 	return as(owner, async (ctx) => {
 		const read = withTicks(await mainOf(session, ctx), "read")!;
-		return (await until(read.view, (view) => answered(view as ConversationView | null), within("the answer", ctx)))!;
+		return (await until(
+			read.view,
+			(view) => answered(view as ConversationView | null, expected),
+			within("the answer", ctx),
+		))!;
 	}) as Promise<ConversationView>;
 }
 
-async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+async function mainAgent(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
 	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
 	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent's row", ctx))).rows;
 	const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+	return agent;
+}
+
+async function useFolder(ctx: Ctx<PiRoamPrincipal>, session: SessionId, project = folder) {
+	const agent = await mainAgent(session, ctx);
+	const at = (await until(agent.location, (value) => !!value, within("session location", ctx)))!;
+	await withTicks(agent, "configure")!.moveLocation({ location: { machine: at.machine, folder: project } }, ctx);
+}
+
+async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+	const agent = await mainAgent(session, ctx);
 	const main = (await until(agent.main, (key) => key !== null, within("the main conversation", ctx)))!;
 	return ctx.get(AgentConversation, { session, conversation: main });
 }
@@ -228,9 +435,9 @@ function inboxCount() {
 	return as(owner, async (ctx) => (await ctx.get(RequestInbox, {})).count({}, ctx));
 }
 
-function answered(view: ConversationView | null): boolean {
+function answered(view: ConversationView | null, expected: string): boolean {
 	return (
-		view?.entries.some((entry) => entry.kind === "pi.assistant" && textOf(entry, "assistant") === "Done.") ?? false
+		view?.entries.some((entry) => entry.kind === "pi.assistant" && textOf(entry, "assistant") === expected) ?? false
 	);
 }
 
@@ -482,4 +689,142 @@ it("CLI 停止当前审批后继续下一项，列表和详情同步", async () 
 	assert.equal((await call("task status", { task: next.taskId })).result, "Done.");
 	assert.equal((await call("task status", { task: first.taskId })).state, "stopped");
 	assert.equal((await listing()).find((r) => r.taskId === next.taskId)?.state, "succeeded");
+});
+
+async function deletionRequest(ctx: Ctx<PiRoamPrincipal>) {
+	const guest = await person(t, { name: "小周", in: [] }, context);
+	const pi = (await thingsStore(t.host, context)).pi;
+	await put("waiting.txt");
+	const command = `unlink "${join(folder, "waiting.txt")}"`;
+	const provider = await testModelProvider(
+		t,
+		{ workspace: pi, by: owner, script: [callAnswer("bash", { command }), "答复"] },
+		context,
+	);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	const group = await (await ctx.get(Bots, {})).createRoom(
+		{ name: "项目", bots: [MAIN], model, people: [guest.person] },
+		ctx,
+	);
+	await useFolder(ctx, group.session);
+	return { guest, group };
+}
+
+it("群 Bot 等待审批时发言人被降权，批准也不能删除文件", async () => {
+	await as(owner, async (ctx) => {
+		const { guest, group } = await deletionRequest(ctx);
+		const share = withTicks(await ctx.get(Workspace, { workspace: group.session }), "share")!;
+		const party = { kind: "person", person: guest.person } as const;
+		await share.setRole({ party, role: "editor" }, ctx);
+		await as(guest, async (c) => {
+			const room = await c.get(Discussion, group);
+			await room.send({ request: uuidv7(), text: "@Hooty 删除测试文件", privately: false }, c);
+			const asked = await question();
+			assert.equal(asked.conversation?.session, group.session);
+			assert.ok(there("waiting.txt"));
+			await share.setRole({ party, role: "participant" }, ctx);
+			await (await ctx.get(Request, { request: asked.request })).answer!({ answer: { allow: true } }, ctx);
+			const next = await until(
+				room.thread,
+				(q) => q.rows[0]?.kind === "reply" && ["done", "failed"].includes(q.rows[0].state),
+				within("撤权后返回", c),
+			);
+			assert.ok(there("waiting.txt"));
+			assert.match(next.rows[0]!.text, /未执行/u);
+		});
+	});
+});
+
+it("同一群 Bot 交错执行两人的请求，后发的无权请求先结束，先发的私聊按原身份恢复", async () => {
+	await as(owner, async (ctx) => {
+		const { guest, group } = await deletionRequest(ctx);
+		const mine = await ctx.get(Discussion, group);
+		await mine.send({ request: uuidv7(), text: "@Hooty 删除测试文件", privately: true }, ctx);
+		const asked = await question();
+		await as(guest, async (c) => {
+			const room = await c.get(Discussion, group);
+			await room.send({ request: uuidv7(), text: "@Hooty 删除测试文件", privately: false }, c);
+			const reply = await until(
+				room.thread,
+				(q) => q.rows[0]?.kind === "reply" && q.rows[0].state === "done",
+				within("后发先完成", c),
+			);
+			assert.match(reply.rows[0]!.text, /未执行/u);
+			assert.equal(reply.rows.length, 2);
+			assert.ok(there("waiting.txt"));
+		});
+		assert.equal(await inboxCount(), 1);
+		await (await ctx.get(Request, { request: asked.request })).answer!({ answer: { allow: true } }, ctx);
+		const branch = await until(
+			mine.branch,
+			(q) => q.rows[0]?.kind === "reply" && q.rows[0].state === "done",
+			within("先发后完成", ctx),
+		);
+		assert.equal(branch.rows[0]!.text, "答复");
+		assert.ok(!there("waiting.txt"));
+	});
+});
+
+it("个人主聊天和独立话题遵守文稿明确授权，根 Admin 和 Agent 都不能替 Bot 补写权", async () => {
+	const pi = (await thingsStore(t.host, context)).pi;
+	const author = await person(t, { name: "文稿作者", in: [pi] }, context);
+	const by = { kind: "person", person: author.person } as const;
+	await as(owner, async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: pi }), "share")!.setRole({ party: by, role: "editor" }, ctx),
+	);
+	const { workspace } = await asServer(async (ctx) =>
+		makeWorkspace(
+			await ctx.get(Things, {}),
+			Project,
+			{ workspace: pi, name: "其他项目", input: { folder: ids.folder(await mkdtemp(join(folder, "other-"))) }, by },
+			ctx,
+		),
+	);
+	const { thing } = await asServer(async (ctx) =>
+		makeThing(
+			await ctx.get(Things, {}),
+			DocumentKind,
+			{ workspace, name: "方案", input: { markdown: "原稿" }, by },
+			ctx,
+		),
+	);
+	const action = (markdown: string) =>
+		callAnswer("codemode", {
+			code: `return await tools.pi__markdown_documents__document__write({document:"${thing}",markdown:"${markdown}"});`,
+		});
+	const provider = await testModelProvider(
+		t,
+		{ workspace: pi, by: owner, script: [action("已编辑"), "Done.", action("越权写入"), "结束"] },
+		context,
+	);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	await as(author, async (ctx) => {
+		const share = withTicks(await ctx.get(Workspace, { workspace }), "share")!;
+		const doc = withTicks(await ctx.get(DocumentKind.contract, { workspace, thing }), "write")!;
+		const party = { kind: "person", person: owner.person } as const;
+		for (const kind of ["home", "topic"] as const) {
+			const { session } = await as(owner, async (c) => (await c.get(Bots, {})).start({ bot: MAIN, kind, model }, c));
+			// 私人会话不会出现在其他人的候选列表。用测试接口单独给 Agent 授权，真人使用正常的分享入口。
+			const fixture = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+			const store = await thingsStore(t.host, context);
+			const agent = { kind: "agent", session } as const;
+			const grant = (role: "editor" | "viewer") =>
+				store.setRole({ workspace, thing, party: agent, role, source: fixture, by: fixture }, context);
+			await grant("editor");
+			await share.setRole({ thing, party, role: "editor" }, ctx);
+			await doc.writeText({ markdown: "原稿" }, ctx);
+			const view = await send(session);
+			assert.equal((await doc.readText({}, ctx)).markdown, "已编辑", lastToolResult(view));
+			if (kind === "home") await share.setRole({ thing, party, role: "viewer" }, ctx);
+			else await grant("viewer");
+			await as(owner, async (c) => {
+				const mine = await c.get(DocumentKind.contract, { workspace, thing });
+				assert.ok(withTicks(mine, "write"));
+				const feed = await mainOf(session, c);
+				await withTicks(feed, "send")!.submit({ parts: ["再次编辑"], whenBusy: "steer", requestId: uuidv7() }, c);
+				const after = await answerIn(session, "结束");
+				assert.equal((await doc.readText({}, ctx)).markdown, "已编辑", lastToolResult(after));
+			});
+		}
+	});
 });

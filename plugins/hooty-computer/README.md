@@ -1,6 +1,8 @@
 # Computer Use
 
-「操作电脑」`hooty.computer` 0.6.0 让 Hooty 像人一样操作 Mac 应用：读界面、点击、输入、按键、滚动和截图。**发行版仍要求 Developer ID 签名，尚未验收。** 本机开发版「Hooty Local」使用固定的自签名证书，见[本机开发版](#本机开发版hooty-local)。它已通过 TextEdit 存到桌面和备忘录购物清单两项固定步骤验收，截图也能正常返回。真实模型已自主完成过购物清单和一次跨三个应用的任务。实施过程和验收结果见[开发记录](docs/development-records/2026-12-27-Computer-Use通用操作.md)。
+「操作电脑」`hooty.computer` 0.6.1 让 Hooty 像人一样操作 Mac 应用：读界面、点击、输入、按键、滚动和截图。**发行版仍要求 Developer ID 签名，尚未验收。** 本机开发版「Hooty Local」使用固定的自签名证书，见[本机开发版](#本机开发版hooty-local)。它已通过 TextEdit 存到桌面和备忘录购物清单两项固定步骤验收，截图也能正常返回。真实模型已自主完成过购物清单和一次跨三个应用的任务。实施过程和验收结果见[开发记录](docs/development-records/2026-12-27-Computer-Use通用操作.md)。
+
+通过 Bot 调用时，桌面操作与授权仍受原有会话限制。独立回复通过 `openRun` 取得本轮使用权，执行结束或取消时释放。已有任务占用时不会接管它的操作。普通对话沿用原生命周期。账号与发起人规则见 [Bot 权限说明](../hooty-ui/README.md#个人目录群聊和工具权限)。
 
 ## 用户流程
 

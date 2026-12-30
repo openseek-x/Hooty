@@ -13,6 +13,7 @@ fi
 cli=(node --disable-warning=ExperimentalWarning --conditions=source "$ROOT/apps/roam/src/bin.ts")
 case "${1:-}" in
   check)
+    export HOOTY_INSTANCE_PURPOSE=personal
     node scripts/pi-upgrade.mjs installed
     for plugin in hooty-ui hooty-browser hooty-computer; do "${cli[@]}" plugin check "$ROOT/plugins/$plugin"; done
     # 三个插件共用上游规则。浏览器沿用现有格式，电脑操作只检查插件和测试源码，不扫描本地试验和构建产物。
@@ -62,6 +63,7 @@ case "${1:-}" in
     git diff --stat "$base" -- apps
     exit "$failed" ;;
   start|apply)
+    export HOOTY_INSTANCE_PURPOSE=${HOOTY_INSTANCE_PURPOSE:-personal}
     node --conditions=source --disable-warning=ExperimentalWarning scripts/pi-upgrade.mjs "$1" "$dev"
     # 开发时连本机的云端。没开云端也不影响，不登录就不会连。
     export PI_ROAM_RADIUS_GATEWAY=${PI_ROAM_RADIUS_GATEWAY:-http://127.0.0.1:8480}

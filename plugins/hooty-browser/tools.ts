@@ -6,6 +6,7 @@
 import {
 	arr,
 	bool,
+	type Context,
 	described,
 	int,
 	obj,
@@ -40,7 +41,10 @@ import {
 } from "./tool-names.ts";
 
 // Durable taskId identifies one call. Never take a run identifier from model input.
-type Scope = (conversation: string) => { session: SessionId; run: string };
+type Scope = (
+	conversation: string,
+	context: Context,
+) => { session: SessionId; run: string; person: string };
 /** The seven browser tools for session `session`'s agents. */
 export function browserTools(scope: Scope): readonly CodeModeTool[] {
 	return [
@@ -73,10 +77,12 @@ function openTool(scope: Scope) {
 		execute: async ({ url }, api, context) => {
 			const tab = await chord(
 				async (ctx) =>
-					(await ctx.get(BrowserTools, scope(String(api.conversationId)))).open(
-						{ taskId: String(api.conversationId), url },
-						ctx,
-					),
+					(
+						await ctx.get(
+							BrowserTools,
+							scope(String(api.conversationId), context),
+						)
+					).open({ taskId: String(api.conversationId), url }, ctx),
 				context,
 			);
 			// People viewing the session see the page open beside the conversation, as the terminal open tool does.
@@ -126,7 +132,12 @@ function readTool(scope: Scope) {
 		execute: async ({ tab, maxLength }, api, context) => {
 			const page = await chord(
 				async (ctx) =>
-					(await ctx.get(BrowserTools, scope(String(api.conversationId)))).read(
+					(
+						await ctx.get(
+							BrowserTools,
+							scope(String(api.conversationId), context),
+						)
+					).read(
 						{
 							taskId: String(api.conversationId),
 							tab,
@@ -176,7 +187,12 @@ function actTool(scope: Scope) {
 		execute: async ({ tab, action, documentRev }, api, context) => {
 			const result = await chord(
 				async (ctx) =>
-					(await ctx.get(BrowserTools, scope(String(api.conversationId)))).act(
+					(
+						await ctx.get(
+							BrowserTools,
+							scope(String(api.conversationId), context),
+						)
+					).act(
 						{
 							taskId: String(api.conversationId),
 							tab,
@@ -229,7 +245,10 @@ function screenshotTool(scope: Scope) {
 			const shot = await chord(
 				async (ctx) =>
 					(
-						await ctx.get(BrowserTools, scope(String(api.conversationId)))
+						await ctx.get(
+							BrowserTools,
+							scope(String(api.conversationId), context),
+						)
 					).screenshot({ taskId: String(api.conversationId), tab }, ctx),
 				context,
 			);
@@ -261,10 +280,12 @@ function listTool(scope: Scope) {
 		execute: async (_args, api, context) => {
 			const listed = await chord(
 				async (ctx) =>
-					(await ctx.get(BrowserTools, scope(String(api.conversationId)))).list(
-						{ taskId: String(api.conversationId) },
-						ctx,
-					),
+					(
+						await ctx.get(
+							BrowserTools,
+							scope(String(api.conversationId), context),
+						)
+					).list({ taskId: String(api.conversationId) }, ctx),
 				context,
 			);
 			return {
@@ -287,7 +308,10 @@ function closeTool(scope: Scope) {
 			const closed = await chord(
 				async (ctx) =>
 					(
-						await ctx.get(BrowserTools, scope(String(api.conversationId)))
+						await ctx.get(
+							BrowserTools,
+							scope(String(api.conversationId), context),
+						)
 					).close({ taskId: String(api.conversationId), tab }, ctx),
 				context,
 			);
@@ -326,7 +350,10 @@ function requestUserTool(scope: Scope) {
 			const answer = await chord(
 				async (ctx) =>
 					(
-						await ctx.get(BrowserTools, scope(String(api.conversationId)))
+						await ctx.get(
+							BrowserTools,
+							scope(String(api.conversationId), context),
+						)
 					).requestUser(
 						{ taskId: String(api.conversationId), tab, reason },
 						ctx,

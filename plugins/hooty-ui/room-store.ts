@@ -2,6 +2,7 @@
 import {
 	and,
 	arr,
+	bool,
 	type Context,
 	eq,
 	evolveTable,
@@ -35,6 +36,7 @@ import {
 	Action,
 	Assignment,
 	AssignmentV1,
+	AssignmentV2,
 	Attempt,
 	advance,
 	control,
@@ -182,8 +184,12 @@ export const AssignmentsV1 = hooty.table("assignments", {
 	indexes: { by_entry: ["session", "entry"], by_owner: ["owner"] },
 });
 // 仅增加可选的任务说明和按事项点名快照，原任务、结果及重试身份原样沿用。
-const Assignments = evolveTable(AssignmentsV1, (t) =>
-	t.json("job", json(Assignment, { version: 2, migrate: (old) => old as Assignment })),
+export const AssignmentsV2 = evolveTable(AssignmentsV1, (t) =>
+	t.json("job", json(AssignmentV2, { version: 2, migrate: (old) => old as Static<typeof AssignmentV2> })),
+);
+// 旧版公开群派工只生成文字，没有在途的群工具写入。
+const Assignments = evolveTable(AssignmentsV2, (t) =>
+	t.json("job", json(Assignment, { version: 3, migrate: (old) => old as Assignment })),
 );
 const Changes = obj({ ...key, id: str(), change: union([Action, Update]) });
 const Job = obj({ ...key, job: str() });
@@ -196,7 +202,7 @@ const Delivery = hooty.job("room-delivery", {
 	persist: { resume: "abandon" },
 });
 export const RoomStore = hooty.local("room-store", {
-	version: 7,
+	version: 9,
 	params: {},
 	members: {
 		cards: queries(SharedCard, { in: obj(key), one: cardKey }),
@@ -222,7 +228,7 @@ export const RoomStore = hooty.local("room-store", {
 		publish: method(Return),
 		decide: method(Act),
 		note: method(Append),
-		origin: method(Job, union([obj({ person: PersonId, bot: BotId, mentions: arr(PersonId), text: str() }), nul()])),
+		origin: method(Job, union([obj({ person: PersonId, bot: BotId, privately: bool() }), nul()])),
 		claim: method(Job, union([Prompt, nul()])),
 		finish: method(Completion),
 		forget: method(obj({ person: PersonId })),
@@ -806,7 +812,12 @@ export function serveRoomStore(host: FacetHost<PiRoamPrincipal>) {
 					const reply = row.data;
 					const source = await tx.get(lines, { session, id: reply.source });
 					if (source?.data.kind !== "post" || source.lane !== row.lane || source.owner !== row.owner) return null;
-					return { person: source.owner, bot: reply.bot, mentions: source.data.mentions, text: source.data.text };
+					if (
+						source.owner !== source.data.author.person ||
+						(row.lane !== shared && row.lane !== privateLane(source.owner))
+					)
+						return null;
+					return { person: source.owner, bot: reply.bot, privately: row.lane !== shared };
 				}, ctx),
 			claim: ({ session, job: id }: Static<typeof Job>, ctx: Context) =>
 				self.tx(async (tx) => {

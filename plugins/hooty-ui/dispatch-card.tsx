@@ -16,7 +16,7 @@ import { useState } from "react";
 import { BotFace } from "./bot-face.tsx";
 import { AddReply } from "./bot-paper.tsx";
 import s from "./dispatch.module.css";
-import { composite, type Progress, retryable, WorkItem } from "./dispatch.ts";
+import { composite, needsCheck, type Progress, retryable, WorkItem } from "./dispatch.ts";
 import { messages } from "./messages.ts";
 import { ProfileButton, ProfileCards } from "./room-profile.tsx";
 
@@ -73,7 +73,7 @@ export function DispatchProgress({ progress, result, pending, stop, retry }: Con
 	const { t } = useMessages(messages);
 	const { steps, state } = progress;
 	const [expanded, toggle] = useState<boolean>();
-	const open = expanded ?? (retryable(progress) || !!result);
+	const open = expanded ?? (needsCheck(progress) || retryable(progress) || !!result);
 	const count = steps.filter((step) => step.state === "done").length;
 	const names = steps.map((step) => step.bot.name).join(steps[1]?.goal === "steps" ? " → " : " · ");
 	return (
@@ -98,7 +98,7 @@ export function DispatchProgress({ progress, result, pending, stop, retry }: Con
 						{names}
 					</span>
 					<span className={s.count} aria-live="polite">
-						{t(status[state])} {count}/{steps.length}
+						{t(needsCheck(progress) ? "dispatchCheck" : status[state])} {count}/{steps.length}
 					</span>
 				</Button>
 				{(stop || state === "stopping") && (
@@ -148,9 +148,11 @@ function Steps({ progress, result }: { progress: Progress; result: string }) {
 						<span>{step.task ?? t(goals[step.goal])}</span>
 						<small>
 							{t(
-								step.goal === "steps" && step.state === "waiting" && !choice
-									? "dispatchDependency"
-									: status[step.state],
+								needsCheck(progress) && step.pendingEffect
+									? "dispatchCheck"
+									: step.goal === "steps" && step.state === "waiting" && !choice
+										? "dispatchDependency"
+										: status[step.state],
 							)}
 						</small>
 					</div>
@@ -162,8 +164,9 @@ function Steps({ progress, result }: { progress: Progress; result: string }) {
 					)}
 				</div>
 			))}
-			{state === "failed" && <span>{t("dispatchFailedAll")}</span>}
-			{state === "partial" && !summary && <span>{t("dispatchNoSummary")}</span>}
+			{needsCheck(progress) && <span>{t("roomCheckResult")}</span>}
+			{!needsCheck(progress) && state === "failed" && <span>{t("dispatchFailedAll")}</span>}
+			{!needsCheck(progress) && state === "partial" && !summary && <span>{t("dispatchNoSummary")}</span>}
 			{result && (
 				<div>
 					<div className={s.row}>

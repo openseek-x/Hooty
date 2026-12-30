@@ -2,12 +2,18 @@
 
 import { contribute, defineFacet, untilAborted } from "@earendil-works/pi-roam/v1";
 import { defineExtension, type Extension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
-import { HarnessPlugins, SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	HarnessPlugins,
+	HarnessPolicy,
+	SessionHarness,
+	SessionSettings,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { commandStep } from "./ask-command.ts";
 import { askFirst } from "./ask-first.ts";
 import { publishStep } from "./ask-publish.ts";
 import { followTurns } from "./bot-follow.ts";
-import { botRequest } from "./bot-worker.ts";
+import { botGate, botPolicy } from "./bot-policy.ts";
+import { botRequest, forTurn } from "./bot-worker.ts";
 import { serveCliWorker } from "./cli-worker.ts";
 import { dispatchTask, serveDispatchWorker } from "./dispatch-worker.ts";
 import { hooty } from "./plugin.ts";
@@ -20,14 +26,16 @@ export default defineFacet((host) => {
 	serveGroupWorker(host);
 	serveDispatchWorker(host);
 	contribute(host, hooty.id("guard"), (self) => {
-		const { session } = self.registry(WorkerRuntime).value;
+		const runtime = self.registry(WorkerRuntime).value;
+		const { session } = runtime;
 		const sources = { harness: self.registry(SessionHarness), settings: self.registry(SessionSettings) };
+		self.contribute(HarnessPolicy, botPolicy(runtime, sources, forTurn));
 		const gate = askFirst(session, [commandStep, publishStep(session)]);
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: hooty.id("guard"),
 				tasks: [groupTask(session), dispatchTask(session, sources)],
-				hooks: [gate, botRequest(session, sources, followTurns(self, session))],
+				hooks: [botGate(session, sources), gate, botRequest(session, sources, followTurns(self, session))],
 			}),
 		]);
 	});

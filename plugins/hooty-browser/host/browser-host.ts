@@ -500,7 +500,7 @@ export class BrowserHost {
 		const tasks = [...this.#profiles.values()].filter(
 			(p) =>
 				p.kind === "task" &&
-				[...p.tabs].some((id) => this.#tabs.get(id)?.session === session),
+				[...p.tabs].some((id) => this.hasTab(session, id, owner)),
 		);
 		const named = this.library
 			.environments(owner)
@@ -606,8 +606,14 @@ export class BrowserHost {
 
 	#exits = 0;
 	#timer?: ReturnType<typeof setInterval>;
-	beginRun(session: string, taskId: string, worker: string, run: string) {
-		this.#runs.begin(session, taskId, worker, run);
+	beginRun(
+		session: string,
+		taskId: string,
+		worker: string,
+		run: string,
+		person?: string,
+	) {
+		this.#runs.begin(session, taskId, worker, run, person);
 	}
 	finishRun(session: string, taskId: string, worker: string, run: string) {
 		this.#runs.finish({ session, taskId, worker, run });
@@ -615,8 +621,8 @@ export class BrowserHost {
 	endWorker(session: string, worker: string) {
 		this.#runs.endWorker(session, worker);
 	}
-	checkRun(session: string, taskId: string, run: string) {
-		this.#runs.check(session, taskId, run);
+	checkRun(session: string, taskId: string, run: string, person?: string) {
+		this.#runs.check(session, taskId, run, person);
 	}
 	// Revoke synchronously, before waiting for Chromium. A profile can contain
 	// personal tabs belonging to other sessions; never stop it as a whole here.
@@ -761,7 +767,10 @@ export class BrowserHost {
 			tab !== undefined &&
 			tab.session === session &&
 			!tab.closed &&
-			(tab.profile.kind === "task" || tab.ownerId === owner)
+			(tab.profile.kind === "task"
+				? tab.creatorRun?.person === undefined ||
+					tab.creatorRun.person === owner
+				: tab.ownerId === owner)
 		);
 	}
 

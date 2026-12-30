@@ -20,7 +20,17 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { Discover, Discoveries } from "../bot-work.ts";
 import { type BotId, Bots, MAIN, mainBot, starters, visibleBot } from "../bots.ts";
-import { newWork, PersonalDispatch, planWork, RunDispatch, StartDispatch, WorkItem } from "../dispatch.ts";
+import {
+	advance,
+	control,
+	newWork,
+	PersonalDispatch,
+	planWork,
+	RunDispatch,
+	retryable,
+	StartDispatch,
+	WorkItem,
+} from "../dispatch.ts";
 import { stepRequest } from "../dispatch-worker.ts";
 import { Discussion } from "../room.ts";
 import { RoomStore } from "../room-store.ts";
@@ -892,4 +902,40 @@ it("按角色选择翻译和校对，后者只拿到已完成的译文，不多�
 	} finally {
 		await h.close(context);
 	}
+});
+
+it("派工操作开始后丢失回执，跨中断或失败均不重放，已确认完成的步骤仍可保留", () => {
+	const steps = planWork(independent, [mainBot, ...starters].map(visibleBot), "personal");
+	const job = newWork(
+		{
+			id: "group",
+			mode: "reply",
+			owner: ids.person("lin"),
+			question: independent,
+			entry: 0,
+			answer: "r",
+			targets: [],
+		},
+		steps,
+	);
+	const run = { runner: "one", attempt: 1 };
+	const claimed = advance(job, { ...run, event: { kind: "claim" } })!;
+	const started = advance(claimed, { ...run, event: { kind: "start", index: 0 } })!;
+	const issued = advance(started, { ...run, event: { kind: "effect", index: 0 } })!;
+	const retry = { id: job.id, attempt: 1, action: "retry" } as const;
+	const lost = advance(issued, { ...run, event: { kind: "result", index: 0, text: "" } })!;
+	for (const terminal of [
+		advance(issued, { ...run, event: { kind: "interrupted" } })!,
+		advance(lost, { ...run, event: { kind: "finish", text: "" } })!,
+	]) {
+		assert.equal(retryable(terminal), false);
+		assert.equal(control(terminal, retry), undefined);
+	}
+	const saved = advance(issued, { ...run, event: { kind: "result", index: 0, text: "已保存" } })!;
+	const restart = control(advance(saved, { ...run, event: { kind: "interrupted" } })!, retry)!;
+	assert.deepEqual(
+		restart.steps.map((s) => s.state),
+		["done", "waiting"],
+	);
+	assert.equal(advance(restart, { ...run, event: { kind: "effect", index: 0 } }), undefined);
 });

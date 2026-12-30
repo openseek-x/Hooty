@@ -30,7 +30,8 @@ const stepFields = {
 	state: oneOf("waiting", "running", "done", "failed", "stopped"),
 	output: content,
 };
-const step = obj({ ...stepFields, task: opt(content) });
+const stepV2 = obj({ ...stepFields, task: opt(content) });
+const step = obj({ ...stepFields, task: opt(content), pendingEffect: opt(bool()) });
 export type Step = Static<typeof step>;
 const fields = {
 	id,
@@ -53,6 +54,7 @@ const assignment = {
 	runner: str(),
 };
 export const AssignmentV1 = obj({ ...fields, steps: arr(obj(stepFields)), ...assignment });
+export const AssignmentV2 = obj({ ...fields, steps: arr(stepV2), ...assignment, reminder: opt(str()) });
 export const Assignment = obj({ ...fields, ...assignment, reminder: opt(str()) });
 export type Assignment = Static<typeof Assignment>;
 export const WorkKey = obj({ session: SessionId, id });
@@ -66,6 +68,7 @@ export const Update = obj({
 	event: union([
 		obj({ kind: oneOf("claim", "cancelling", "stop", "discard", "interrupted") }),
 		obj({ kind: oneOf("start"), index: int() }),
+		obj({ kind: oneOf("effect"), index: int({ min: -1 }) }),
 		obj({ kind: oneOf("result"), index: int(), text: content }),
 		obj({ kind: oneOf("pick", "finish", "solo"), text: content }),
 	]),
@@ -73,7 +76,7 @@ export const Update = obj({
 export type Update = Static<typeof Update>;
 const maybe = union([Assignment, nul()]);
 export const WorkItem = hooty.remote("dispatch-item", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId, id },
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId, thing: ThingId, group: bool(), owner: PersonId, people: arr(PersonId) }),
@@ -81,7 +84,7 @@ export const WorkItem = hooty.remote("dispatch-item", {
 	methods: { act: method(Action) },
 });
 export const PersonalDispatch = hooty.remote("personal-dispatch", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -101,7 +104,7 @@ export const PersonalDispatch = hooty.remote("personal-dispatch", {
 	},
 });
 export const RunDispatch = hooty.remote("run-dispatch", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId, id },
 	hostAddress: () => Server(),
 	admission: obj({ owner: PersonId, people: arr(PersonId), group: bool(), thing: ThingId }),
@@ -222,7 +225,8 @@ export function progress({ id, state, attempt, choice, summary, steps }: Assignm
 	return { id, state, attempt, choice, summary, steps };
 }
 export const active = (job: Progress) => job.state === "running" || job.state === "queued";
-export const retryable = (job: Progress) => job.state === "failed" || job.state === "partial";
+export const needsCheck = (job: Progress) => !active(job) && job.steps.some((s) => s.pendingEffect);
+export const retryable = (job: Progress) => !needsCheck(job) && (job.state === "failed" || job.state === "partial");
 export function control(job: Assignment, action: Static<typeof Action>): Assignment | undefined {
 	if (job.attempt !== action.attempt || job.id !== action.id) return;
 	if (action.action === "stop") {
@@ -259,6 +263,19 @@ export function advance(job: Assignment, { runner, attempt, event }: Update): As
 		return { ...job, state: steps.some((s) => s.state === "done") ? "partial" : "failed", steps };
 	}
 	if (job.state !== "running") return;
+	// 派出可能产生副作用的调用前，在原任务内提交标记。明确取得结果才清除。
+	if (event.kind === "effect") {
+		const solo = event.index === -1;
+		const index = solo ? 0 : event.index;
+		if (job.mode !== "reply" || !job.steps[index]) return;
+		if (
+			solo
+				? job.attempt !== 1 || job.steps.some((s) => s.state !== "waiting")
+				: job.steps[index]!.state !== "running"
+		)
+			return;
+		return { ...job, steps: job.steps.map((s, i) => (i === index ? { ...s, pendingEffect: true } : s)) };
+	}
 	if (event.kind === "solo") {
 		if (job.mode !== "reply" || job.attempt !== 1 || job.steps.some((s) => s.state !== "waiting")) return;
 		return event.text
@@ -274,6 +291,7 @@ export function advance(job: Assignment, { runner, attempt, event }: Update): As
 			event.kind === "start"
 				? { ...s, state: "running" }
 				: { ...s, state: event.text ? "done" : "failed", output: event.text };
+		if (next.state === "done") delete next.pendingEffect;
 		return { ...job, steps: job.steps.map((item, i) => (event.index === i ? next : item)) };
 	}
 	if (event.kind === "pick") {

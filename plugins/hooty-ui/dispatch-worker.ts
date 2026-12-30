@@ -1,9 +1,8 @@
-// 个人任务经当前会话已授权的子 Agent 工具执行。群内只发隔离的纯文字请求，不能把群资料写到普通会话读者可见的子对话。
+// 个人任务经当前会话已授权的子 Agent 工具执行。群内使用独立的模型请求，不能把群资料写到普通会话读者可见的子对话。
 import {
 	allow,
 	type Context,
 	constant,
-	createLanguage,
 	deny,
 	type FacetHost,
 	type NativeWatchable,
@@ -31,7 +30,9 @@ import {
 	type ToolTaskResult,
 } from "@earendil-works/pi-roam/v1/worker";
 import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { botModelOptions } from "./bot-model.ts";
+import { botMessages, botModelOptions } from "./bot-model.ts";
+import { parentKey } from "./bot-policy.ts";
+import { groupAnswer } from "./bot-tools.ts";
 import { outstanding, PAPER_LIMIT } from "./bot-work.ts";
 import type { Participant } from "./bots.ts";
 import {
@@ -47,7 +48,6 @@ import {
 	type Step,
 	type Update,
 } from "./dispatch.ts";
-import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 
 type Sources = {
@@ -79,7 +79,9 @@ export function stepRequest(job: Assignment, step: Step) {
 				? "Write concrete steps for the selected alternative only."
 				: "Prepare the requested checklist and schedule independently.";
 	return [
-		note,
+		job.mode === "reply"
+			? "Use tools only for the explicitly assigned work. Do not delegate or change the audience."
+			: note,
 		goal,
 		JSON.stringify({
 			role: step.bot.role,
@@ -115,16 +117,7 @@ function integration(job: Assignment) {
 
 // 工作进程没有页面语言。按交办原文选用插件文案，状态不引用模型输出。
 function dispatchNotice(question: string, job: Assignment | null) {
-	const locale = /[開場選驟計劃準備單點擇]/u.test(question)
-		? "zh-Hant"
-		: /\p{Script=Han}/u.test(question)
-			? "zh-Hans"
-			: "en";
-	const t = messages.in(
-		createLanguage(locale, { catalogs: new Map(), own: new Map(), locales: [] }, (report) => {
-			throw new Error(`hooty: ${report.kind}`);
-		}),
-	);
+	const t = botMessages(question);
 	if (!job || job.state === "stopped" || job.state === "withdrawn")
 		return { notice: t("dispatchStopped"), prompt: "Stop work on this request. Do not delegate or use tools." };
 	const done = job.steps.filter((s) => s.state === "done").length;
@@ -143,7 +136,8 @@ async function spawn(api: Engine, sources: Sources, job: Assignment, i: number, 
 	const { settings } = sources;
 	const step = job.steps[i]!;
 	const key = String(i);
-	const parentCallId = `hooty-${job.id}-${job.attempt}`;
+	const parentCallId = `hooty-${job.id}-${job.attempt}-${i}`;
+	await api.memo(parentKey(parentCallId), { kind: "dispatch", job: job.id, attempt: job.attempt, step: i }, context);
 	const name = childName(job, i);
 	const parent = api.taskId;
 	let task: TaskId<ToolTaskResult> | undefined;
@@ -325,11 +319,22 @@ async function execute(session: SessionId, sources: Sources, input: Attempt, api
 					job.attempt === 1 &&
 					job.steps.every((s) => s.state === "waiting")
 				) {
-					const text = await run(
-						(limit) =>
-							model(api, `As Hooty, answer this question on your own.\n${job.question}`, limit, context, "solo"),
-						true,
-					);
+					// 原群直接回答也要核验原发言。标记已发出的请求，恢复时不重放工具。
+					const text = await run(async (limit) => {
+						if (await api.memo<boolean>("solo", context)) return "";
+						await api.memo("solo", true, context);
+						return groupAnswer(
+							session,
+							{ kind: "dispatch", job: job.id, attempt: job.attempt, step: -1 },
+							api,
+							{
+								systemPrompt: "As Hooty, answer this question on your own.",
+								messages: [{ role: "user", content: job.question, timestamp: api.now() }],
+							},
+							limit,
+							context,
+						);
+					}, true);
 					if (!signal.aborted && (await change({ kind: "solo", text }))) return;
 					await change({ kind: "stop" });
 				} else await change({ kind: "discard" });
@@ -346,7 +351,20 @@ async function execute(session: SessionId, sources: Sources, input: Attempt, api
 						: await run((limit) =>
 								individual(current.mode)
 									? spawn(api, sources, current, index, limit, context)
-									: model(api, stepRequest(current, step), limit, context),
+									: current.mode === "reply"
+										? groupAnswer(
+												session,
+												{ kind: "dispatch", job: current.id, attempt: current.attempt, step: index },
+												api,
+												{
+													messages: [
+														{ role: "user", content: stepRequest(current, step), timestamp: api.now() },
+													],
+												},
+												limit,
+												context,
+											)
+										: model(api, stepRequest(current, step), limit, context),
 							);
 				if (signal.aborted) return null;
 				return change({ kind: "result", index, text });

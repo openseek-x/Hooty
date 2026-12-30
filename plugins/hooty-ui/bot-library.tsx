@@ -394,6 +394,23 @@ function Directory({ library, bots, at }: { library: Library; bots: Bot[]; at: "
 	const { busy, open, error } = useOpen(library);
 	const { byBot, error: inboxError } = usePending();
 	const rail = at === "rail";
+	if (!library.hold.data.personal)
+		return (
+			<section className={rail ? s.rail : s.manage} data-bot-list={at}>
+				<Button
+					density="compact"
+					hierarchy="tertiary"
+					iconStart={<GroupIcon />}
+					data-bot-group=""
+					onClick={() => sheet.open("room")}
+				>
+					{t("botGroup")}
+				</Button>
+				{!rail && <RowNote>{t("botPersonalDevice")}</RowNote>}
+				<RoomList at={at} />
+				{sheet.isOpen("room") && <NewRoom library={library} bots={bots.map(visibleBot)} close={sheet.close} />}
+			</section>
+		);
 	const shown = rail && !all ? bots.filter((item, index) => index < 4 || byBot.has(item.bot)) : bots;
 	return (
 		<section aria-label={t("botSettings")} className={rail ? s.rail : s.manage} data-bot-list={at}>
@@ -536,7 +553,13 @@ export function MobileBots() {
 	const { t } = useMessages(messages);
 	return (
 		<LibraryView withoutWorkspace={<RowNote>{t("mobileNoAccess")}</RowNote>}>
-			{(library, bots) => <MobileBotList library={library} bots={bots} />}
+			{(library, bots) =>
+				library.hold.data.personal ? (
+					<MobileBotList library={library} bots={bots} />
+				) : (
+					<RowNote>{t("botPersonalDevice")}</RowNote>
+				)
+			}
 		</LibraryView>
 	);
 }

@@ -46,7 +46,8 @@ it("个人资料按人隔离，重名和过期编辑在写事务中拒绝", asyn
 		await as(guest, async (other) => {
 			const own = await other.get(Bots, {});
 			assert.deepEqual((await until(own.profiles, () => true, other)).rows, []);
-			await assert.rejects(own.save(renamed, other), { code: "invalid" });
+			await assert.rejects(own.save(edit, other), { code: "forbidden" });
+			await assert.rejects(own.save(renamed, other), { code: "forbidden" });
 			await assert.rejects(own.start({ bot: MAIN, kind: "home", model: null }, other), { code: "forbidden" });
 		});
 	});
@@ -168,4 +169,27 @@ it("两个页面同时创建同名 Bot 时只有一份个人资料", async (t) =
 		const own = await ctx.get(Bots, {});
 		assert.equal((await until(own.profiles, () => true, ctx)).rows.length, 1);
 	});
+});
+
+it("专用共享机与用途未声明的实例保留群内 Bot，机主也不能新建个人 Bot", async (t) => {
+	const before = process.env.HOOTY_INSTANCE_PURPOSE;
+	t.after(() => {
+		if (before === undefined) delete process.env.HOOTY_INSTANCE_PURPOSE;
+		else process.env.HOOTY_INSTANCE_PURPOSE = before;
+	});
+	for (const purpose of ["shared", ""]) {
+		process.env.HOOTY_INSTANCE_PURPOSE = purpose;
+		const { server, me, as } = await setup();
+		t.after(() => server.close(context));
+		await as(me, async (ctx) => {
+			const bots = await ctx.get(Bots, {});
+			await assert.rejects(bots.save({ profile: { ...blank, name: "私人" }, revision: 0 }, ctx), {
+				code: "forbidden",
+			});
+			await assert.rejects(bots.start({ bot: MAIN, kind: "topic", model: null }, ctx), { code: "forbidden" });
+			const room = await bots.createRoom({ name: "协作", bots: [MAIN], model: null }, ctx);
+			const control = await ctx.get(SessionBot, room);
+			assert.equal((await until(control.chat, () => true, ctx)).group, true);
+		});
+	}
 });

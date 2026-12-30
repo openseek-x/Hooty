@@ -138,10 +138,9 @@ export function serveDispatch(host: FacetHost<PiRoamPrincipal>) {
 			const room = group ? self.liveQuery(store.rooms.one, { session }, { first: 1 }) : constant({ rows: [] });
 			const sender = self.get(Reads, { session, person: owner }).send;
 			const readers = ids.length ? readablePeople(self, session, ids) : constant([]);
-			const original =
-				group && ids.length
-					? self.liveQuery(store.lines.one, { session, id }, { first: 1 })
-					: constant({ rows: [] });
+			const original = group
+				? self.liveQuery(store.lines.one, { session, id }, { first: 1 })
+				: constant({ rows: [] });
 			const view = self.derive(
 				[source, viewer, scope, room, sender, readers, original],
 				([{ rows }, rights, list, current, author, people, posts]) => {
@@ -223,10 +222,9 @@ export function serveDispatch(host: FacetHost<PiRoamPrincipal>) {
 			const audience = self.get(ShareList, { workspace: session, thing }).list;
 			// 原群其他成员也可能中途改成相同的名字。仅在存在点名时跟随本群可读名单。
 			const readers = ids.length ? readablePeople(self, session, ids) : constant([]);
-			const original =
-				group && ids.length
-					? self.liveQuery(store.lines.one, { session, id }, { first: 1 })
-					: constant({ rows: [] });
+			const original = group
+				? self.liveQuery(store.lines.one, { session, id }, { first: 1 })
+				: constant({ rows: [] });
 			const permitted = self.derive(
 				[source, here, sender, agent, audience, readers, original],
 				([{ rows }, rooms, user, ai, list, people, posts]) => {
@@ -249,6 +247,8 @@ export function serveDispatch(host: FacetHost<PiRoamPrincipal>) {
 					return (
 						!!room &&
 						room.people.includes(owner) &&
+						(job.mode === "suggestion" ||
+							(posts.rows[0]?.kind === "post" && posts.rows[0].author.person === owner)) &&
 						sameRecipients(
 							{ people, bots: room.bots },
 							job,
@@ -272,6 +272,7 @@ export function serveDispatch(host: FacetHost<PiRoamPrincipal>) {
 							(!!people && !!original && sameRecipients({ people, bots: sharedBots }, original))) &&
 						(spawn ||
 							change.event.kind === "solo" ||
+							(change.event.kind === "effect" && change.event.index === -1) ||
 							change.event.kind === "claim" ||
 							change.event.kind === "stop");
 					const job = await store.change(

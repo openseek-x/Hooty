@@ -12,12 +12,13 @@ import {
 	until,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, inputScope } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type CommitObservation,
 	type ConversationId,
 	type HookApi,
 	InboxDoc,
+	type InboxState,
 	LiveDoc,
 	type SubmissionId,
 	type TaskId,
@@ -37,7 +38,7 @@ import { SessionBrief } from "./bots.ts";
 import { CliReports, CliTurn, type Snapshot, type Turn } from "./cli-turn.ts";
 import { hooty } from "./plugin.ts";
 
-const prefix = "hooty-cli:";
+export const prefix = "hooty-cli:";
 const request = (ticket: string) => prefix + ticket;
 export async function requestedTicket(open: OpenHarness | undefined, api: HookApi, ctx: Context) {
 	if (!open) return;
@@ -132,7 +133,10 @@ function progress(host: FacetHost<PiRoamPrincipal>) {
 		const active = new Set<string>();
 		const queued = new Set<string>();
 		const isolated = self.writable(true);
-		// 仅在队列里有 CLI 交办时分轮，普通对话沿用宿主的合并设置。
+		const pending = new Set<ConversationId>();
+		const scoped = (state: InboxState) =>
+			state.items.some((item) => item.mode !== "write" && item.entry && inputScope(item.entry) !== undefined);
+		// 仅在队列里有 Bot 或 CLI 交办时分轮，普通对话沿用宿主的合并设置。
 		self.contribute(
 			HarnessSettings,
 			self.derive(
@@ -148,6 +152,7 @@ function progress(host: FacetHost<PiRoamPrincipal>) {
 			function attach() {
 				observation?.detach();
 				queued.clear();
+				pending.clear();
 				active.clear();
 				isolated.set(true);
 				load = true;
@@ -155,6 +160,17 @@ function progress(host: FacetHost<PiRoamPrincipal>) {
 					advance({ changes }) {
 						let sync = false;
 						for (const change of changes) {
+							if (
+								change.type === "document" &&
+								change.record.kind === InboxDoc.definition.kind &&
+								change.conversationId !== undefined
+							) {
+								// InboxDoc 的文档类型由 definition.kind 唯一确定。
+								if (change.kind === "change" && scoped(change.value as InboxState))
+									pending.add(change.conversationId);
+								else pending.delete(change.conversationId);
+								isolated.set(load || pending.size > 0 || queued.size > 0);
+							}
 							if (
 								change.type === "submission" &&
 								change.value.type === "input" &&
@@ -178,7 +194,7 @@ function progress(host: FacetHost<PiRoamPrincipal>) {
 							}
 						}
 						if (sync) {
-							isolated.set(load || queued.size > 0);
+							isolated.set(load || pending.size > 0 || queued.size > 0);
 							refresh();
 						}
 					},
@@ -239,7 +255,9 @@ function progress(host: FacetHost<PiRoamPrincipal>) {
 			if (load) {
 				const inbox = await open.durable.commit(async (tx) => {
 					const found: string[] = [];
-					for (const item of (await tx.doc(InboxDoc, id)).items) {
+					const state = await tx.doc(InboxDoc, id);
+					if (scoped(state)) pending.add(id);
+					for (const item of state.items) {
 						const input = await tx.submission(item.id);
 						if (input?.requestId?.startsWith(prefix)) found.push(input.requestId.slice(prefix.length));
 					}
@@ -247,7 +265,7 @@ function progress(host: FacetHost<PiRoamPrincipal>) {
 				}, ctx);
 				for (const ticket of inbox) queued.add(ticket);
 				load = false;
-				isolated.set(queued.size > 0);
+				isolated.set(pending.size > 0 || queued.size > 0);
 			}
 			if (queued.size && !now.ended) await continueQueue(open, id, ctx);
 		});

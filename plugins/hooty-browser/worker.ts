@@ -1,4 +1,5 @@
 import {
+	type Context,
 	contribute,
 	defineFacet,
 	uuidv7,
@@ -6,10 +7,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	type ConversationId,
 	chord,
 	defineExtension,
 	GenerationTask,
 	hook,
+	toolActor,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -34,47 +37,83 @@ export default defineFacet((host, self) => {
 		const params = { session, worker };
 		// Release of the worker's reference is a second end signal if a worker dies between hooks.
 		self.get(BrowserRuns, params);
-		const runs = new Map<string, string>();
+		const runs = new Map<string, { run: string; opening: Promise<void> }>();
+		function key(id: string, context: Context) {
+			const actor = toolActor(context);
+			return actor ? JSON.stringify([id, actor.person, actor.request]) : id;
+		}
+		async function begin(id: ConversationId, context: Context) {
+			const taskId = conversationKey(id);
+			const person = toolActor(context)?.person;
+			const name = key(taskId, context);
+			const previous = runs.get(name);
+			if (previous) {
+				await previous.opening;
+				return;
+			}
+			const run = String(uuidv7());
+			const open = async () => {
+				await chord(
+					async (ctx) =>
+						(await ctx.get(BrowserRuns, params)).begin(
+							{ taskId, run, person },
+							ctx,
+						),
+					withAbortSignal(AbortSignal.timeout(2500), context),
+				);
+			};
+			const opening = open();
+			runs.set(name, { run, opening });
+			try {
+				await opening;
+			} catch (error) {
+				runs.delete(name);
+				throw error;
+			}
+			return async (finishing: Context = context) => {
+				runs.delete(name);
+				try {
+					await chord(
+						async (ctx) =>
+							(await ctx.get(BrowserRuns, params)).finish(
+								{ taskId, run, person },
+								ctx,
+							),
+						withAbortSignal(AbortSignal.timeout(2500), finishing),
+					);
+				} catch {
+					// 断开的工作进程由引用释放和会话时限收回授权。
+				}
+			};
+		}
+		const active = new Map<
+			ConversationId,
+			Set<(context: Context) => Promise<void>>
+		>();
+		async function generation(id: ConversationId, context: Context) {
+			const close = await begin(id, context);
+			if (!close) return;
+			const entries = active.get(id) ?? new Set();
+			entries.add(close);
+			active.set(id, entries);
+		}
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: browserPlugin.id("lifetime"),
 				hooks: [
 					hook(GenerationTask, {
 						async beforeRequest(_request, api, context) {
-							const taskId = conversationKey(api.conversationId);
-							if (runs.has(taskId)) return;
-							const run = String(uuidv7());
-							runs.set(taskId, run);
 							try {
-								await chord(
-									async (ctx) =>
-										(await ctx.get(BrowserRuns, params)).begin(
-											{ taskId, run },
-											ctx,
-										),
-									withAbortSignal(AbortSignal.timeout(2500), context),
-								);
+								await generation(api.conversationId, context);
 							} catch {
-								/* An unavailable browser must not prevent a model request. Tools fail closed on the server. */
+								// 浏览器离线不影响模型回答，工具仍由服务端拒绝。
 							}
 						},
 						async onRunEnd(_end, api, context) {
-							const taskId = conversationKey(api.conversationId),
-								run = runs.get(taskId);
-							runs.delete(taskId);
-							if (!run) return;
-							try {
-								await chord(
-									async (ctx) =>
-										(await ctx.get(BrowserRuns, params)).finish(
-											{ taskId, run },
-											ctx,
-										),
-									withAbortSignal(AbortSignal.timeout(2500), context),
-								);
-							} catch {
-								/* A disconnected worker is also revoked on release, and every grant has an independent deadline. */
-							}
+							const entries = active.get(api.conversationId);
+							active.delete(api.conversationId);
+							if (entries)
+								await Promise.all([...entries].map((close) => close(context)));
 						},
 					}),
 				],
@@ -83,11 +122,19 @@ export default defineFacet((host, self) => {
 		switchedTools(
 			self,
 			BrowserToolsKind,
-			browserTools((taskId) => {
-				const run = runs.get(taskId);
+			browserTools((taskId, context) => {
+				const run = runs.get(key(taskId, context))?.run;
 				if (!run) throw new Error("browser: task has ended");
-				return { session, run };
-			}),
+				return { session, run, person: toolActor(context)?.person ?? "" };
+			}).map((tool) => ({
+				...tool,
+				openRun: begin,
+				async execute(args, api, context) {
+					if (toolActor(context)?.request === "chat")
+						await generation(api.conversationId, context);
+					return tool.execute(args, api, context);
+				},
+			})),
 		);
 	});
 });

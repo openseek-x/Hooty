@@ -15,6 +15,7 @@ import {
 	conversationKey,
 } from "@earendil-works/pi-roam/v1/harness";
 import {
+	type ConversationId,
 	chord,
 	defineExtension,
 	GenerationTask,
@@ -90,34 +91,41 @@ export default defineFacet((host, self) => {
 			ConversationKey,
 			{ run: string; opening?: Promise<void> }
 		>();
+		async function begin(id: ConversationId, context: Context) {
+			const conversation = conversationKey(id);
+			if (conversation !== main || runs.has(conversation)) return;
+			runs.set(conversation, { run: String(uuidv7()) });
+			return async () => finish(id, context);
+		}
+		async function finish(id: ConversationId, context: Context) {
+			const conversation = conversationKey(id);
+			const entry = runs.get(conversation);
+			runs.delete(conversation);
+			if (!entry?.opening) return;
+			try {
+				await chord(
+					async (ctx) =>
+						(await ctx.get(WorkerDesk, params)).finish(
+							{ conversation, run: entry.run },
+							ctx,
+						),
+					withAbortSignal(AbortSignal.timeout(2500), context),
+				);
+			} catch {
+				// 服务端随引用释放收回尚未结束的操作。
+			}
+		}
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: computer.id("lifetime"),
 				sections: [macSection(hosted)],
 				hooks: [
 					hook(GenerationTask, {
-						async beforeRequest(_, api) {
-							const id = conversationKey(api.conversationId);
-							if (id === main && !runs.has(id))
-								runs.set(id, { run: String(uuidv7()) });
+						async beforeRequest(_, api, context) {
+							await begin(api.conversationId, context);
 						},
 						async onRunEnd(_, api, context) {
-							const conversation = conversationKey(api.conversationId),
-								entry = runs.get(conversation);
-							runs.delete(conversation);
-							if (!entry?.opening) return;
-							try {
-								await chord(
-									async (ctx) =>
-										(await ctx.get(WorkerDesk, params)).finish(
-											{ conversation, run: entry.run },
-											ctx,
-										),
-									withAbortSignal(AbortSignal.timeout(2500), context),
-								);
-							} catch {
-								/* Reference disposal also revokes outstanding work. */
-							}
+							await finish(api.conversationId, context);
 						},
 					}),
 				],
@@ -193,7 +201,7 @@ export default defineFacet((host, self) => {
 					"Start with open(app, reason): app is the English bundle name (TextEdit, Notes, Reminders, Calendar), reason is one plain sentence for the person. The Mac asks the person once per app; that permission lasts until Hooty quits. apps(kind) lists editors for a file type when no app was named.",
 					"open returns the window ids and the main window's screen and snapshot, so act right away. windows lists windows again. read returns screen, an indented outline where [n] is the ref and {...} lists what that control accepts, plus a snapshot. act uses that window, snapshot and ref, then returns the new screen and snapshot, so a separate read is rarely needed. A snapshot works once; never reuse old refs.",
 					"Work in few round trips. In Code Mode write one script for a run of predictable steps: find the ref in the returned screen text, act, check status, continue with the new snapshot, and return only the lines you need. Stop the script at the first status other than sent or verified.",
-					"Actions: setText replaces a whole field and is the best way to enter text; type inserts at the cursor; selectText selects an exact piece of a text field's content in one step, with occurrence (from 1) when it appears more than once; click by ref, or by x,y in window points only when the control has no ref; menu takes titles as shown in the app, for example [\"文件\",\"存储…\"], and with one title lists its items, no snapshot needed; key takes return, tab, escape, space, delete, arrows, home, end, pageUp, pageDown, or a character with modifiers; add times (up to 50) to press the same arrow, tab, delete, or command with = - [ ] repeatedly in one call instead of one call per press. pressed in the answer means it stopped early after that many. To save a document use menu or command-s, then work through the save panel on the next screen: before pressing its save button, check that the location popup shows the folder you want, and click it to choose another.",
+					'Actions: setText replaces a whole field and is the best way to enter text; type inserts at the cursor; selectText selects an exact piece of a text field\'s content in one step, with occurrence (from 1) when it appears more than once; click by ref, or by x,y in window points only when the control has no ref; menu takes titles as shown in the app, for example ["文件","存储…"], and with one title lists its items, no snapshot needed; key takes return, tab, escape, space, delete, arrows, home, end, pageUp, pageDown, or a character with modifiers; add times (up to 50) to press the same arrow, tab, delete, or command with = - [ ] repeatedly in one call instead of one call per press. pressed in the answer means it stopped early after that many. To save a document use menu or command-s, then work through the save panel on the next screen: before pressing its save button, check that the location popup shows the folder you want, and click it to choose another.',
 					"To format text: selectText the words, then apply the format with menu, a key such as command-b, or the format controls on the screen. For a font size, set the size control if the screen has one; otherwise repeat the app's bigger or smaller shortcut with times. Do not walk the cursor with arrow keys.",
 					"When an app shows an introduction, notice or permission dialog that is not part of the task, choose the button that declines or postpones if there is one. Always tell the person in the final reply which dialogs appeared and what you chose.",
 					"verified means the change was read back. sent means it was delivered but not confirmed: check the returned screen before continuing and never repeat it blindly. unknown means it may or may not have happened: read first. Report success only from what the final screen shows.",
@@ -348,7 +356,9 @@ export default defineFacet((host, self) => {
 		switchedTools(
 			self,
 			ComputerTools,
-			definitions.filter((tool) => available.has(tool.name)),
+			definitions
+				.filter((tool) => available.has(tool.name))
+				.map((tool) => ({ ...tool, openRun: begin })),
 		);
 	});
 });

@@ -54,10 +54,11 @@ import Testing
 		let env = piRoamEnvironment(
 			[
 				"HOOTY_MODEL_CATALOG": "https://example.org", "PI_ROAM_MODEL_CATALOG": "https://example.net",
-				"HOOTY_HAND_OVER": "invalid", "HOOTY_APP_VERSION": "old",
+				"HOOTY_HAND_OVER": "invalid", "HOOTY_APP_VERSION": "old", "HOOTY_INSTANCE_PURPOSE": "shared",
 			], home: home)
 		#expect(env["PI_ROAM_MODEL_CATALOG"] == "https://example.org")
 		#expect(env["PI_ROAM_HAND_OVER"] == nil)
+		#expect(env["HOOTY_INSTANCE_PURPOSE"] == "personal")
 		#expect(env["HOOTY_APP_VERSION"] == nil)
 	}
 }

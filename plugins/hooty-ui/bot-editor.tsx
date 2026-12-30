@@ -20,7 +20,7 @@ import { BotFace, FacePicker } from "./bot-face.tsx";
 import { approaches, type Bot, Bots, blank, catalog, coach, ideas, nameProblem, type Profile, plan } from "./bots.ts";
 import { messages } from "./messages.ts";
 
-const list = ["profiles"] as const;
+const list = ["profiles", "personal"] as const;
 const info = ["info"] as const;
 export type Library = { hold: Held<typeof Bots, typeof list>; workspace: WorkspaceId };
 export function LibraryView({
@@ -40,7 +40,7 @@ export function LibraryView({
 	if (hold.kind === "unavailable") return <ErrorLine text={hold.why} />;
 	return children(
 		{ hold: hold.held, workspace: place.held.data.info.workspace },
-		catalog(hold.held.data.profiles.rows),
+		catalog(hold.held.data.personal ? hold.held.data.profiles.rows : []),
 	);
 }
 

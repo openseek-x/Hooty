@@ -9,6 +9,7 @@ export type Run = {
 	worker: string;
 	run: string;
 	profile: string;
+	person?: string;
 	expires: number;
 };
 export const GRANT_MS = 15 * 60_000;
@@ -21,7 +22,13 @@ export class Runs {
 	current(session: string, taskId: string) {
 		return this.#active.get(`${session}:${taskId}`);
 	}
-	begin(session: string, taskId: string, worker: string, run: string) {
+	begin(
+		session: string,
+		taskId: string,
+		worker: string,
+		run: string,
+		person?: string,
+	) {
 		const previous = this.current(session, taskId);
 		if (previous) {
 			if (previous.worker === worker && previous.run === run) return;
@@ -33,12 +40,18 @@ export class Runs {
 			worker,
 			run,
 			profile: randomUUID(),
+			person,
 			expires: Date.now() + 60 * 60_000,
 		});
 	}
-	check(session: string, taskId: string, run: string) {
+	check(session: string, taskId: string, run: string, person?: string) {
 		const active = this.current(session, taskId);
-		if (!active || active.run !== run || Date.now() >= active.expires)
+		if (
+			!active ||
+			active.run !== run ||
+			active.person !== person ||
+			Date.now() >= active.expires
+		)
 			throw forbidden("browser: task is no longer active");
 	}
 	finish({

@@ -489,6 +489,41 @@ it(
 );
 
 it(
+	"同一会话的两人并发使用独立浏览器，不能复用对方或普通会话的控制权",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "hooty-actors-"));
+		const host = new BrowserHost(dir, { set() {} });
+		host.start();
+		t.after(async () => {
+			await host.dispose();
+			await rm(dir, { recursive: true, force: true });
+		});
+		const run = async (person: string) => {
+			const key = `bot-1-${person}`;
+			host.beginRun("s", key, "worker", person, person);
+			return host.agentOpen("s", key, "https://task.invalid/");
+		};
+		const [a, b] = await Promise.all([run("a"), run("b")]);
+		assert.throws(() => host.checkRun("s", "bot-1-a", "a", "b"));
+		assert.deepEqual(host.agentList("s", "1"), []);
+		assert.deepEqual(
+			host.agentList("s", "bot-1-a").map((v) => v.tab),
+			[a.tab],
+		);
+		assert.deepEqual(
+			host.tabsOf("s", "b").map((v) => v.tab),
+			[b.tab],
+		);
+		assert.deepEqual(host.tabsOf("s", "other"), []);
+		await assert.rejects(host.agentRead("s", "bot-1-a", b.tab, 400));
+		host.finishRun("s", "bot-1-a", "worker", "a");
+		assert.deepEqual(host.agentList("s", "bot-1-a"), []);
+		assert.equal(host.agentList("s", "bot-1-b").length, 1);
+	},
+);
+
+it(
 	"ending a session during task profile startup cannot publish a late tab",
 	{ skip: BROWSER_SKIP },
 	async (t) => {

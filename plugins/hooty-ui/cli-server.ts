@@ -19,6 +19,7 @@ import {
 import { hashToken, ServerCommands, ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { personalInstance, requirePersonal } from "./bot-instance.ts";
 import { BotStore } from "./bot-store.ts";
 import { type BotId, catalog, MAIN, SessionBot, visibleBot } from "./bots.ts";
 import { type Command, Failure, fail, parseCommand, parseProfile } from "./cli.ts";
@@ -39,6 +40,7 @@ async function info({ ctx }: Caller, session: SessionId) {
 	return until(room.info, () => true, ctx);
 }
 async function personal({ server, ctx, person }: Caller) {
+	if (!(await personalInstance(server, person))) return [];
 	const store = await server.get(BotStore, {});
 	const all = [];
 	for await (const profile of rows(store.profiles.mine, { person }, ctx)) all.push(profile);
@@ -87,6 +89,7 @@ async function read(c: Caller, r: Exclude<Command, Write>): Promise<JsonValue> {
 }
 async function write(c: Caller, r: Write): Promise<JsonValue> {
 	const { server, ctx, person, name } = c;
+	if (r.op === "bot create" || "new" in r) await requirePersonal(server, person);
 	const receipts = await server.get(CliStore, {});
 	const request = r.requestId;
 	const bot = (r.op === "bot run" ? (r.bot ?? MAIN) : "") as BotId;
@@ -174,7 +177,10 @@ async function write(c: Caller, r: Write): Promise<JsonValue> {
 	if ((await until(sessionBot.discussion, () => true, ctx)) !== "none") fail("forbidden");
 	const shared = await until(sessionBot.shared, () => true, ctx);
 	if (shared && !sharedBots.some((b) => b.bot === bot)) fail("invalid_bot");
-	if (!shared && bot !== MAIN && !("new" in r)) await profileOf(c, bot);
+	if (!shared && bot !== MAIN && !("new" in r)) {
+		await requirePersonal(server, person);
+		await profileOf(c, bot);
+	}
 	if (
 		!access.answer.value?.ticks.includes("send") ||
 		(!shared && bot !== MAIN && !access.answer.value.ticks.includes("configure"))

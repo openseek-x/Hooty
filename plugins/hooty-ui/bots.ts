@@ -142,11 +142,11 @@ export const RoomInput = obj({
 });
 const Opened = obj({ session: SessionId });
 export const Bots = hooty.remote("bots", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId }),
-	state: { profiles: listOf(Bot) },
+	state: { profiles: listOf(Bot), personal: bool() },
 	methods: { save: method(SaveBot, Bot), start: method(StartChat, Opened), createRoom: method(RoomInput, Opened) },
 });
 
@@ -169,12 +169,20 @@ export const SessionBot = hooty.remote("session-bot", {
 /** 只供原会话的 worker 按请求读取，页面不能从这里取得别人的个人指令。 */
 export const Participant = obj({ person: PersonId, name: str() });
 export type Participant = Static<typeof Participant>;
-export const Brief = obj({ chat: Chat, profile: union([Profile, nul()]), shared: opt(arr(Participant)) });
+export const Brief = obj({
+	bound: opt(bool()),
+	chat: Chat,
+	profile: union([Profile, nul()]),
+	shared: opt(arr(Participant)),
+});
 export type Brief = Static<typeof Brief>;
 export const SessionBrief = hooty.remote("session-brief", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	methods: { read: method(obj({ ticket: opt(str()) }), Brief), canSend: method(obj({ person: PersonId }), bool()) },
+	methods: {
+		read: method(obj({ ticket: opt(str()), person: opt(PersonId), selected: opt(BotId) }), Brief),
+		canSend: method(obj({ person: PersonId }), bool()),
+	},
 });

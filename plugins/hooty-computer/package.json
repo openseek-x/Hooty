@@ -1,7 +1,7 @@
 {
 	"name": "hooty-computer",
 	"private": true,
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"type": "module",
 	"description": "Operate supported Mac interfaces with per-app permission, native confirmation and live verification. Requires a verified Hooty desktop connection.",
 	"keywords": [

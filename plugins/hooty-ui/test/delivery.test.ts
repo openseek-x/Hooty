@@ -18,6 +18,7 @@ import { ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	callAnswer,
+	callsAnswer,
 	ids,
 	owner,
 	person,
@@ -35,7 +36,7 @@ import { Bots, MAIN, mainBot, SessionBot, SessionBrief, starters, visibleBot } f
 import { newWork, RunDispatch, StartDispatch, WorkItem } from "../dispatch.ts";
 import { hooty } from "../plugin.ts";
 import { Discussion, Generate, type LineV1 as Line, Results } from "../room.ts";
-import { AssignmentsV1, LinesV1, RoomStore, shared } from "../room-store.ts";
+import { AssignmentsV1, AssignmentsV2, LinesV1, RoomStore, shared } from "../room-store.ts";
 import { chooseThinking } from "./bot-model.ts";
 
 const plugin = join(import.meta.dirname, "..");
@@ -351,7 +352,45 @@ it("普通回复已领取，撤掉目标后回传无正文，旧答复不能再�
 		}
 	}, context);
 });
-it("模型请求工具时群任务失败，后续步骤不启动也不改交", async (t) => {
+it("派工写入后下一项失败，重启和重发均不重复追加，服务端拒绝重试", async (t) => {
+	let server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+	t.after(() => server.close(context));
+	const me = await owner(server, context);
+	const workspace = (await thingsStore(server.host, context)).pi;
+	const script = [
+		callsAnswer([
+			{ tool: "hooty__room__append", args: { text: "只写一次" } },
+			{ tool: "not_available", args: {} },
+		]),
+	];
+	const provider = await testModelProvider(server, { workspace, by: me, script }, context);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	const client = await server.client(me, context);
+	const group = await client.root(
+		async (ctx) => (await ctx.get(Bots, {})).createRoom({ ...make, model, people: [] }, ctx),
+		context,
+	);
+	const body = post("@Hooty 给读书会想三个开场，挑一个再列步骤");
+	for (const restart of [false, true]) {
+		if (restart) server = await server.restart(context);
+		await (await server.client(me, context)).root(async (ctx) => {
+			const room = await ctx.get(Discussion, group);
+			await room.send(body, ctx);
+			const id = (await until(room.thread, (q) => q.rows.length > 0, within("群任务", ctx))).rows[0]!.id;
+			const task = await ctx.get(WorkItem, { ...group, id });
+			const view = await until(task.view, (v) => v?.progress.state === "failed", within("失败任务", ctx));
+			assert.ok(view?.progress.steps.some((s) => s.pendingEffect));
+			assert.equal(view?.retry, false);
+			await assert.rejects(task.act({ id, attempt: 1, action: "retry" }, ctx), { code: "forbidden" });
+			assert.deepEqual(
+				(await until(room.paper, () => true, ctx)).rows.map((r) => r.text),
+				["只写一次"],
+			);
+		}, context);
+	}
+});
+
+it("群内派工尝试写入未对群开放的文件时失败，后续步骤不启动也不改交", async (t) => {
 	const { client, room } = await team(t, callAnswer("write", { path: "noop.txt", content: "不可写" }));
 	await client.root(async (ctx) => {
 		const group = await (await ctx.get(Bots, {})).createRoom(room, ctx);
@@ -554,103 +593,104 @@ for (const revoke of ["撤回来源", "移除执行 Bot"]) {
 	});
 }
 
-it("旧库按来源升级，跨过百行分块后能撤下延迟到达的回复和建议，不误删其他发言", async (t) => {
-	const session = ids.session(uuidv7());
-	const author = { person: ids.person("lin"), name: "小林" };
-	const source = uuidv7();
-	const previous = hooty.local("room-store", { version: 3, params: {}, members: { seed: method() } });
-	const facet = defineFacet((host) =>
-		host.serve(previous, (_params, self) => {
-			const lines = self.table(LinesV1);
-			const tasks = self.table(AssignmentsV1);
-			return {
-				seed: (ctx) =>
-					self.tx((tx) => {
-						const put = (data: Line) =>
-							tx.put(lines, {
+for (const [version, table] of [AssignmentsV1, AssignmentsV2].entries())
+	it(`旧库按来源升级，跨过百行分块后能撤下延迟到达的回复和建议，不误删其他发言 v${version + 1}`, async (t) => {
+		const session = ids.session(uuidv7());
+		const author = { person: ids.person("lin"), name: "小林" };
+		const source = uuidv7();
+		const previous = hooty.local("room-store", { version: 3, params: {}, members: { seed: method() } });
+		const facet = defineFacet((host) =>
+			host.serve(previous, (_params, self) => {
+				const lines = self.table(LinesV1);
+				const tasks = self.table(table);
+				return {
+					seed: (ctx) =>
+						self.tx((tx) => {
+							const put = (data: Line) =>
+								tx.put(lines, {
+									session,
+									id: data.id,
+									lane: shared,
+									owner: author.person,
+									request: uuidv7(),
+									data,
+								});
+							const base = { author, mentions: [] };
+							const legacy = newWork(
+								{
+									id: source,
+									entry: 0,
+									question: "旧任务",
+									mode: "reply",
+									answer: uuidv7(),
+									owner: author.person,
+									targets: [],
+								},
+								[],
+							);
+							tx.put(tasks, {
 								session,
-								id: data.id,
-								lane: shared,
-								owner: author.person,
-								request: uuidv7(),
-								data,
-							});
-						const base = { author, mentions: [] };
-						const legacy = newWork(
-							{
 								id: source,
 								entry: 0,
-								question: "旧任务",
-								mode: "reply",
-								answer: uuidv7(),
 								owner: author.person,
-								targets: [],
-							},
-							[],
-						);
-						tx.put(tasks, {
-							session,
-							id: source,
-							entry: 0,
-							owner: author.person,
-							job: { ...legacy, state: "done", summary: "旧结果" },
-						});
-						put({ ...base, id: source, kind: "post", text: "旧发言" });
-						for (let i = 0; i < 101; i++) put({ ...base, id: uuidv7(), kind: "post", text: String(i) });
-						put({
-							...base,
-							id: uuidv7(),
-							kind: "offer",
-							source,
-							bot: MAIN,
-							text: "旧建议",
-							approach: "organize",
-							state: "ready",
-						});
-						put({ ...base, id: uuidv7(), kind: "reply", source, bot: MAIN, text: "", state: "waiting" });
-						return null;
-					}, ctx),
-			};
-		}),
-	);
-	let server = await testServer({ facets: [{ name: "hooty.ui", facet }] }, context);
-	t.after(() => server.close(context));
-	await server.host.root(async (c) => (await c.get(previous, {})).seed(c), context);
-	await server.stop(context);
-	server = await testServer({ dataDir: server.dataDir, plugins: [plugin] }, context);
-	await server.host.root(async (c) => {
-		const store = await c.get(RoomStore, {});
-		const read = async () => (await store.lines.in.page({ session, lane: shared }, 110, c)).items;
-		assert.equal((await read()).length, 104);
-		assert.equal((await store.assignments.one.page({ session, id: source }, 1, c)).items[0]?.summary, "旧结果");
-		const plans: string[] = [];
-		const prepare = DatabaseSync.prototype.prepare;
-		t.mock.method(DatabaseSync.prototype, "prepare", function (this: DatabaseSync, sql: string) {
-			if (
-				sql.includes("hooty.ui.room-store:hooty.ui.room-lines") &&
-				sql.includes("sourceKey") &&
-				sql.startsWith("DELETE")
-			) {
-				plans.push(
-					...prepare
-						.call(this, `EXPLAIN QUERY PLAN ${sql}`)
-						.all()
-						.map((r) => String(r.detail)),
-				);
-			}
-			return prepare.call(this, sql);
-		});
-		await store.recall({ session, person: author.person, recall: { source } }, c);
-		assert.ok(
-			plans.some((p) => p.includes("by_source") && p.includes("sourceKey=?")),
-			plans.join("\n"),
+								job: { ...legacy, state: "done", summary: "旧结果" },
+							});
+							put({ ...base, id: source, kind: "post", text: "旧发言" });
+							for (let i = 0; i < 101; i++) put({ ...base, id: uuidv7(), kind: "post", text: String(i) });
+							put({
+								...base,
+								id: uuidv7(),
+								kind: "offer",
+								source,
+								bot: MAIN,
+								text: "旧建议",
+								approach: "organize",
+								state: "ready",
+							});
+							put({ ...base, id: uuidv7(), kind: "reply", source, bot: MAIN, text: "", state: "waiting" });
+							return null;
+						}, ctx),
+				};
+			}),
 		);
-		assert.deepEqual(
-			(await read()).map((r) => r.text),
-			Array.from({ length: 101 }, (_, i) => String(100 - i)),
-		);
-	}, context);
-});
+		let server = await testServer({ facets: [{ name: "hooty.ui", facet }] }, context);
+		t.after(() => server.close(context));
+		await server.host.root(async (c) => (await c.get(previous, {})).seed(c), context);
+		await server.stop(context);
+		server = await testServer({ dataDir: server.dataDir, plugins: [plugin] }, context);
+		await server.host.root(async (c) => {
+			const store = await c.get(RoomStore, {});
+			const read = async () => (await store.lines.in.page({ session, lane: shared }, 110, c)).items;
+			assert.equal((await read()).length, 104);
+			assert.equal((await store.assignments.one.page({ session, id: source }, 1, c)).items[0]?.summary, "旧结果");
+			const plans: string[] = [];
+			const prepare = DatabaseSync.prototype.prepare;
+			t.mock.method(DatabaseSync.prototype, "prepare", function (this: DatabaseSync, sql: string) {
+				if (
+					sql.includes("hooty.ui.room-store:hooty.ui.room-lines") &&
+					sql.includes("sourceKey") &&
+					sql.startsWith("DELETE")
+				) {
+					plans.push(
+						...prepare
+							.call(this, `EXPLAIN QUERY PLAN ${sql}`)
+							.all()
+							.map((r) => String(r.detail)),
+					);
+				}
+				return prepare.call(this, sql);
+			});
+			await store.recall({ session, person: author.person, recall: { source } }, c);
+			assert.ok(
+				plans.some((p) => p.includes("by_source") && p.includes("sourceKey=?")),
+				plans.join("\n"),
+			);
+			assert.deepEqual(
+				(await read()).map((r) => r.text),
+				Array.from({ length: 101 }, (_, i) => String(100 - i)),
+			);
+		}, context);
+	});
 
 for (const cause of ["群发言撤回", "执行者被移除", "普通回复被撤回", "被点名成员失去读权", "发言人变为只读"]) {
 	it(`${cause}时实际工作进程取消模型，不执行后续步骤或发布迟到内容`, async (t) => {

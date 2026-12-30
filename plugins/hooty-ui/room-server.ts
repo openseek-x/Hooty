@@ -22,8 +22,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, People, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { personalInstance } from "./bot-instance.ts";
 import { BotStore } from "./bot-store.ts";
-import { type BotId, MAIN, type PublicBot, plan, type RoomInput } from "./bots.ts";
+import { type BotId, catalog, MAIN, type PublicBot, plan, type RoomInput, visibleBot } from "./bots.ts";
 import { messages } from "./messages.ts";
 import { hooty } from "./plugin.ts";
 import { Discussion, Results, RoomIndex, type RoomInfo, RoomSummary, roomParts } from "./room.ts";
@@ -86,7 +87,15 @@ export async function createRoom(input: Static<typeof RoomInput>, person: Person
 				return { ...copy, bot: id === MAIN ? MAIN : (uuidv7() as BotId) };
 			});
 		}
-	} else members = await store.roster({ person, selected: bots }, ctx);
+	} else if (await personalInstance(ctx, person)) members = await store.roster({ person, selected: bots }, ctx);
+	else {
+		const templates = catalog([]);
+		members = bots.map((bot) => {
+			const item = templates.find((b) => b.bot === bot);
+			if (!item) throw denied();
+			return { ...visibleBot(item), bot: bot === MAIN ? MAIN : (uuidv7() as BotId) };
+		});
+	}
 	const root = withTicks(await ctx.get(Workspace, { workspace: PI_WORKSPACE }), "make");
 	if (!root) throw denied();
 	const title = `${name.trim()} · ${uuidv7().slice(-6)}`;

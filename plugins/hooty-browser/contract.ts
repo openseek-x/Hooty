@@ -14,6 +14,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	PersonId,
 	Server,
 	SessionId,
 	type Static,
@@ -454,8 +455,8 @@ export const Browsers = browserPlugin.remote("browsers", {
  * tab's grant; an agent never sees a tab the person did not open to it.
  */
 export const BrowserTools = browserPlugin.remote("browser-tools", {
-	version: 3,
-	params: { session: SessionId, run: str({ min: 36, max: 36 }) },
+	version: 4,
+	params: { session: SessionId, run: str({ min: 36, max: 36 }), person: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {},
@@ -583,11 +584,12 @@ export function jsonDebug(value: unknown): string {
 
 // A long-lived reference held by the session worker (not the model) spans individual tool calls.
 const BoundRun = obj({
+	person: opt(PersonId),
 	taskId: ConversationKey,
 	run: str({ min: 36, max: 36 }),
 });
 export const BrowserRuns = browserPlugin.remote("runs", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId, worker: str({ min: 36, max: 36 }) },
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -155,6 +155,7 @@ func piRoamEnvironment(_ environment: [String: String], home: URL = PiHome.curre
 	while path.count > 1, path.hasSuffix("/") { path.removeLast() }
 	var environment = environment
 	environment["HOME"] = path
+	environment["HOOTY_INSTANCE_PURPOSE"] = "personal"
 	// 入口决定正式版身份，登录 Shell 中残留的变量不能改变开发版的实例目录。
 	environment["HOOTY_APP_VERSION"] = PiHome.current.production ? HootyCLI.version : nil
 	for suffix in ["RADIUS_GATEWAY", "RADIUS_SHELL", "MODEL_CATALOG", "LOCAL_PI_ENV", "PI_ENV_DAEMONS"] {

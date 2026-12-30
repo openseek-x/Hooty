@@ -554,6 +554,10 @@ export function serveBrowsers(host: FacetHost<PiRoamPrincipal>): void {
 }
 
 /** Serves `BrowserTools` on `host`: for the session's own worker. */
+// 群委托独占控制权标识，永远不能匹配由真人移交给普通会话的数字标识。
+const grantKey = (taskId: string, run: string, person?: string) =>
+	person ? `bot-${taskId}-${run}` : taskId;
+
 export function serveBrowserTools(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		BrowserRuns,
@@ -567,12 +571,23 @@ export function serveBrowserTools(host: FacetHost<PiRoamPrincipal>): void {
 				},
 			);
 			return {
-				begin: async ({ taskId, run }) => {
-					liveHost(running.value).beginRun(session, taskId, worker, run);
+				begin: async ({ taskId, run, person }) => {
+					liveHost(running.value).beginRun(
+						session,
+						grantKey(taskId, run, person),
+						worker,
+						run,
+						person,
+					);
 					return null;
 				},
-				finish: async ({ taskId, run }) => {
-					liveHost(running.value).finishRun(session, taskId, worker, run);
+				finish: async ({ taskId, run, person }) => {
+					liveHost(running.value).finishRun(
+						session,
+						grantKey(taskId, run, person),
+						worker,
+						run,
+					);
 					return null;
 				},
 			};
@@ -581,30 +596,37 @@ export function serveBrowserTools(host: FacetHost<PiRoamPrincipal>): void {
 	);
 	host.serve(
 		BrowserTools,
-		({ session, run }, _principal, _admitted, self) => {
+		({ session, run, person }, _principal, _admitted, self) => {
 			const running = self.registry(RunningBrowsersRegistry);
+			const grant = (taskId: string) => grantKey(taskId, run, person);
 			const browser = (taskId: string): BrowserHost => {
 				const current = liveHost(running.value);
-				current.checkRun(session, taskId, run);
+				current.checkRun(session, grant(taskId), run, person || undefined);
 				return current;
 			};
 			return {
 				list: async ({ taskId }) => ({
-					tabs: browser(taskId).agentList(session, taskId),
+					tabs: browser(taskId).agentList(session, grant(taskId)),
 				}),
 				open: async ({ taskId, url }) =>
-					browser(taskId).agentOpen(session, taskId, url),
+					browser(taskId).agentOpen(session, grant(taskId), url),
 				read: async ({ taskId, tab, maxLength }) =>
-					browser(taskId).agentRead(session, taskId, tab, maxLength),
+					browser(taskId).agentRead(session, grant(taskId), tab, maxLength),
 				act: async ({ taskId, tab, action, documentRev }) =>
-					browser(taskId).agentAct(session, taskId, tab, action, documentRev),
+					browser(taskId).agentAct(
+						session,
+						grant(taskId),
+						tab,
+						action,
+						documentRev,
+					),
 				screenshot: async ({ taskId, tab }) =>
-					browser(taskId).agentScreenshot(session, taskId, tab),
+					browser(taskId).agentScreenshot(session, grant(taskId), tab),
 				close: async ({ taskId, tab }) => ({
-					closed: await browser(taskId).agentClose(session, taskId, tab),
+					closed: await browser(taskId).agentClose(session, grant(taskId), tab),
 				}),
 				requestUser: async ({ taskId, tab, reason }) => ({
-					ok: browser(taskId).requestUser(session, taskId, tab, reason),
+					ok: browser(taskId).requestUser(session, grant(taskId), tab, reason),
 				}),
 			};
 		},
