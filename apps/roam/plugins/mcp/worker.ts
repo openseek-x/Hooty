@@ -25,7 +25,7 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { createMcpToolName, type ToolNamespace, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+import { createMcpToolName, type ToolNamespace, toolActor, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { MachineFetches, MachineProcesses } from "@earendil-works/pi-roam/v1/worker/environments";
 import {
 	againWhen,
@@ -285,7 +285,15 @@ function mcpTool(
 				throw forbidden(`mcp: MCP server "${server}" no longer lists the tool ${tool.name}`);
 			}
 			// Durable checked `args` against `parameters`, an object schema; its type can't follow a runtime schema.
-			const called = await use.call({ tool: tool.name, arguments: args as Record<string, unknown> }, context);
+			const actor = toolActor(context);
+			const called = await use.call(
+				{
+					...(actor ? { actor: actor.managed ? "" : actor.person } : {}),
+					tool: tool.name,
+					arguments: args as Record<string, unknown>,
+				},
+				context,
+			);
 			return answerOf(server, tool.name, called);
 		},
 	};

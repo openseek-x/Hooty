@@ -162,6 +162,7 @@ export function serveAgentConversation(host: FacetHost<PiRoamPrincipal>): void {
 							...(expansion === undefined
 								? {}
 								: {
+										subjects: mentions,
 										mentions: (deadline, context) =>
 											expansion.expand({ conversation, text, mentions, deadline }, context),
 									}),
@@ -225,6 +226,7 @@ export function serveAgentConversation(host: FacetHost<PiRoamPrincipal>): void {
 								...(expansion === undefined
 									? {}
 									: {
+											subjects: mentions,
 											mentions: (deadline, context) =>
 												expansion.expand({ conversation, text, mentions, deadline }, context),
 										}),

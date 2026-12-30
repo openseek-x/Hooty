@@ -14,8 +14,10 @@ import {
 	epochNow,
 	type FacetHost,
 	type FolderPath,
+	forbidden,
 	invalid,
 	type PiRoamPrincipal,
+	pathBelow,
 	type Reference,
 	type RegistryTable,
 	type RegistryValue,
@@ -33,6 +35,7 @@ import {
 	callerKey,
 	type FileError,
 	placedFolder,
+	projectCommand,
 	type RemoteTerminal,
 	SessionAccess,
 	Things,
@@ -61,6 +64,7 @@ export type Opening = {
 	readonly location: LocationInput;
 	readonly name: string;
 	readonly opener: Caller;
+	readonly projectRoot?: string;
 	readonly cols: number;
 	readonly rows: number;
 	readonly scheme: "light" | "dark";
@@ -288,6 +292,9 @@ export class TerminalHost {
 		const placed = await placedFolder(at.env, opening.location.folder, ctx);
 		if (!placed.ok) throw unplaced(opening.location.folder, placed.error);
 		const location = { machine: opening.location.machine, folder: placed.value };
+		if (opening.projectRoot && pathBelow(opening.projectRoot, placed.value) === undefined)
+			throw forbidden("terminals: outside the delegated project");
+		const isolated = opening.projectRoot ? projectCommand(opening.projectRoot) : undefined;
 		const ghostty = await this.#vtModule();
 		// A terminal's id is made here.
 		const terminal = uuidv7() as TerminalId;
@@ -301,7 +308,9 @@ export class TerminalHost {
 			const early = new Early(running);
 			remote = await terminals.open({
 				cwd: location.folder,
+				...isolated,
 				env: {
+					...isolated?.env,
 					TERM: "xterm-256color",
 					COLORTERM: "truecolor",
 					// Light or dark for programs that only read their environment.

@@ -142,7 +142,7 @@ export type Asks = {
 	placeAtLeast(kind: KindName): PartyRungs | undefined;
 	roleAt(who: Who, workspace: WorkspaceId): RoleAnswer;
 	roleOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere): RoleAnswer;
-	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined;
+	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller, delegated?: boolean): Answer | undefined;
 	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): ThingHere | undefined;
 	newAgentsTicks(workspace: WorkspaceId, thing: ThingId): readonly string[];
 	offering(who: Who, read?: () => void): Offering;
@@ -425,15 +425,26 @@ export class AccessRules implements Asks {
 	}
 
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing). */
-	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined {
+	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller, delegated = false): Answer | undefined {
 		const who = this.who(caller);
 		const access = this.accessOf(workspace);
-		if (access.own === thing) return this.ownAnswer(workspace, access.own, who);
-		// Not the workspace's own: a thing's id.
+		const own = access.own === thing;
 		const id = asThing(thing);
-		const given = access.things.get(id);
-		if (given === undefined) return undefined;
-		return this.thingAnswer(workspace, id, given, this.depths(workspace), who);
+		const given = own ? undefined : access.things.get(id);
+		const answer = own
+			? this.ownAnswer(workspace, access.own, who)
+			: given && this.thingAnswer(workspace, id, given, this.depths(workspace), who);
+		if (!answer || !delegated || caller.kind !== "person") return answer;
+		// Delegation must respect a direct limit even for a root admin. Only narrow the ordinary answer.
+		const key = partyKeysOf(who)[0]!;
+		const table = given ? this.#s.kinds().tableOf(given.kind) : WORKSPACE_ITEM.value.table;
+		const direct = this.reads.roles.get({ at: thing, partyKey: key });
+		const here = given && this.reads.roles.get({ at: given.at, partyKey: key });
+		const cap = direct ?? here;
+		if (!cap) return answer;
+		const allowed = ticksOfRole(table, { role: cap.role, extras: cap.extras, decided: null }, who.audience);
+		const ticks = answer.ticks.filter((tick) => allowed.includes(tick));
+		return ticks.length ? { ...answer, ticks } : undefined;
 	}
 
 	/** Thing `thing` as available in `workspace` (living there or coming down, not hidden on its way); else none. */

@@ -16,6 +16,7 @@ import {
 	oneOf,
 	opt,
 	ordered,
+	PersonId,
 	Server,
 	SessionId,
 	type Static,
@@ -269,8 +270,11 @@ export type WindowTarget = Static<typeof WindowTarget>;
  * machine rule for the agents on the terminal's machine (Work); a new terminal opens only where one of the session's
  * conversations works. Writes take a `key`: a call with a key the server has seen answers the first call's result.
  */
+const ProjectTerminal = obj({ person: PersonId, root: str({ min: 1 }), machine: str({ min: 1 }) });
+export type ProjectTerminal = Static<typeof ProjectTerminal>;
+
 export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -278,7 +282,7 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 	methods: {
 		/** The session's terminals, each with the job in front of its shell. */
 		list: method(
-			obj({}),
+			obj({ project: opt(ProjectTerminal) }),
 			obj({ windows: arr(obj({ ...WINDOW, name: str(), location: Location, opener: oneOf("person", "agent") })) }),
 		),
 		/**
@@ -287,6 +291,7 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 		 */
 		open: method(
 			obj({
+				project: opt(ProjectTerminal),
 				key: CallKey,
 				location: LocationInput,
 				name: opt(TerminalName),
@@ -301,6 +306,7 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 		 */
 		send: method(
 			obj({
+				project: opt(ProjectTerminal),
 				key: CallKey,
 				target: WindowTarget,
 				keys: arr(str({ max: 64 * 1024 })),
@@ -313,17 +319,23 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 		 * The output from `from` (the agents' read cursor when left out: since their last read), after an optional
 		 * wait; the read cursor moves to the end of what it answered.
 		 */
-		read: method(obj({ target: WindowTarget, from: opt(OutputOffset), wait: opt(TerminalWait) }), ToolRead),
+		read: method(
+			obj({ project: opt(ProjectTerminal), target: WindowTarget, from: opt(OutputOffset), wait: opt(TerminalWait) }),
+			ToolRead,
+		),
 		/** Where the agents' next read of a terminal starts: its id and the output offset (the read cursor). */
-		cursor: method(obj({ target: WindowTarget }), obj({ terminal: TerminalId, offset: OutputOffset })),
+		cursor: method(
+			obj({ project: opt(ProjectTerminal), target: WindowTarget }),
+			obj({ terminal: TerminalId, offset: OutputOffset }),
+		),
 		/** The screen as plain text, with up to `scrollback` lines before it. */
 		capture: method(
-			obj({ target: WindowTarget, scrollback: int({ min: 0, max: 100_000 }) }),
+			obj({ project: opt(ProjectTerminal), target: WindowTarget, scrollback: int({ min: 0, max: 100_000 }) }),
 			obj({ ...WINDOW, output: str() }),
 		),
 		/** Closes a terminal, killing its program. */
 		close: method(
-			obj({ key: CallKey, target: WindowTarget }),
+			obj({ project: opt(ProjectTerminal), key: CallKey, target: WindowTarget }),
 			obj({ window: int({ min: 1 }), terminal: TerminalId }),
 		),
 	},

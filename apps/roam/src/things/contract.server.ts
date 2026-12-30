@@ -556,7 +556,7 @@ export const RestoreId = str<RestoreId>();
 
 /** The things layer's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -920,7 +920,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * nothing). Not live.
 		 */
 		answerOf: method(
-			obj({ workspace: WorkspaceId, thing: ThingOrWorkspaceId, callerKey: CallerKey }),
+			obj({ workspace: WorkspaceId, thing: ThingOrWorkspaceId, callerKey: CallerKey, delegated: opt(bool()) }),
 			union([Answer, nul()]),
 		),
 		/** Sets row `row`'s facts (see `Things.setFacts`). */
@@ -1013,7 +1013,7 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
  * gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		raise: method(obj(ServerRequestFields), RaisedRequest),
@@ -1056,7 +1056,7 @@ export const Things = thingsPlugin.local("things", {
 		 * The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none.
 		 */
 		answerOf: method(
-			obj({ workspace: WorkspaceId, thing: ThingOrWorkspaceId, callerKey: CallerKey }),
+			obj({ workspace: WorkspaceId, thing: ThingOrWorkspaceId, callerKey: CallerKey, delegated: opt(bool()) }),
 			union([Answer, nul()]),
 		),
 		/**

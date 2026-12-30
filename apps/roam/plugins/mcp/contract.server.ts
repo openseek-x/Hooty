@@ -11,7 +11,8 @@ import type {
 	PiRoamPrincipal,
 	PluginName,
 } from "@earendil-works/pi-roam/v1";
-import type { McpServerId } from "./contract.ts";
+import { method, obj, oneOf, PersonId } from "@earendil-works/pi-roam/v1";
+import { McpServerId } from "./contract.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /**
@@ -43,3 +44,12 @@ export const McpSignInSources = mcpPlugin.registry<readonly McpSignInSource[], R
 	"sign-in-sources",
 	{ version: 1 },
 );
+
+/** Server-side account check. Neither the account name, address nor credential leaves the store. */
+export const McpAccounts = mcpPlugin.local("accounts", {
+	version: 1,
+	params: {},
+	members: {
+		match: method(obj({ server: McpServerId, person: PersonId }), oneOf("own", "managed", "denied")),
+	},
+});

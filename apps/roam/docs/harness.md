@@ -420,6 +420,35 @@ Test a kind's section by calling its `render` with the fields it reads (`rendere
 section.render({ conversationId: conversation as ConversationId, env, shown } as never, context);
 ```
 
+### Optional worker execution policy
+
+A worker can contribute one `ExecutionPolicy` to `HarnessPolicy` from `/v1/worker/harness`. The harness calls
+`input` with the conversation, authenticated author, request id, original text and placed subjects **before** expansion.
+Return `undefined` for an ordinary submission. For delegated work, verify the resource and its audience at the server
+and return a JSON scope containing stable identifiers. Never put credentials or a permission snapshot there.
+Throwing rejects the submission. A scoped send waits for a separate turn. A steer into a scoped run waits too.
+
+`inputScope(entry)` from `/v1/harness` reads the metadata from a regular or drawn entry. Only trusted worker code
+writes it. A policy plugin binds its checked scope to the tool task using the `TOOL_SCOPE` memo in `beforeTool`.
+Nested calls must resolve their own parent, keyed by invocation when a task drives several calls. Subagent carriers
+forward the memo with the message and report, including the second schema attempt.
+
+The policy's `execute` wraps the installed tool with its validated arguments and the location of the actual execution
+environment when known. Check the current grant again here, including after a gate wakes. For ordinary calls pass
+through to `tool.execute(args, api, context)`. An independent tool runner using `CodeModeTool.openRun` must release
+the acquired run in a finally block. A missing release function means that the run is unavailable.
+The policy can pass a verified caller to the installed tool using `withToolActor` from `/v1/worker`. Read it with
+`toolActor(context)`. Pass the same context to `openRun` and the tool so concurrent requests have separate lifetimes.
+This value belongs to a single invocation. Never read it from model arguments or use it as a substitute for a
+server-side resource check. An ordinary call has no tool actor.
+
+For a delegated project shell, `projectCommand(root, command?)` from `/v1/server` or `/v1/worker` returns the
+argument vector and isolated environment for Bash. Supply the authorized local project’s canonical path and use it
+as the working directory. Omit the command for an interactive terminal. The host resolves the packaged `rg` on
+macOS and Linux. The caller still checks access and approvals before starting the process.
+
+See [the input example](recipes.md#i-want-to-carry-a-delegated-request-without-changing-the-prompt).
+
 ### Hooks while held
 
 `hooks` from a part apply only while a thing of the kind is held (an acting kind's gate, on its tools' declaration,

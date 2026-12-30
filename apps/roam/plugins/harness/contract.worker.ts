@@ -12,14 +12,17 @@ import type {
 	InputSubmissionDraft,
 	SubmissionId,
 	ToolExecutionApi,
+	ToolRegistration,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type {
 	Context,
 	EpochMs,
+	JsonValue,
 	NativeWatchable,
 	Reference,
 	TableItem,
+	ThingId,
 	Watchable,
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
@@ -33,6 +36,7 @@ import type {
 	Location,
 	LocationInput,
 	ModelChoice,
+	PlacedMention,
 	ToolsAllowlist,
 } from "./contract.ts";
 import type { HeldThing, SessionObjects } from "./harness-part.ts";
@@ -105,6 +109,28 @@ export const HarnessPlugins = harnessPlugin.registry<readonly Extension[], Reado
 	"plugins",
 	{ version: 1 },
 );
+
+/** A worker may bind a delegation before expansion and recheck it at actual tool execution, including recovery. */
+export type ExecutionPolicy = {
+	input(
+		input: {
+			conversation: ConversationKey;
+			author: InputAuthor;
+			requestId: string;
+			text: string;
+			subjects: readonly PlacedMention[];
+		},
+		context: Context,
+	): Promise<JsonValue | undefined>;
+	execute(
+		tool: ToolRegistration & { readonly thing?: ThingId },
+		args: unknown,
+		api: ToolExecutionApi,
+		location: Location | undefined,
+		context: Context,
+	): ReturnType<ToolRegistration["execute"]>;
+};
+export const HarnessPolicy = harnessPlugin.registry<ExecutionPolicy, ExecutionPolicy | null>("policy", { version: 1 });
 
 /**
  * The text tagged section `key` showed last (`shown`, Durable's sections in effect: each as `<key>\n…\n</key>`), its
@@ -301,6 +327,7 @@ export type OpenHarness = {
 			readonly requestId: string;
 			readonly author: InputAuthor;
 			readonly whenBusy?: "steer" | "followUp";
+			readonly subjects?: readonly PlacedMention[];
 			/** Admit the prepared input together with other changes in one conversation commit. */
 			readonly admit?: (target: Conversation, draft: InputSubmissionDraft) => Promise<SubmissionId>;
 		} & (

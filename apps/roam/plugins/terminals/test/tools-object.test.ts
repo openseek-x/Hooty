@@ -78,6 +78,35 @@ describe("admission", () => {
 });
 
 describe("opening", () => {
+	it(
+		"a project terminal is bound to its actor and real folder and cannot reach an existing shell or outside files",
+		{ skip: process.platform !== "darwin" },
+		async () => {
+			await open();
+			await asAgents(w, async (tools, ctx) => {
+				const project = { person: ids.person("ann"), root: w.dir, machine: w.device };
+				const location = { machine: w.device, folder: ids.folder(w.dir) };
+				const command =
+					'if cat /etc/passwd >/dev/null || rg -q root /etc/passwd || test -n "$PI_ROAM_PI_ENV_DAEMONS"; then echo leaked; else printf check | rg -q check && printf safe-%d 42; fi';
+				const result = await tools.open(
+					{ key: "separate", project, location, command, wait: match("safe-42") },
+					ctx,
+				);
+				assert.match(result.output, /safe-42/);
+				assert.equal((await tools.list({ project }, ctx)).windows.length, 1);
+				await assert.rejects(tools.read({ project, target: W1 }, ctx));
+				const other = { ...project, person: ids.person("ben") };
+				assert.deepEqual((await tools.list({ project: other }, ctx)).windows, []);
+				await assert.rejects(
+					tools.cursor({ project: other, target: { kind: "terminal", terminal: result.terminal } }, ctx),
+				);
+				await assert.rejects(tools.open({ key: "outside", project, location: { ...location, folder: "/" } }, ctx), {
+					code: "forbidden",
+				});
+			});
+		},
+	);
+
 	it("types the command once the prompt is out and reads from the start", async () => {
 		const read = await open("open-1", "echo ready-$((1+2))");
 		assert.equal(read.window, 1);
@@ -295,8 +324,8 @@ describe("closing", () => {
 });
 
 describe("the declaration", () => {
-	it("changes only with its version: 1 tells a machine that can't tell what is in front of a shell", () => {
+	it("version 2 accepts an optional actor, machine and root for project terminals", () => {
 		const { name, version, fingerprint } = TerminalTools;
-		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminal-tools", 1, "bca4cea3a5789df6"]);
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminal-tools", 2, "5357e3a56c76bab0"]);
 	});
 });

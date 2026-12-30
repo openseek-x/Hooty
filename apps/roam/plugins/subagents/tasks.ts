@@ -14,6 +14,7 @@
 
 import {
 	type Context,
+	type JsonValue,
 	type NativeWatchable,
 	obj,
 	type RegistryValue,
@@ -116,6 +117,8 @@ export type CarrierInput = {
 	readonly author: InputAuthor;
 	/** A spawn's task: submitted once A's registration is in the settings and applied. */
 	readonly first: boolean;
+	/** Preserved for both delivery attempts and the report. */
+	readonly scope?: JsonValue;
 	/** A script's waiting call's: answered, not reported; `reply`: a schema's, asked once more; `archive`: a one-shot. */
 	readonly waits?: { readonly reply: boolean; readonly archive: boolean };
 	/** The subagent that sent it, which its report goes back to; absent: the main agent's (main as A names it then). */
@@ -174,7 +177,10 @@ export function carrier(sources: SubagentSources) {
 				const { to, text, author } = task.input;
 				const target = (await runtime.conversation(to, context))!;
 				return runtime.commit(async (tx) => {
-					await target.admit(tx, messageDraft(text, author, requestOf(runtime.taskId, 1), runtime.taskId, 1));
+					await target.admit(
+						tx,
+						messageDraft(text, author, requestOf(runtime.taskId, 1), runtime.taskId, 1, task.input.scope),
+					);
 					return sleepOn(1);
 				}, context);
 			},
@@ -204,7 +210,10 @@ export function carrier(sources: SubagentSources) {
 					const stopped = settled.status === "unanswered" && settled.reason === "aborted";
 					const outcome = quiet && stopped ? undefined : await news(tx, to, senderKey(task.input), settled);
 					if (outcome !== undefined)
-						await conversation.admit(tx, delivered(report(to, task.input.name, outcome), back, runtime.now()));
+						await conversation.admit(
+							tx,
+							delivered(report(to, task.input.name, outcome, task.input.scope), back, runtime.now()),
+						);
 					return done(null);
 				}, context);
 			},
@@ -212,7 +221,10 @@ export function carrier(sources: SubagentSources) {
 				const { to, author } = task.input;
 				const target = (await runtime.conversation(to, context))!;
 				return runtime.commit(async (tx) => {
-					await target.admit(tx, messageDraft(ASK_REPLY, author, requestOf(runtime.taskId, 2), runtime.taskId, 2));
+					await target.admit(
+						tx,
+						messageDraft(ASK_REPLY, author, requestOf(runtime.taskId, 2), runtime.taskId, 2, task.input.scope),
+					);
 					return sleepOn(2);
 				}, context);
 			},
@@ -311,7 +323,7 @@ async function endUnsent(
 	const back = await sender(sources, input, context);
 	const conversation = (await runtime.conversation(back.id, context))!;
 	return runtime.commit(async (tx) => {
-		await conversation.admit(tx, delivered(report(input.to, input.name, outcome), back, runtime.now()));
+		await conversation.admit(tx, delivered(report(input.to, input.name, outcome, input.scope), back, runtime.now()));
 		return done(null);
 	}, context);
 }
@@ -377,10 +389,11 @@ export function messageDraft(
 	requestId: string,
 	notify?: TaskId,
 	attempt: 1 | 2 = 1,
+	scope?: JsonValue,
 ) {
 	return {
-		...inputDraft(author, text, []),
-		whenBusy: "steer" as const,
+		...inputDraft(author, text, [], undefined, undefined, scope),
+		whenBusy: scope === undefined ? ("steer" as const) : ("followUp" as const),
 		requestId,
 		...(notify === undefined ? {} : { notify: { taskId: notify, key: settledKey(attempt) } }),
 	};
@@ -390,10 +403,10 @@ export function messageDraft(
  * The report of `outcome` of subagent `name` (conversation `to`) to the main conversation: an input by the subagent, a
  * steer (it reaches a busy main agent at its next step), kept through its Stop.
  */
-export function report(to: ConversationId, name: string, outcome: Outcome) {
+export function report(to: ConversationId, name: string, outcome: Outcome, scope?: JsonValue) {
 	return {
-		...inputDraft(reportAuthor(to, name, outcome), outcome.text, []),
-		whenBusy: "steer" as const,
+		...inputDraft(reportAuthor(to, name, outcome), outcome.text, [], undefined, undefined, scope),
+		whenBusy: scope === undefined ? ("steer" as const) : ("followUp" as const),
 	};
 }
 

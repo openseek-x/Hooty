@@ -42,6 +42,7 @@ import {
 	type InputAuthor,
 	Location,
 	ModelChoice,
+	TOOL_SCOPE,
 	ToolsAllowlist,
 } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -378,6 +379,7 @@ async function spawn(call: Call, args: Static<typeof SpawnArgs>) {
 	// What A stores is what applies and what the call answers: the selectors given that name something offered.
 	const allowed = tools === undefined || tools === null ? tools : recognized(tools, offers);
 	const author = mainAuthor(api, settings);
+	const scope = await api.memo(TOOL_SCOPE, context);
 	const made = await api.commit(async (tx) => {
 		const at = fork ? await forkPoint(tx, api.conversationId) : undefined;
 		const anchor = await tx.createTask(Anchor, null, {
@@ -396,6 +398,7 @@ async function spawn(call: Call, args: Static<typeof SpawnArgs>) {
 			text: task,
 			author,
 			first: true,
+			...(scope === undefined ? {} : { scope }),
 			...(waits ? { waits: { reply: schema !== undefined, archive: once === true } } : {}),
 		};
 		const carrier = await tx.createTask(call.Carrier, first, ownership);
@@ -445,7 +448,7 @@ async function spawn(call: Call, args: Static<typeof SpawnArgs>) {
 		return { value: { name, conversation: key, tools: given, note }, conversation: key };
 	}
 	const child = (await api.conversation(made.conversation, context))!;
-	await child.submit(messageDraft(task, author, requestOf(made.carrier, 1), made.carrier), context);
+	await child.submit(messageDraft(task, author, requestOf(made.carrier, 1), made.carrier, 1, scope), context);
 	const uncached = fork && (model !== undefined || tools !== undefined);
 	const value = {
 		name,
@@ -516,7 +519,16 @@ async function startCarrier(
 	author: InputAuthor,
 	how: Pick<CarrierInput, "waits" | "from">,
 ): Promise<TaskId<Outcome | null>> {
-	const input: CarrierInput = { to, name, text, author, first: false, ...how };
+	const scope = await api.memo(TOOL_SCOPE, context);
+	const input: CarrierInput = {
+		to,
+		name,
+		text,
+		author,
+		first: false,
+		...how,
+		...(scope === undefined ? {} : { scope }),
+	};
 	return api.commit(
 		(tx) =>
 			tx.createTask(Carrier, input, {
@@ -557,7 +569,10 @@ async function send(call: Call, { to, message, wait }: Static<typeof SendArgs>) 
 	}
 	if (to === MAIN_NAME) {
 		const main = (await api.conversation(conversationId(key), context))!;
-		await main.submit(messageDraft(message, author, `subagent:${api.taskId}`), context);
+		await main.submit(
+			messageDraft(message, author, `subagent:${api.taskId}`, undefined, 1, await api.memo(TOOL_SCOPE, context)),
+			context,
+		);
 	} else await startCarrier(call, conversationId(key), to, message, author, from);
 	return { value: { sent: true as const }, conversation: key };
 }

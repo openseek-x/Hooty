@@ -135,8 +135,9 @@ export async function placeReachNow(
 	{ workspace, machine }: ReachAt,
 	caller: Caller,
 	ctx: Ctx,
+	delegated = false,
 ): Promise<PlaceReach> {
-	const access = accessOf(caller, machine, await machineAnswer(things, workspace, machine, caller, ctx));
+	const access = accessOf(caller, machine, await machineAnswer(things, workspace, machine, caller, ctx, delegated));
 	if (access.kind !== "read") return access;
 	const place = await ctx.get(PlaceFoldersOf, { workspace, machine });
 	try {
@@ -197,7 +198,7 @@ export async function reachablePath(
  * Whether `path`, which doesn't resolve, is missing inside `folders`: the nearest entry on its way that exists
  * (`nearestEntry`) is no link, and resolves inside them. A dangling link, or a way that leads out, is not.
  */
-async function missingInside(
+export async function missingInside(
 	at: MachineHost,
 	folders: readonly string[],
 	path: string,

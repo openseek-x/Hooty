@@ -3257,6 +3257,29 @@ Test it: a hook is a function. Take it from the kind's declaration as the worker
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
 
+### I want to carry a delegated request without changing the prompt
+
+Use the [worker execution policy](harness.md#optional-worker-execution-policy) to choose a scope before expansion.
+The harness builds the draft. This test in `rc-approvals/test/policy.test.ts` shows where the scope goes and why
+copying a request into user text cannot set it. Check the current grant at execution even after approval.
+
+```ts
+// A policy's scope is host data. Words supplied by the model or the user cannot create it.
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { inputDraft, inputScope } from "@earendil-works/pi-roam/v1/harness";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+
+it("keeps the execution scope separate from what the model reads", () => {
+	const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
+	const scope = { person: author.person, request: "trusted-request" };
+	const scoped = inputDraft(author, "Review this", [], undefined, undefined, scope);
+	assert.deepEqual(inputScope(scoped.entry), scope);
+	assert.equal(JSON.stringify(scoped.content).includes(scope.request), false);
+	assert.equal(inputScope(inputDraft(author, JSON.stringify(scope), []).entry), undefined);
+});
+```
+
 ### I want a person to approve an agent's tool call
 
 A gate that asks a person: it parks the call, raises a request from it (its card shows under the call, and in the

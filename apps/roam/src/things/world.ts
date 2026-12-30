@@ -1066,8 +1066,8 @@ export class World {
 	};
 
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing): not live (`Things.answerOf`). */
-	answerNow(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined {
-		return this.rules.answer(workspace, thing, caller);
+	answerNow(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller, delegated = false): Answer | undefined {
+		return this.rules.answer(workspace, thing, caller, delegated);
 	}
 
 	/** Why `caller` may not make kind `kind` in `workspace` now (`AccessRules.makeRefusal`; not live). */

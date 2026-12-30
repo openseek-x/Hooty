@@ -51,11 +51,11 @@ import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Makes MCP server `server` reach `transport`, with no sign-in source: its document written. */
-		make: method(obj({ server: McpServerId, transport: McpTransport })),
+		make: method(obj({ server: McpServerId, transport: McpTransport, person: opt(PersonId) })),
 		/**
 		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in; see
 		 * `McpStore.setTransport`): answers what it did.
@@ -263,8 +263,8 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 			follow("all");
 		});
 		return {
-			make: async ({ server, transport }, ctx) => {
-				await store.make({ server, transport, source: "" }, ctx);
+			make: async ({ server, transport, person }, ctx) => {
+				await store.make({ server, transport, source: "", person }, ctx);
 				return null;
 			},
 			setTransport: async (args, ctx) => {
@@ -290,7 +290,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				// was interrupted after committing, the next activation reads which token was selected before cleaning up.
 				let selected: boolean;
 				try {
-					selected = await store.setToken({ server, token, url }, ctx);
+					selected = await store.setToken({ server, token, url, person }, ctx);
 				} catch (error) {
 					if (isChordError(error, "forbidden"))
 						await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);

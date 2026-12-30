@@ -1842,8 +1842,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			deleteEverythingFrom: ({ source }, ctx) =>
 				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),
-			answerOf: async ({ workspace, thing, callerKey }) =>
-				world!.answerNow(workspace, thing, callerOfKey(callerKey)) ?? null,
+			answerOf: async ({ workspace, thing, callerKey, delegated }) =>
+				world!.answerNow(workspace, thing, callerOfKey(callerKey), delegated) ?? null,
 			setFacts: async (args, ctx) => {
 				// A summary is written at its kind's summary in use: the one its registry declares now (none included),
 				// judged first when a plugin's start publishes before the store's registry handler ran (a record it

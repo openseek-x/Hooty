@@ -37,11 +37,13 @@ import {
 	type Conversation,
 	createFitImagesExtension,
 	createRegistry,
+	type ExecutionEnv,
 	fitImages,
 	Harness,
 	hold,
 	type ImageProcessor,
 	imageLimits,
+	LiveDoc,
 	StoreStorage,
 	type Wake,
 	WorkerBusy,
@@ -51,10 +53,20 @@ import {
 import { AgentParts, type Owners, type Plugins, type Tables } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { type CodemodeChoice, codemodeIn } from "./codemode-choice.ts";
-import { type ConversationKey, conversationId, type ExpandedMention, INPUT_ENTRY, inputDraft } from "./contract.ts";
+import {
+	type ConversationKey,
+	conversationId,
+	type ExpandedMention,
+	INPUT_ENTRY,
+	inputDraft,
+	inputScope,
+	type Location,
+} from "./contract.ts";
 import {
 	type Deadline,
+	type ExecutionPolicy,
 	HarnessPlugins,
+	HarnessPolicy,
 	HarnessSettings,
 	HeldThings,
 	type Holding,
@@ -116,6 +128,7 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
 	const holding = self.registry(HeldThings);
 	const settings = self.registry(SessionSettings);
 	const run = self.registry(HarnessSettings);
+	const policy = self.registry(HarnessPolicy);
 	const active = self.writable(false);
 	/**
 	 * Counts the changes the settings follower takes, of the settings or of the composed models (a model a choice
@@ -182,6 +195,7 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
 					{
 						settings,
 						run,
+						policy,
 						plugins,
 						composed: changed,
 						installed: changed,
@@ -341,25 +355,46 @@ export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
 		// Hooty：别的机器要用会话自己的身份去连。调用的人没带上时在这里补，不然提前读那边的 AGENTS.md 会失败，第一次回答就看不到它。
 		env: (location, context) => opened.value.parts.env(location, withChordHost(runtime.value.host, context)),
 		ready,
-		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry, chat, admit }, context) => {
+		submit: async (
+			conversation,
+			{ text, requestId, author, whenBusy, mentions, subjects, entry, chat, admit },
+			context,
+		) => {
 			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))
 				throw invalid("args", `harness: ${entry.kind} is an entry kind the transcript draws itself`);
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
 			const deadline = epochPlus(epochNow(), READY_MS);
 			await ready(context);
 			refuseEnded();
+			const key = conversation ?? (await mainNow(context));
+			const scope = await policy.value?.input(
+				{ conversation: key, author, requestId, text, subjects: subjects ?? [] },
+				context,
+			);
 			const expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);
 			refuseEnded();
 			const { durable, parts } = opened.value;
-			const key = conversation ?? (await mainNow(context));
 			const target = await durable.conversation(conversationId(key), context);
 			if (target === undefined) throw invalid("args", `harness: no conversation ${key}`);
 			const placed = await fittedImages(expanded.mentions, target, parts, runtime.value.images, context);
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			const draft = inputDraft(author, expanded.text, placed, entry, chat);
+			const draft = inputDraft(author, expanded.text, placed, entry, chat, scope);
+			if (scope !== undefined) whenBusy = "followUp";
 			if (admit) return admit(target, { ...draft, requestId, whenBusy });
+			// A steer must not join a delegated run after the user switches back. Read and admit on the same line.
+			if (policy.value && whenBusy === "steer") {
+				return target.commit(async (tx) => {
+					const run = (await tx.doc(LiveDoc, target.id)).run;
+					const first = run?.first && (await tx.entry(run.first));
+					return target.admit(tx, {
+						...draft,
+						requestId,
+						whenBusy: first && inputScope(first) !== undefined ? ("followUp" as const) : ("steer" as const),
+					});
+				}, context);
+			}
 			return (await target.submit({ ...draft, requestId, whenBusy }, context)).id;
 		},
 	};
@@ -414,6 +449,7 @@ async function fittedImages(
 
 /** The registries and writables the harness opens with, read at each use. */
 type Sources = {
+	readonly policy: RegistryValue<ExecutionPolicy | null>;
 	readonly settings: RegistryValue<SessionSettings | undefined | null>;
 	readonly run: RegistryValue<RunSettings>;
 	readonly plugins: RegistryValue<Plugins>;
@@ -445,6 +481,8 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		withChordHost(runtime.host, withAbortSignal(opening.abortSignal!, BACKGROUND_CONTEXT)),
 	);
 	const registry = createRegistry();
+	// Use the location that supplied the actual environment, even if the conversation moved.
+	const locations = new WeakMap<ExecutionEnv, Location>();
 	// Made before Durable opens: its open publishes the commit that puts the runs a stopped worker left back to pending,
 	// and Durable reads its settings for that publication (and for each run end it delivers), whose selection names code
 	// mode. Its sandbox is made at the first script, so making it early costs nothing.
@@ -496,7 +534,10 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 				// Where the conversation works now: a move applies from its next request or tool call.
 				env: async ({ conversationId }, ctx) => {
 					const at = await settings.location(conversationId, ctx);
-					return at === undefined ? undefined : parts.env(at, ctx);
+					if (at === undefined) return undefined;
+					const env = await parts.env(at, ctx);
+					if (env) locations.set(env, at);
+					return env;
 				},
 				conversationCreated: settings.created,
 				onWake: sources.woken,
@@ -522,6 +563,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		parts = new AgentParts(
 			{
 				registry,
+				policy: { current: () => sources.policy.value, location: (env) => locations.get(env) },
 				session: runtime.session,
 				own,
 				plugins: sources.plugins.value,

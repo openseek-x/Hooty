@@ -78,7 +78,14 @@ export function serveMcpServer(host: FacetHost<PiRoamPrincipal>): void {
 						});
 					}
 					const placed = await placedTransport(transport, workspace, caller, ctx);
-					await signIns.setTransport({ server: thing, transport: placed, writer: { kind: "caller" } }, ctx);
+					await signIns.setTransport(
+						{
+							server: thing,
+							transport: placed,
+							writer: { kind: "caller", ...(caller.kind === "person" ? { person: caller.person } : {}) },
+						},
+						ctx,
+					);
 					return null;
 				},
 				setAlias: async ({ alias }, ctx) => {
@@ -130,7 +137,7 @@ export function serveMcpServer(host: FacetHost<PiRoamPrincipal>): void {
 				return;
 			}
 			// A new server's document, its transport in it: from Settings, or from this Pi's mcp.json.
-			await signIns.make({ server: thing, transport }, ctx);
+			await signIns.make({ server: thing, transport, ...(by.kind === "person" ? { person: by.person } : {}) }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpSignIns, {})).deleted({ server: thing }, ctx);

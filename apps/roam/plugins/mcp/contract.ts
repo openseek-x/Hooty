@@ -18,6 +18,7 @@ import {
 	nul,
 	obj,
 	opt,
+	PersonId,
 	Problem,
 	type Static,
 	str,
@@ -86,7 +87,11 @@ export const McpTool = obj({ name: str(), title: str(), description: str() });
 export type McpTool = Static<typeof McpTool>;
 
 /** A tool to call: its name and its arguments (an object, as the tool's input schema says). */
-export const McpToolCall = obj({ tool: str({ min: 1, max: 1024 }), arguments: map(unknown()) });
+export const McpToolCall = obj({
+	actor: opt(union([PersonId, lit("")])),
+	tool: str({ min: 1, max: 1024 }),
+	arguments: map(unknown()),
+});
 
 /**
  * What a make hands over: how the server is reached, and the sign-in source it reaches it with (`source`, a name in
@@ -120,7 +125,7 @@ export const McpAlias = str({ max: 100, pattern: "^[^\\x00-\\x1f\\x7f]*$" });
  * ask a person to (`McpSignInRequest`).
  */
 export const McpServerKind = mcpPlugin.thing("server", {
-	version: 1,
+	version: 2,
 	make: { atLeast: { people: editor, agents: admin } },
 	placeAtLeast: { people: editor, agents: admin },
 	state: {

@@ -30,7 +30,7 @@ import type {
 	HeldThing,
 	SessionObjects,
 } from "./harness-part.ts";
-import { installedTool } from "./installed-tool.ts";
+import { installedTool, type ToolPolicy } from "./installed-tool.ts";
 import { Installs, type Own, type Source } from "./installs.ts";
 import { pairState } from "./pair.ts";
 import { NO_REFUSALS, Reports } from "./reports.ts";
@@ -69,6 +69,7 @@ export type Tables = {
 export type AgentPartsOptions = {
 	/** The registry Durable opened with. */
 	readonly registry: Registry;
+	readonly policy?: ToolPolicy;
 	/** The session's id, for reports. */
 	readonly session: SessionId;
 	/** The harness's own extensions, installed at once. */
@@ -193,6 +194,7 @@ const NO_TOOLS: readonly HarnessTool[] = Object.freeze([]);
 /** The agent's registry, models and environments over what it holds and the kinds' tools. */
 export class AgentParts {
 	readonly #installs: Installs;
+	readonly #policy?: ToolPolicy;
 	readonly #effects: HarnessEffects;
 	/** The harness's context: effects run in a child of it, and it is aborted when the harness closes. */
 	readonly #context: Context;
@@ -240,6 +242,7 @@ export class AgentParts {
 	 */
 	constructor(options: AgentPartsOptions, context: Context) {
 		const { registry, own, plugins } = options;
+		this.#policy = options.policy;
 		this.#reports = new Reports(options.session);
 		this.#effects = options.effects;
 		this.#composed = options.composed;
@@ -328,7 +331,12 @@ export class AgentParts {
 				extension:
 					extension.tools === undefined
 						? extension
-						: { ...extension, tools: this.#named(extension.tools, { kind: "free" }, refused).map(installedTool) },
+						: {
+								...extension,
+								tools: this.#named(extension.tools, { kind: "free" }, refused).map((tool) =>
+									installedTool(tool, this.#policy),
+								),
+							},
 				refused,
 			};
 			this.#installedPlugins.set(extension, installed);
@@ -609,11 +617,12 @@ export class AgentParts {
 		const kept = given.extension !== undefined && given.built !== undefined && sameBuilt(given.built, built);
 		if (!kept) {
 			given.built = built;
-			given.extension = extensionOf(kind, built, given.tasks);
+			given.extension = extensionOf(kind, built, given.tasks, this.#policy);
 		}
 		// While the effect holds new tasks back, the extension with every task, installed once it ran.
 		if (given.tasks === given.result.tasks) given.full = undefined;
-		else if (!kept || given.full === undefined) given.full = extensionOf(kind, built, given.result.tasks);
+		else if (!kept || given.full === undefined)
+			given.full = extensionOf(kind, built, given.result.tasks, this.#policy);
 		return given.extension !== before;
 	}
 
@@ -931,13 +940,13 @@ function namespaceOf(
  * A slot's extension from what it is `built` from, with `tasks`: named after the slot, also when it gives nothing; its
  * tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
  */
-function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): Extension {
+function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"], policy?: ToolPolicy): Extension {
 	const sections = built.prompt;
 	return {
 		name: kind,
 		...(built.namespace === undefined ? {} : { namespace: built.namespace }),
 		...(built.namespaces === undefined ? {} : { namespaces: built.namespaces }),
-		...(built.tools.length === 0 ? {} : { tools: built.tools.map(installedTool) }),
+		...(built.tools.length === 0 ? {} : { tools: built.tools.map((tool) => installedTool(tool, policy)) }),
 		...(sections === undefined ? {} : { sections }),
 		...(built.hooks === undefined ? {} : { hooks: built.hooks }),
 		...(tasks === undefined ? {} : { tasks }),

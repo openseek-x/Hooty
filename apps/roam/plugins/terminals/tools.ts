@@ -25,6 +25,7 @@ import {
 	type TaskId,
 	type ToolExecutionApi,
 	type ToolOutcome,
+	toolActor,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { CodeModeTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineTool, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -68,6 +69,11 @@ const READ_ANSWER =
 	"(screen: true).";
 
 /** A tool's `window` parameter. */
+function delegation(context: Context) {
+	const actor = toolActor(context);
+	return actor?.project ? { project: { ...actor.project, person: actor.person } } : {};
+}
+
 const WINDOW = described(WindowName, "The window's number (1, 2, ...) or the name it was opened with.");
 
 /**
@@ -105,6 +111,7 @@ function openTool(session: SessionId, locationOf: LocationOf) {
 				async (ctx) =>
 					(await ctx.get(TerminalTools, { session })).open(
 						{
+							...delegation(context),
 							key: callKey(api.taskId),
 							location,
 							...opened,
@@ -150,9 +157,10 @@ function sendTool(session: SessionId) {
 			const read = await chord(async (ctx) => {
 				const tools = await ctx.get(TerminalTools, { session });
 				// Kept before the keys go: a rerun reads what followed them from the same start.
-				const { terminal, offset } = await readStart(tools, window, api, ctx);
+				const { terminal, offset } = await readStart(tools, window, api, ctx, context);
 				return tools.send(
 					{
+						...delegation(context),
 						key: callKey(api.taskId),
 						target: { kind: "terminal", terminal },
 						keys,
@@ -182,9 +190,10 @@ function readTool(session: SessionId) {
 			const read = await chord(async (ctx) => {
 				const tools = await ctx.get(TerminalTools, { session });
 				// The read moves the agents' cursor: a rerun after a restart reads from where the first began.
-				const { terminal, offset } = await readStart(tools, window, api, ctx);
+				const { terminal, offset } = await readStart(tools, window, api, ctx, context);
 				return tools.read(
 					{
+						...delegation(context),
 						target: { kind: "terminal", terminal },
 						from: offset,
 						...(waitFor === undefined ? {} : { wait: waitFor }),
@@ -217,7 +226,7 @@ function captureTool(session: SessionId) {
 			const capture = await chord(
 				async (ctx) =>
 					(await ctx.get(TerminalTools, { session })).capture(
-						{ target: { kind: "window", window }, scrollback: scrollback ?? 0 },
+						{ ...delegation(context), target: { kind: "window", window }, scrollback: scrollback ?? 0 },
 						ctx,
 					),
 				context,
@@ -242,7 +251,10 @@ function listTool(session: SessionId) {
 		structuredOutputSchema: ListAnswer,
 		replay: "safe", // a read
 		execute: async (_args, _api, context) => {
-			const listed = await chord(async (ctx) => (await ctx.get(TerminalTools, { session })).list({}, ctx), context);
+			const listed = await chord(
+				async (ctx) => (await ctx.get(TerminalTools, { session })).list(delegation(context), ctx),
+				context,
+			);
 			return { output: [{ type: "text" as const, text: listText(listed.windows) }], structuredOutput: listed };
 		},
 	});
@@ -261,7 +273,7 @@ function closeTool(session: SessionId) {
 			const closed = await chord(
 				async (ctx) =>
 					(await ctx.get(TerminalTools, { session })).close(
-						{ key: callKey(api.taskId), target: { kind: "window", window } },
+						{ ...delegation(context), key: callKey(api.taskId), target: { kind: "window", window } },
 						ctx,
 					),
 				context,
@@ -296,10 +308,15 @@ async function readStart(
 	window: number | string,
 	api: ToolExecutionApi,
 	ctx: Ctx,
+	context: Context,
 ): Promise<ReadStart> {
 	const kept = await api.memo<ReadStart>(READ_START, ctx);
 	if (kept !== undefined) return kept;
-	return api.memo(READ_START, await tools.cursor({ target: { kind: "window", window } }, ctx), ctx);
+	return api.memo(
+		READ_START,
+		await tools.cursor({ ...delegation(context), target: { kind: "window", window } }, ctx),
+		ctx,
+	);
 }
 
 /** A read's answer: its text for the model, the value for scripts, and the window for the card's link. */

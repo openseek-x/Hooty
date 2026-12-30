@@ -54,8 +54,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "agent asks: an installed tool receives its Durable invocation",
 		file: `${H}/installed-tool.ts`,
-		find: "given.execute(args, api, withRequestInvocation(api, context))",
-		replace: "given.execute(args, api, context)",
+		find: "const ctx = withRequestInvocation(api, context);",
+		replace: "const ctx = context;",
 		tests: REQUEST_TOOLS,
 		fails: "needs an active harness tool invocation",
 	},
@@ -574,8 +574,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a send is refused at its write once the work ended during its lookup",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
-		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
+		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat, scope);",
+		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat, scope);",
 		tests: RUNTIME,
 	},
 	{
@@ -1153,9 +1153,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1360: the extension with every task keeps the hooks (after an effect)",
 		file: `${H}/agent-parts.ts`,
-		find: "else if (!kept || given.full === undefined) given.full = extensionOf(kind, built, given.result.tasks);",
-		replace:
-			"else if (!kept || given.full === undefined) given.full = extensionOf(kind, { ...built, hooks: undefined }, given.result.tasks);",
+		find: "given.full = extensionOf(kind, built, given.result.tasks, this.#policy);",
+		replace: "given.full = extensionOf(kind, { ...built, hooks: undefined }, given.result.tasks, this.#policy);",
 		tests: PARTS,
 		fails: "the hooks once every task is installed",
 	},
@@ -1194,9 +1193,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1496: a send's mentions are expanded after the one readiness, never before the holding",
 		file: `${H}/runtime.ts`,
-		find: "await ready(context);\n\t\t\trefuseEnded();\n\t\t\tconst expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);",
+		find: "await ready(context);\n\t\t\trefuseEnded();\n\t\t\tconst key = conversation ?? (await mainNow(context));\n\t\t\tconst scope = await policy.value?.input(\n\t\t\t\t{ conversation: key, author, requestId, text, subjects: subjects ?? [] },\n\t\t\t\tcontext,\n\t\t\t);\n\t\t\tconst expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);",
 		replace:
-			"const expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);\n\t\t\tawait ready(context);\n\t\t\trefuseEnded();",
+			"const expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);\n\t\t\tawait ready(context);\n\t\t\trefuseEnded();\n\t\t\tconst key = conversation ?? (await mainNow(context));\n\t\t\tconst scope = await policy.value?.input(\n\t\t\t\t{ conversation: key, author, requestId, text, subjects: subjects ?? [] },\n\t\t\t\tcontext,\n\t\t\t);",
 		tests: RUNTIME,
 		fails: "not before the holding came",
 	},

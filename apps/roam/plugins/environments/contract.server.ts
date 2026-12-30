@@ -57,8 +57,12 @@ export async function machineAnswer(
 	machine: ThingId,
 	caller: Caller,
 	context: Context,
+	delegated = false,
 ): Promise<MachineAnswer> {
-	const answer = await things.answerOf({ workspace, thing: machine, callerKey: callerKeyOf(caller) }, context);
+	const answer = await things.answerOf(
+		{ workspace, thing: machine, callerKey: callerKeyOf(caller), delegated },
+		context,
+	);
 	return answer !== null && answer.implements === Machine.name ? answer : undefined;
 }
 

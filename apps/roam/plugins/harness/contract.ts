@@ -201,6 +201,7 @@ export type SentMention = Static<typeof SentMention>;
  */
 type InputData = {
 	readonly author: InputAuthor;
+	readonly scope?: JsonValue;
 	readonly mentions?: readonly SentMention[];
 	readonly chat?: { readonly messages: number };
 };
@@ -246,7 +247,12 @@ export type DrawnEntry = { readonly kind: string; readonly data: JsonValue };
  * one by its shape), its author beside the plugin's data, so who sent it reads the same for every input the harness
  * places. A stored format (entries are never migrated): only optional fields may join it.
  */
-type DrawnData = { readonly harness: "drawn"; readonly author: InputAuthor; readonly drawn: JsonValue };
+type DrawnData = {
+	readonly harness: "drawn";
+	readonly scope?: JsonValue;
+	readonly author: InputAuthor;
+	readonly drawn: JsonValue;
+};
 
 /**
  * An input by `author` as Durable takes it: the model's user message (the sender block, then `chat`'s digest when
@@ -266,6 +272,7 @@ export function inputDraft(
 	expansions: readonly ExpandedMention[],
 	drawn?: DrawnEntry,
 	chat?: ChatDigest,
+	scope?: JsonValue,
 ): {
 	readonly type: "input";
 	readonly content: Exclude<UserInput, string>;
@@ -276,6 +283,7 @@ export function inputDraft(
 	const digest = drawn === undefined ? chat : undefined;
 	const data: InputData = {
 		author,
+		...(scope === undefined ? {} : { scope }),
 		...(expansions.length === 0
 			? {}
 			: { mentions: expansions.map(({ mention, content }) => ({ ...mention, blocks: content.length })) }),
@@ -291,6 +299,7 @@ export function inputDraft(
 					data: {
 						harness: "drawn",
 						author,
+						...(scope === undefined ? {} : { scope }),
 						drawn: drawn.data,
 					} satisfies DrawnData as unknown as InputEntry["data"],
 				};
@@ -308,6 +317,16 @@ export function inputDraft(
 			: { onAbort: "keep" as const }),
 	};
 }
+
+/** Trusted submission metadata, separate from the model's input and a renderer's data. */
+export function inputScope(entry: { readonly kind: string; readonly data?: unknown }): JsonValue | undefined {
+	if (entry.kind !== INPUT_ENTRY && !drawnOf(entry)) return undefined;
+	// Only inputDraft writes the harness envelope, including for a drawn entry.
+	return (entry.data as InputData).scope;
+}
+
+/** A tool forwards its policy's scope through this memo, never through model arguments. */
+export const TOOL_SCOPE = harnessPlugin.id("tool-scope");
 
 /**
  * Who sent the input `entry` records (a committed entry, or a queued input's `entry`); `undefined` for any other entry,

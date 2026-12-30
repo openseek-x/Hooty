@@ -3,7 +3,7 @@
 // transport changes are tested with device policy (`policy.test.ts`).
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -12,6 +12,7 @@ import {
 	createHost,
 	defineFacet,
 	type Host,
+	method,
 	openStore,
 	type PiRoamPrincipal,
 	Server,
@@ -20,9 +21,10 @@ import {
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { RUNTIME, THINGS } from "../../../test/things/world.ts";
+import { McpAccounts } from "../contract.server.ts";
 import { McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
-import { LEGACY_LIFE, McpStore, serveStore } from "../store.ts";
+import { LEGACY_LIFE, McpStore, StoredV1, serveStore } from "../store.ts";
 
 let path: string;
 
@@ -33,6 +35,67 @@ beforeEach(async () => {
 afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));
 
 describe("a server's document", () => {
+	it("upgrades retain unassigned credentials without delegating them and a backup opens under the old contract", async () => {
+		const server = ids.thing("old", McpServerKind);
+		const old = {
+			transport: { kind: "http" as const, url: "https://example.invalid/" },
+			source: "",
+			alias: "old",
+			token: "fixture",
+			retired: [] as string[],
+			life: LEGACY_LIFE,
+		};
+		const docs = mcpPlugin.document("servers", {
+			version: 1,
+			schema: StoredV1,
+			persist: true,
+			keyed: true,
+			initial: () => ({ ...old, alias: "" }),
+			checkpointWhen: () => true,
+		});
+		const previous = mcpPlugin.local("store", {
+			version: 1,
+			params: {},
+			members: { seed: method(), read: method(undefined, StoredV1) },
+		});
+		const previousFacet = defineFacet((h) =>
+			h.serve(previous, (_params, self) => {
+				const records = self.document(docs);
+				return {
+					read: async (ctx) => (await records.get(server, ctx))!,
+					seed: (ctx) =>
+						self.tx(async (tx) => {
+							Object.assign(await tx.draft(records, server), old);
+							return null;
+						}, ctx),
+				};
+			}),
+		);
+		await on(async (host) => {
+			await host.root(async (ctx) => (await ctx.get(previous, {})).seed(ctx), context);
+		}, previousFacet);
+		const backup = join(path, "..", "backup.db");
+		await copyFile(path, backup);
+		await on(async (host) => {
+			const store = await host.get(McpStore, {}, context);
+			assert.deepEqual(await store.servers.get(server, context), old);
+			const accounts = await host.get(McpAccounts, {}, context);
+			assert.equal(await accounts.match({ server, person: ids.person("admin") }, context), "denied");
+			await store.setAlias({ server, alias: "changed" }, context);
+			assert.equal((await store.servers.get(server, context))?.alias, "changed");
+		});
+		const restored = join(path, "..", "restore.db");
+		await copyFile(backup, restored);
+		await on(
+			async (host) => {
+				const original = await host.get(previous, {}, context);
+				assert.deepEqual(await original.read(context), old);
+			},
+			previousFacet,
+			restored,
+		);
+	});
+
 	it("gets a life of its own at its make, and keeps a Windows folder as written", async () => {
 		await on(async (host) => {
 			const store = await host.get(McpStore, {}, context);
@@ -52,8 +115,12 @@ describe("a server's document", () => {
 });
 
 /** A host on the store file at `path` with the store served, for `work`; closed after it. */
-async function on(work: (host: Host<PiRoamPrincipal>) => Promise<void>): Promise<void> {
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+async function on(
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
+	facet = defineFacet((h) => serveStore(h)),
+	filename = path,
+): Promise<void> {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(filename)), context);
 	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
@@ -64,7 +131,7 @@ async function on(work: (host: Host<PiRoamPrincipal>) => Promise<void>): Promise
 	try {
 		// The runtime's config files: `McpStore` fences its keeper's writes by this Pi's mcp.json.
 		// The things layer: the store holds the things whose facts it settles.
-		const facet = defineFacet((h) => serveStore(h));
+
 		await host.load([RUNTIME, THINGS, { name: mcpPlugin.name, facet }], context);
 		await work(host);
 	} finally {

@@ -26,6 +26,7 @@ import {
 	type Context,
 	type Ctx,
 	type FacetHost,
+	forbidden,
 	invalid,
 	map,
 	method,
@@ -79,7 +80,7 @@ import { changed, runsOfTransport, sameTransport, statusProblem } from "./own.ts
 import { mcpPlugin } from "./plugin.ts";
 import { closedProblem, type McpErrors, problemOf } from "./problems.ts";
 import { McpSignIns } from "./sign-ins.ts";
-import { McpStore, type StoredServer } from "./store.ts";
+import { accountOf, McpStore, type StoredServer } from "./store.ts";
 
 /** A server's challenge: where its resource metadata is, the scope it asks for, and its error (each: none). */
 const Challenge = obj({ resourceMetadataUrl: opt(str()), scope: opt(str()), error: opt(str()) });
@@ -89,7 +90,7 @@ export type Challenge = Static<typeof Challenge>;
 
 /** One MCP server's connection: see the file's head. Server code of this plugin only. */
 export const McpConnection = mcpPlugin.local("connection", {
-	version: 1,
+	version: 2,
 	params: { server: McpServerId },
 	members: {
 		status: McpStatus,
@@ -160,7 +161,12 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 				attempts.restart();
 				return null;
 			},
-			call: ({ tool, arguments: args }, ctx) => attempts.call(tool, args, ctx),
+			call: async ({ tool, arguments: args, actor }, ctx) => {
+				if (actor === undefined) return attempts.call(tool, args, ctx);
+				const stored = await store.servers.get(server, ctx);
+				if (!stored || accountOf(stored) !== actor) throw forbidden("mcp: account changed");
+				return attempts.call(tool, args, ctx, stored);
+			},
 			challenge: async () => attempts.challenge(),
 		};
 	});
@@ -335,7 +341,20 @@ class Attempts {
 	}
 
 	/** Calls `tool` with `args` while connected, for `ctx`'s caller; a failure outside JSON-RPC checks the server. */
-	async call(tool: string, args: Record<string, unknown>, ctx: Ctx<PiRoamPrincipal>): Promise<unknown> {
+	async call(
+		tool: string,
+		args: Record<string, unknown>,
+		ctx: Ctx<PiRoamPrincipal>,
+		expected?: StoredServer,
+	): Promise<unknown> {
+		// The live connection may lag the store on a reconnect. Check both before taking the client.
+		if (
+			expected &&
+			(expected.token !== this.#token ||
+				expected.source !== this.#source ||
+				!sameStored(this.#transport ?? null, expected.transport))
+		)
+			throw forbidden("mcp: connection changed");
 		const live = this.#live;
 		const captured = this.#captured;
 		if (captured !== undefined) this.#admit(captured);

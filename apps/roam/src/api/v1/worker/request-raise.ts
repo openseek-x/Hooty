@@ -16,6 +16,23 @@ import type { PersonId, WorkspaceId } from "../shared/ids.ts";
 import { chord } from "./chord-scope.ts";
 
 // There is one key per worker, shared by the harness and separately bundled tools.
+type ToolActor = {
+	readonly person: PersonId;
+	readonly request: string;
+	readonly project?: { readonly root: string; readonly machine: string };
+	readonly managed?: boolean;
+};
+const Actor = createContextKey<ToolActor>("pi.harness.tool-actor");
+
+/** Bound by the policy after a server check for this invocation only. Never take it from tool arguments. */
+export function withToolActor(actor: ToolActor, context: Context) {
+	return withContextValue(Actor, actor, context);
+}
+
+export function toolActor(context: Context) {
+	return context.value(Actor);
+}
+
 const Invocation = createContextKey<{
 	readonly origin: { readonly conversation: string; readonly toolCall: string };
 	readonly invocation: string;

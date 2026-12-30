@@ -5,9 +5,10 @@
 // tool keeps its own `callers` (`["model"]`: the model alone calls it, never a script, as `handoff`), and loses a
 // `deferred` it was given (one made without `defineTool`): it is offered to the model.
 
-import { forbidden } from "@earendil-works/pi-roam/v1";
-import { type Extension, withRequestInvocation } from "@earendil-works/pi-roam/v1/worker";
-import { topLevel } from "./contract.worker.ts";
+import { forbidden, type ThingId } from "@earendil-works/pi-roam/v1";
+import { type ExecutionEnv, type Extension, withRequestInvocation } from "@earendil-works/pi-roam/v1/worker";
+import { type Location, TOOL_SCOPE } from "./contract.ts";
+import { type ExecutionPolicy, topLevel } from "./contract.worker.ts";
 
 /** A tool as Durable's registry takes it. */
 type Installed = NonNullable<Extension["tools"]>[number];
@@ -16,7 +17,9 @@ type Installed = NonNullable<Extension["tools"]>[number];
  * A tool the harness installs: a part's or an always-installed extension's, `defineTool`'s (`HarnessTool`) or Durable's
  * own (`createCodingTools`), read for `direct` and `scope`.
  */
-type Given = Installed & { readonly direct?: true; readonly scope?: "main" };
+export type ToolPolicy = { current(): ExecutionPolicy | null; location(env: ExecutionEnv): Location | undefined };
+
+type Given = Installed & { readonly thing?: ThingId; readonly direct?: true; readonly scope?: "main" };
 
 /**
  * Whether installed `tool` is the main conversation's only (`scope: "main"`): the harness installs the field with it
@@ -29,11 +32,19 @@ export function mainOnlyTool(tool: Installed): boolean {
 }
 
 /** `tool` as the harness installs it. */
-export function installedTool(tool: Given): Installed {
+export function installedTool(tool: Given, policy?: ToolPolicy): Installed {
 	const { deferred: _deferred, callers, ...given } = tool.scope === "main" ? mainOnly(tool) : tool;
 	const bound: Installed = {
 		...given,
-		execute: (args, api, context) => given.execute(args, api, withRequestInvocation(api, context)),
+		execute: async (args, api, context) => {
+			const ctx = withRequestInvocation(api, context);
+			const active = policy?.current();
+			if (!active && policy && (await api.memo(TOOL_SCOPE, ctx)) !== undefined)
+				throw forbidden("harness: execution policy unavailable");
+			return active
+				? active.execute(given, args, api, api.env && policy?.location(api.env), ctx)
+				: given.execute(args, api, ctx);
+		},
 	};
 	if (tool.direct !== true) return { ...bound, deferred: true, callers: ["tools"] };
 	return callers === undefined ? bound : { ...bound, callers };

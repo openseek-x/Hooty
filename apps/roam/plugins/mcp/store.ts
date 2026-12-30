@@ -30,6 +30,7 @@ import {
 	nul,
 	obj,
 	opt,
+	PersonId,
 	type PiRoamPrincipal,
 	PluginName,
 	reportError,
@@ -56,6 +57,7 @@ import {
 	Things,
 	writeBlock,
 } from "@earendil-works/pi-roam/v1/server";
+import { McpAccounts } from "./contract.server.ts";
 import { McpServerId, McpServerKind, McpTransport } from "./contract.ts";
 import { KeyedLine } from "./keyed-line.ts";
 import { McpFile } from "./own.server.ts";
@@ -68,7 +70,7 @@ import { mcpPlugin } from "./plugin.ts";
  * keeper of this Pi's `mcp.json`, with the generation of the file's state it decided from.
  */
 export const McpWriter = union([
-	obj({ kind: lit("caller") }),
+	obj({ kind: lit("caller"), person: opt(PersonId) }),
 	obj({ kind: lit("keeper"), keeper: PluginName, file: str({ min: 1 }), generation: int({ min: 1 }) }),
 ]);
 
@@ -93,13 +95,19 @@ const StoredTransport = union([
  * (`""`: none), its own sign-in's Secrets token (`""`: none) and the tokens replaced since (`retired`), still in Secrets
  * until removed.
  */
-const Stored = obj({
+const storedFields = {
 	transport: StoredTransport,
 	alias: str(),
 	source: str(),
 	token: str(),
 	retired: arr(str()),
 	life: str(),
+};
+export const StoredV1 = obj(storedFields);
+const Stored = obj({
+	...storedFields,
+	configuredBy: opt(PersonId),
+	signedInBy: opt(PersonId),
 });
 
 /** The life of a document no make wrote: the initial one, before any make. */
@@ -111,7 +119,9 @@ export type StoredServer = Static<typeof Stored>;
 /** Every MCP server's data, by its id; absent until made (`at` answers no transport). */
 const Servers = mcpPlugin.document("servers", {
 	schema: Stored,
-	version: 1,
+	version: 2,
+	// Older documents have no account attribution. A workspace role cannot establish who signed in.
+	migrate: (old) => old as StoredServer,
 	keyed: true,
 	persist: true,
 	initial: (): StoredServer => ({ transport: null, alias: "", source: "", token: "", retired: [], life: LEGACY_LIFE }),
@@ -121,13 +131,13 @@ const Servers = mcpPlugin.document("servers", {
 
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */
 		servers: keyed(Stored),
 		/** Writes a new MCP server `server`'s transport and the sign-in source it reaches it with (`""`: none). */
-		make: method(obj({ server: McpServerId, transport: McpTransport, source: str() })),
+		make: method(obj({ server: McpServerId, transport: McpTransport, source: str(), person: opt(PersonId) })),
 		/**
 		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in): `gone`
 		 * when it has no document (deleted, or never made: nothing is made), no live thing (a make still under way), or
@@ -153,7 +163,7 @@ export const McpStore = mcpPlugin.local("store", {
 		 * selecting unless the server still has the address it signed in at, device policy lets it run there and its
 		 * thing's fact is that address, at the commit.
 		 */
-		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str() }), bool()),
+		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str(), person: opt(PersonId) }), bool()),
 		/** Drops MCP server `server`'s sign-in. Safe to repeat. */
 		dropToken: method(obj({ server: McpServerId })),
 		/** Takes `tokens` (gone from Secrets) off MCP server `server`'s retired ones. */
@@ -167,6 +177,16 @@ export const McpStore = mcpPlugin.local("store", {
 
 /** Serves `McpStore` on `host`. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(McpAccounts, (_params, self) => {
+		const store = self.get(McpStore, {});
+		return {
+			match: async ({ server, person }, ctx) => {
+				const stored = await store.servers.get(server, ctx);
+				const account = stored && accountOf(stored);
+				return account === person ? "own" : account === "" ? "managed" : "denied";
+			},
+		};
+	});
 	host.serve(McpStore, (_params, self) => {
 		const servers = self.document(Servers);
 		// This Pi's mcp.json: its keeper's writes are fenced by the generation they were decided from.
@@ -240,12 +260,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		});
 		return {
 			servers,
-			make: ({ server, transport, source }, ctx) =>
+			make: ({ server, transport, source, person }, ctx) =>
 				write(
 					server,
 					(draft) => {
 						draft.transport = transport;
 						draft.source = source;
+						if (person) draft.configuredBy = person;
 						draft.life = uuidv7();
 					},
 					ctx,
@@ -282,6 +303,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 								judgeWrite(row, runs, writer);
 							});
 							if (dropsToken) retire(draft);
+							if (!sameAddress(draft.transport, transport)) {
+								if (writer.kind === "caller" && writer.person) draft.configuredBy = writer.person;
+								else delete draft.configuredBy;
+							}
 							draft.transport = transport;
 						}, ctx);
 					} finally {
@@ -308,7 +333,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					},
 					ctx,
 				),
-			setToken: ({ server, token, url }, ctx) =>
+			setToken: ({ server, token, url, person }, ctx) =>
 				line.run(server, ctx, async () => {
 					// The server's judgement, held for this call: a policy narrowed since the sign-in started refuses it.
 					const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
@@ -321,6 +346,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						});
 						if (draft.token !== "") retire(draft);
 						draft.token = token;
+						if (person) draft.signedInBy = person;
 						return true;
 					}, ctx);
 				}),
@@ -370,10 +396,18 @@ function currentOf(transport: StoredServer["transport"]): Current {
 	return transport === null ? NO_TRANSPORT : { kind: "known", runs: runsOfTransport(transport) };
 }
 
+/** The signer for a credential, the address setter for anonymous HTTP. An empty id denotes a system connection. */
+export function accountOf(stored: StoredServer) {
+	if (stored.transport?.kind === "stdio" || stored.source !== "") return "";
+	if (stored.transport?.kind !== "http") return;
+	return stored.token === "" ? stored.configuredBy : stored.signedInBy;
+}
+
 /** Moves `draft`'s token to its retired ones: no sign-in any more. */
 function retire(draft: StoredServer): void {
 	draft.retired.push(draft.token);
 	draft.token = "";
+	delete draft.signedInBy;
 }
 
 /** Whether `next` is an HTTP server at `old`'s address. */

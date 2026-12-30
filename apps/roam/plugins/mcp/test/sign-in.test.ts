@@ -44,6 +44,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
+import { McpConnection } from "../connection.ts";
+import { McpAccounts } from "../contract.server.ts";
 import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { KeyedLine } from "../keyed-line.ts";
 import type { MCP_FLOW } from "../own.ts";
@@ -244,6 +246,33 @@ async function signedIn(person: Person, server: McpServerId): Promise<AttemptId>
 }
 
 describe("signing in", () => {
+	it("a new sign-in rejects the previous actor on the same server and preserves ordinary calls", async () => {
+		const ann = await k.person("Ann");
+		const ben = await k.person("Ben");
+		const server = await makeAs(ann);
+		const account = await k.host.get(McpAccounts, {}, context);
+		const connection = await k.host.get(McpConnection, { server }, context);
+		try {
+			const match = (who: Person) => account.match({ server, person: who.person }, context);
+			const echo = { tool: "echo", arguments: { text: "test" } };
+			for (const [user, other] of [
+				[ann, ben],
+				[ben, ann],
+			] as const) {
+				const attempt = await signedIn(user, server);
+				await k.holding(user, k.pi, server, (ref, ctx) => withTicks(ref, "edit")!.signIn({ attempt }, ctx));
+				assert.equal(await match(user), "own");
+				assert.equal(await match(other), "denied");
+				await assert.rejects(connection.call({ ...echo, actor: other.person }, context), { code: "forbidden" });
+				await until(connection.status, is("connected"), within("the signed-in connection", context));
+				await connection.call({ ...echo, actor: user.person }, context);
+				await connection.call(echo, context);
+			}
+		} finally {
+			connection.release();
+			account.release();
+		}
+	});
 	it("a server answering 401 waits for a sign-in; the browser's return signs in, and the connection sends the token", async () => {
 		const ann = await k.person("Ann");
 		const server = await makeAs(ann);

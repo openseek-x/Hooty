@@ -30,6 +30,7 @@ import { sessionLocations, worksOn } from "./locations.ts";
 import { messages } from "./messages.ts";
 import { shellReady, waitFor } from "./output-wait.ts";
 import {
+	type ProjectTerminal,
 	TerminalTools,
 	type TerminalWait,
 	TOOL_OUTPUT_CHARS,
@@ -54,6 +55,13 @@ const ESCAPE_PAUSE_MS = 100;
 
 /** Serves `TerminalTools` on `host`: for the session's own worker while the session is live. */
 export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
+	// Only this host can attest to a shell it launched. Never reclaim an unbound terminal by name after a restart.
+	const projects = new WeakMap<RunningTerminal, ProjectTerminal>();
+	const visible = (terminal: RunningTerminal, project?: ProjectTerminal) => {
+		if (!project) return true;
+		const own = projects.get(terminal);
+		return own?.person === project.person && own.machine === project.machine && own.root === project.root;
+	};
 	host.serve(
 		TerminalTools,
 		({ session }, _principal, _admitted, self) => {
@@ -61,8 +69,8 @@ export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 			const running = self.registry(RunningTerminalsRegistry);
 			const agents: Caller = { kind: "agent", session };
 			/** The session's terminal `target` names, the machine rule checked for the agents. */
-			const usable = async (target: WindowTarget, ctx: Ctx): Promise<RunningTerminal> => {
-				const found = targetOf(liveHost(running.value), session, target);
+			const usable = async (target: WindowTarget, ctx: Ctx, project?: ProjectTerminal): Promise<RunningTerminal> => {
+				const found = targetOf(liveHost(running.value), session, target, (each) => visible(each, project));
 				await checkUse(things, session, found.row.location.machine, agents, ctx);
 				return found;
 			};
@@ -75,29 +83,37 @@ export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 				from: number | undefined,
 				wait: TerminalWait | undefined,
 				ctx: Ctx,
+				project?: ProjectTerminal,
 			): Promise<ToolRead> => {
 				const host = liveHost(running.value);
 				const found = host.find(session, done.terminal);
-				if (found === undefined) throw noWindow(done.terminal);
+				if (found === undefined || !visible(found, project)) throw noWindow(done.terminal);
 				return read(host, found, from ?? (done.kind === "sent" ? done.from : 0), wait, ctx);
 			};
 			return {
-				list: async () => {
+				list: async ({ project }) => {
 					const host = liveHost(running.value);
 					return {
 						windows: await Promise.all(
-							host.ofSession(session).map(async (each) => ({
-								...(await windowRow(host, each)),
-								name: each.row.name,
-								location: each.row.location,
-								opener: each.row.opener.kind === "agent" ? ("agent" as const) : ("person" as const),
-							})),
+							host
+								.ofSession(session)
+								.filter((each) => visible(each, project))
+								.map(async (each) => ({
+									...(await windowRow(host, each)),
+									name: each.row.name,
+									location: each.row.location,
+									opener: each.row.opener.kind === "agent" ? ("agent" as const) : ("person" as const),
+								})),
 						),
 					};
 				},
-				open: async ({ key, location, name, command, wait }, ctx) => {
+				open: async ({ key, location, name, command, wait, project }, ctx) => {
 					const host = liveHost(running.value);
-					if (!worksOn(await sessionLocations(session, ctx), location.machine)) throw notWorkedOn();
+					if (
+						(project && project.machine !== location.machine) ||
+						!worksOn(await sessionLocations(session, ctx), location.machine)
+					)
+						throw notWorkedOn();
 					await checkUse(things, session, location.machine, agents, ctx);
 					const done = await host.once(session, key, async () => {
 						const theirs = host
@@ -105,44 +121,45 @@ export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 							.filter((each) => each.row.opener.kind === "agent" && !each.ended);
 						if (theirs.length >= MAX_AGENT_TERMINALS) throw tooMany();
 						const opening = { session, location, name: name ?? "", opener: agents, ...TOOL_SIZE, scheme: DARK };
-						const opened = await host.open(opening);
+						const opened = await host.open({ ...opening, projectRoot: project?.root });
+						if (project) projects.set(opened, project);
 						if (command !== undefined) {
 							await shellReady(opened);
 							opened.write(new TextEncoder().encode(`${command}\r`));
 						}
 						return { kind: "opened", terminal: opened.row.terminal };
 					});
-					return readAfter(done, undefined, wait, ctx);
+					return readAfter(done, undefined, wait, ctx, project);
 				},
-				send: async ({ key, target: named, keys, from, wait }, ctx) => {
+				send: async ({ key, project, target: named, keys, from, wait }, ctx) => {
 					const host = liveHost(running.value);
-					const target = await usable(named, ctx);
+					const target = await usable(named, ctx, project);
 					const done = await host.once(session, key, async () => {
 						if (target.ended) throw windowEnded();
 						const sentAt = target.row.readAt;
 						await typeKeys(target, keys);
 						return { kind: "sent", terminal: target.row.terminal, from: sentAt };
 					});
-					return readAfter(done, from, wait, ctx);
+					return readAfter(done, from, wait, ctx, project);
 				},
-				read: async ({ target: named, from, wait }, ctx) => {
-					const target = await usable(named, ctx);
+				read: async ({ project, target: named, from, wait }, ctx) => {
+					const target = await usable(named, ctx, project);
 					return read(liveHost(running.value), target, from ?? target.row.readAt, wait, ctx);
 				},
-				cursor: async ({ target: named }, ctx) => {
-					const target = await usable(named, ctx);
+				cursor: async ({ project, target: named }, ctx) => {
+					const target = await usable(named, ctx, project);
 					return { terminal: target.row.terminal, offset: target.row.readAt };
 				},
-				capture: async ({ target: named, scrollback }, ctx) => {
-					const target = await usable(named, ctx);
+				capture: async ({ project, target: named, scrollback }, ctx) => {
+					const target = await usable(named, ctx, project);
 					const output = target.closed ? "" : captureScreen(target.vt, scrollback);
 					return { ...(await windowRow(liveHost(running.value), target)), output };
 				},
-				close: async ({ key, target: named }, ctx) => {
+				close: async ({ key, project, target: named }, ctx) => {
 					const host = liveHost(running.value);
 					// The window is found inside the call: a rerun finds it done, the window gone.
 					const done = await host.once(session, key, async () => {
-						const target = await usable(named, ctx);
+						const target = await usable(named, ctx, project);
 						await host.close(target);
 						return { kind: "closed", window: target.row.number, terminal: target.row.terminal };
 					});
@@ -163,16 +180,21 @@ const DARK = "dark" as const;
 const TOOL_SIZE = { cols: 120, rows: 40 };
 
 /** Session `session`'s terminal `target` names: by id, or a window by its number, else the name it was opened with. */
-function targetOf(host: TerminalHost, session: SessionId, target: WindowTarget): RunningTerminal {
+function targetOf(
+	host: TerminalHost,
+	session: SessionId,
+	target: WindowTarget,
+	visible: (terminal: RunningTerminal) => boolean,
+): RunningTerminal {
 	switch (target.kind) {
 		case "terminal": {
 			const found = host.find(session, target.terminal);
-			if (found === undefined) throw noWindow(target.terminal);
+			if (found === undefined || !visible(found)) throw noWindow(target.terminal);
 			return found;
 		}
 		case "window": {
 			const { window } = target;
-			const own = host.ofSession(session);
+			const own = host.ofSession(session).filter(visible);
 			const found =
 				typeof window === "number"
 					? own.find((each) => each.row.number === window)

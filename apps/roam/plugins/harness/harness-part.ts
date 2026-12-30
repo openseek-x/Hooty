@@ -108,6 +108,8 @@ export type CodeModeTool<
 	 * names it as where its tools are (`toolsIn` of `pi__things__workspace__things`).
 	 */
 	readonly thing?: ThingId;
+	/** A standalone task outside GenerationTask opens this once per tool family and releases it in finally. */
+	readonly openRun?: (conversation: ConversationId, context: Context) => Promise<(() => Promise<void>) | undefined>;
 	/** Durable's `execute`, its answer typed by the output schema (`CodeModeReply`). */
 	execute(
 		// Durable's `ToolArgs<P>` (`args` typed by `parameters`), which its root does not export.

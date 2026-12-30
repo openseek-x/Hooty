@@ -517,6 +517,7 @@ describe("the entry points", () => {
 			"policySlice",
 			"policySnapshot",
 			"processLock",
+			"projectCommand",
 			"pullSession",
 			"radiusGateway",
 			"raiseAsServer",
@@ -622,15 +623,18 @@ describe("the entry points", () => {
 			"openProcess",
 			"piEnvDaemons",
 			"placedFolder",
+			"projectCommand",
 			"raiseAsAgents",
 			"remoteUploadsDir",
 			"sshConnection",
 			"toCodemodeIdentifier",
 			"toMcpModelContent",
+			"toolActor",
 			"uploadSession",
 			"validateMcpServerConfig",
 			"withChordHost",
 			"withRequestInvocation",
+			"withToolActor",
 		]);
 	});
 
