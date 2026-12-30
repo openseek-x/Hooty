@@ -166,9 +166,9 @@ export const catalog = {
 		ownerOnlyName: "Seul un propriétaire de ce Pi peut modifier son nom dans Radius.",
 		remoteFailed: "Radius a refusé ce Pi. Les détails indiquent sa réponse.",
 		remoteNotEnabled:
-			"Radius n’a pas encore activé l’accès à distance pour ce compte. Demandez à votre administrateur Radius. Ce Pi continue d’essayer entre-temps.",
+			"Radius a refusé la connexion à distance. Vérifiez le compte utilisé et le nombre d’appareils en ligne.",
 		remoteTaken: "Une autre copie de ce Pi est en ligne dans Radius. Ce Pi se connecte dès qu’elle se déconnecte.",
-		remoteRateLimited: "Ce Pi a tenté de joindre Radius trop souvent. Il réessaie dans une minute.",
+		remoteRateLimited: "Radius limite les connexions. Cet ordinateur réessaiera automatiquement.",
 		remoteLost: "Ce Pi a perdu sa connexion à Radius. Il réessaie.",
 		remoteSignIn: "Radius",
 		forwardsSignedOut:

@@ -39,8 +39,6 @@ const ENGLISH: Words = {
 				"Sign in to open this computer from your phone anywhere, share sessions with others, work on other machines from here and let AI publish links to files. Signing in is optional: everything on this computer works without it.",
 			signOutHint:
 				"Your phone can't open this computer any more, people you shared with can't get in, you can't work on other machines from here, and AI can't search the web or publish links until you sign in again. Links already published keep working. Your sessions and settings stay on this computer.",
-			remoteNotEnabled:
-				"Hooty Cloud hasn't turned on remote access for this account yet. This computer connects by itself once it is on.",
 			modelsAndTools: "Cloud tools",
 			toolsSwitch: "Let AI use cloud tools",
 			toolsHint:
@@ -83,8 +81,6 @@ const GERMAN: Words = {
 				"Melde dich an, um diesen Computer von überall mit dem Handy zu öffnen, Sitzungen mit anderen zu teilen, von hier aus auf anderen Rechnern zu arbeiten und die KI Links zu Dateien veröffentlichen zu lassen. Die Anmeldung ist freiwillig: Auf diesem Computer funktioniert alles auch ohne sie.",
 			signOutHint:
 				"Bis du dich wieder anmeldest, kann dein Handy diesen Computer nicht öffnen, Personen, mit denen du etwas geteilt hast, kommen nicht hinein, du kannst von hier aus nicht auf anderen Rechnern arbeiten, und die KI kann weder im Web suchen noch Links veröffentlichen. Bereits veröffentlichte Links funktionieren weiter. Deine Sitzungen und Einstellungen bleiben auf diesem Computer.",
-			remoteNotEnabled:
-				"Hooty Cloud hat den Fernzugriff für dieses Konto noch nicht freigeschaltet. Sobald er freigeschaltet ist, verbindet sich dieser Computer von selbst.",
 			modelsAndTools: "Cloud-Werkzeuge",
 			toolsSwitch: "KI darf Cloud-Werkzeuge nutzen",
 			toolsHint:
@@ -126,8 +122,6 @@ const JAPANESE: Words = {
 				"サインインすると、スマートフォンでどこからでもこのコンピューターを開いたり、セッションをほかの人と共有したり、ここから別のマシンで作業したり、AIにファイルのリンクを公開させたりできます。サインインは任意です。サインインしなくても、このコンピューターの機能はすべて使えます。",
 			signOutHint:
 				"もう一度サインインするまで、スマートフォンからこのコンピューターを開けず、共有した相手もアクセスできません。ここから別のマシンで作業することも、AIがウェブを検索したりリンクを公開したりすることもできなくなります。公開済みのリンクは引き続き使えます。セッションと設定はこのコンピューターに残ります。",
-			remoteNotEnabled:
-				"Hooty Cloudはこのアカウントのリモートアクセスをまだ有効にしていません。有効になると自動で接続します。",
 			modelsAndTools: "クラウドツール",
 			toolsSwitch: "AIにクラウドツールの使用を許可",
 			toolsHint:
@@ -169,7 +163,6 @@ const KOREAN: Words = {
 				"로그인하면 어디서든 휴대폰으로 이 컴퓨터를 열고, 다른 사람과 세션을 공유하고, 여기서 다른 머신으로 작업하고, AI가 파일 링크를 게시하게 할 수 있습니다. 로그인은 선택 사항입니다. 로그인하지 않아도 이 컴퓨터의 모든 기능을 사용할 수 있습니다.",
 			signOutHint:
 				"다시 로그인할 때까지 휴대폰으로 이 컴퓨터를 열 수 없고, 공유받은 사람도 접속할 수 없습니다. 여기서 다른 머신으로 작업할 수 없으며, AI가 웹을 검색하거나 링크를 게시할 수도 없습니다. 이미 게시한 링크는 계속 작동합니다. 세션과 설정은 이 컴퓨터에 그대로 남습니다.",
-			remoteNotEnabled: "Hooty Cloud가 아직 이 계정의 원격 액세스를 켜지 않았습니다. 켜지면 자동으로 연결됩니다.",
 			modelsAndTools: "클라우드 도구",
 			toolsSwitch: "AI의 클라우드 도구 사용 허용",
 			toolsHint:
@@ -211,8 +204,6 @@ const SPANISH: Words = {
 				"Inicia sesión para abrir este equipo desde el teléfono en cualquier lugar, compartir sesiones con otras personas, trabajar aquí con otros equipos y dejar que la IA publique enlaces a archivos. Iniciar sesión es opcional: en este equipo todo funciona sin hacerlo.",
 			signOutHint:
 				"Hasta que vuelvas a iniciar sesión, no podrás abrir este equipo desde el teléfono, las personas con quienes has compartido algo no podrán entrar, no podrás trabajar aquí con otros equipos y la IA no podrá buscar en la web ni publicar enlaces. Los enlaces ya publicados siguen funcionando. Tus sesiones y ajustes se quedan en este equipo.",
-			remoteNotEnabled:
-				"Hooty Cloud aún no ha activado el acceso remoto para esta cuenta. Cuando lo active, este equipo se conectará automáticamente.",
 			modelsAndTools: "Herramientas en la nube",
 			toolsSwitch: "Permitir que la IA use herramientas en la nube",
 			toolsHint:
@@ -254,8 +245,6 @@ const FRENCH: Words = {
 				"Connectez-vous pour ouvrir cet ordinateur depuis votre téléphone où que vous soyez, partager des sessions, travailler ici sur d’autres machines et laisser l’IA publier des liens vers des fichiers. La connexion est facultative : tout fonctionne sans elle sur cet ordinateur.",
 			signOutHint:
 				"Jusqu’à ce que vous vous reconnectiez, votre téléphone ne peut plus ouvrir cet ordinateur, les personnes avec qui vous avez partagé n’y ont plus accès, vous ne pouvez plus travailler ici sur d’autres machines, et l’IA ne peut ni chercher sur le web ni publier de liens. Les liens déjà publiés continuent de fonctionner. Vos sessions et vos paramètres restent sur cet ordinateur.",
-			remoteNotEnabled:
-				"Hooty Cloud n’a pas encore activé l’accès à distance pour ce compte. Cet ordinateur se connectera automatiquement une fois l’accès activé.",
 			modelsAndTools: "Outils cloud",
 			toolsSwitch: "Autoriser l’IA à utiliser les outils cloud",
 			toolsHint:

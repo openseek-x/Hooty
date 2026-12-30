@@ -29,6 +29,23 @@ it("主页和导览使用 Hooty，保留用户名称和普通单词", () => {
 	);
 });
 
+it("远程访问被拒时提醒核对在线设备，限流时不承诺一分钟后重试", () => {
+	const english = sources.find(({ catalog }) => catalog === "radius")!.messages.translations[0]!;
+	const translated = languages.map(
+		({ catalogs }) => catalogs.find(({ namespace }) => namespace === english.namespace)!,
+	);
+	for (const radius of [english, ...translated]) {
+		assert.match(
+			String(radius.messages.remoteNotEnabled),
+			/在线|線上|online|オンライン|온라인|en línea|en ligne/i,
+			radius.locale,
+		);
+		const limited = String(radius.messages.remoteRateLimited);
+		assert.match(limited, /自动|自動|자동|automat|automát/i, radius.locale);
+		assert.doesNotMatch(limited, /minute|minuto|[一1][分분]/i, radius.locale);
+	}
+});
+
 it("页面不假定启动命令，用户配置使用 Hooty，保留传入的名称和路径", () => {
 	for (const { catalogs } of [...languages, hootyEnglish]) {
 		const chrome = catalogs.find(({ namespace }) => namespace === "pi.chrome")!;

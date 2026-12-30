@@ -147,8 +147,11 @@ export class FakeRelay {
 	/** For each access report, how many earlier ones were not answered yet when it came. */
 	readonly pendingAt: number[] = [];
 	#unanswered = 0;
-	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
-	refusing: { readonly status: number; readonly retryAfter?: string } | undefined;
+	/**
+	 * The next connects' refusal (a status, optional `Retry-After`, and whether its body stalls: cut short and left
+	 * open), until a case clears it.
+	 */
+	refusing: { readonly status: number; readonly retryAfter?: string; readonly stalls?: boolean } | undefined;
 	gateway = "";
 	readonly #server: Server;
 	readonly #sockets = new WebSocketServer({ noServer: true, handleProtocols: (offered) => [...offered][0] ?? false });
@@ -414,7 +417,14 @@ export class FakeRelay {
 		}
 		if (refusal.attempt) this.#record({ url, bearer, protocols, refused: refusal.status, at: Date.now() });
 		const extra = refusal.retryAfter === undefined ? "" : `retry-after: ${refusal.retryAfter}\r\n`;
-		socket.end(`HTTP/1.1 ${refusal.status} Refused\r\n${extra}\r\n`);
+		// A Pi that stops before reading the refusal can reset the socket instead of sending FIN.
+		socket.once("error", (error: NodeJS.ErrnoException) => {
+			if (error.code !== "ECONNRESET") throw error;
+		});
+		if (refusal.stalls) {
+			socket.once("end", () => socket.destroy());
+			socket.write(`HTTP/1.1 ${refusal.status} Refused\r\n${extra}content-length: 9\r\n\r\nab`);
+		} else socket.end(`HTTP/1.1 ${refusal.status} Refused\r\n${extra}\r\n`);
 	}
 
 	/**
@@ -425,7 +435,9 @@ export class FakeRelay {
 		url: URL,
 		bearer: string,
 		protocols: string,
-	): { readonly status: number; readonly retryAfter?: string; readonly attempt: boolean } | undefined {
+	):
+		| { readonly status: number; readonly retryAfter?: string; readonly stalls?: boolean; readonly attempt: boolean }
+		| undefined {
 		if (!this.oauth.valid.has(bearer)) return { status: 401, attempt: false };
 		if (!/^\/v1\/servers\/[0-9a-f-]{36}\/connect$/.test(url.pathname)) return { status: 404, attempt: false };
 		if (!protocols.split(",").some((offered) => offered.trim() === "pi-server.host.v6")) {

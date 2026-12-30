@@ -712,10 +712,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "after another host replaced it, the link connects without replace=1",
 		file: `${R}/remote-link.ts`,
-		find: 'claim = ended.kind === "replaced" ? "wait" : "replace";',
-		replace: 'claim = "replace";',
+		find: 'else if (ended.kind === "replaced") claim = "wait";',
+		replace: 'else if (ended.kind === "replaced") claim = "replace";',
 		tests: LINK,
 		fails: "no replace=1 once replaced",
+	},
+	{
+		rule: "a short connection does not reset the backoff",
+		file: `${R}/remote-link.ts`,
+		find: "if (ended.lastedMs >= STABLE_MS) this.#next = RETRY_MIN_MS;",
+		replace: "this.#next = RETRY_MIN_MS;",
+		tests: LINK,
+		fails: "a short connection keeps the 4 s backoff",
 	},
 	{
 		rule: "a response body goes within the relay's credit",
