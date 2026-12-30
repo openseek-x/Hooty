@@ -192,6 +192,17 @@ export async function piRoamEntries(
 			{ kind: "link", path: `${at}/bin/esbuild`, target: "../../../../node/bin/esbuild" },
 		);
 	}
+	// 通用包只带链接，构建机上的可选依赖可能缺失或与目标平台不同。
+	if (!entries.some((entry) => entry.path === "node_modules/@vscode"))
+		entries.push({ kind: "folder", path: "node_modules/@vscode" });
+	for (const platform of POSIX_NODE_PLATFORMS) {
+		const at = `node_modules/@vscode/ripgrep-${platform}`;
+		entries.push(
+			{ kind: "folder", path: at },
+			{ kind: "folder", path: `${at}/bin` },
+			{ kind: "link", path: `${at}/bin/rg`, target: "../../../../node/bin/rg" },
+		);
+	}
 	return entries;
 }
 
@@ -224,6 +235,7 @@ const LEFT_OUT = new Set([
 	"node_modules/.package-lock.json",
 	"node_modules/@earendil-works/pi-env/bin",
 	"node_modules/@esbuild",
+	...POSIX_NODE_PLATFORMS.map((platform) => `node_modules/@vscode/ripgrep-${platform}`),
 ]);
 
 /**
@@ -418,7 +430,7 @@ async function linuxTools(work: string): Promise<{ patchelf: string; notice: str
 	return { patchelf, notice };
 }
 
-/** Node piece of `platform`: the checked Node runtime and esbuild's binary. */
+/** 按平台打包已校验的 Node、esbuild，以及项目沙箱在 macOS 和 Linux 使用的 rg。 */
 export async function nodePiece(
 	pins: NodePins,
 	platform: NodePlatform,
@@ -426,6 +438,7 @@ export async function nodePiece(
 	tools: Awaited<ReturnType<typeof linuxTools>>,
 	work: string,
 	files: string,
+	lock: Readonly<Record<string, Locked>>,
 ): Promise<Piece> {
 	const windows = platform.startsWith("windows-");
 	const { file: archive, top } = await nodeArchive(pins, platform);
@@ -443,7 +456,21 @@ export async function nodePiece(
 		{ kind: "file", path: `bin/esbuild${ext}`, source: esbuild.binary, executable: true },
 		{ kind: "file", path: `bin/node${ext}`, source: node, executable: true },
 	];
-	const base = `node-${pins.version}-esbuild-${esbuild.version}-${platform}`;
+	let base = `node-${pins.version}-esbuild-${esbuild.version}-${platform}`;
+	if (!windows) {
+		const pkg = `@vscode/ripgrep-${platform}`;
+		const locked = lock[`node_modules/${pkg}`];
+		if (!locked) throw new Error(`install-pieces: the lock has no ${pkg}`);
+		const tgz = await cached(locked.resolved, `ripgrep-${platform}-${locked.version}.tgz`, (bytes) =>
+			hasIntegrity(bytes, locked.integrity),
+		);
+		await unpack(tgz, folder, ["package/bin/rg", "package/LICENSE"]);
+		entries.push(
+			{ kind: "file", path: "bin/rg", source: join(folder, "package/bin/rg"), executable: true },
+			{ kind: "file", path: "LICENSE.ripgrep", source: join(folder, "package/LICENSE"), executable: false },
+		);
+		base += `-rg-${locked.version}`;
+	}
 	if (platform === "linux-x64" || platform === "linux-arm64") {
 		const pin = LIBATOMIC[platform];
 		const library = await debFile(
@@ -628,7 +655,15 @@ if (import.meta.main) {
 		for (const at of NODE_PLATFORMS) {
 			const { folder, binary } = await esbuildPackage(at, esbuildVersion, lock.packages, work);
 			packages.set(at, folder);
-			nodePieces[at] = await nodePiece(node, at, { version: esbuildVersion, binary }, tools, work, files);
+			nodePieces[at] = await nodePiece(
+				node,
+				at,
+				{ version: esbuildVersion, binary },
+				tools,
+				work,
+				files,
+				lock.packages,
+			);
 		}
 		const piEnv = await piEnvPieces(daemons, piEnvVersion, files);
 		const built = await piRoamPiece(

@@ -182,6 +182,7 @@ try {
 			{} as never,
 			work,
 			files,
+			lock.packages,
 		),
 	};
 

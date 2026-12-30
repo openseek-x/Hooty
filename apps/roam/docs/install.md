@@ -38,7 +38,7 @@ small file:
 
 | Piece | File | One per | Changes when | Machine | Both |
 | --- | --- | --- | --- | --- | --- |
-| Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>` (Linux adds `-atomic-<digest>`) `.tar.gz` | platform | Node, esbuild or Linux runtime contents change | no | its platform's |
+| Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>` (macOS and Linux add `-rg-<package-version>`, Linux also adds `-atomic-<digest>`) `.tar.gz` | platform | Node, esbuild, ripgrep or Linux runtime contents change | no | its platform's |
 | pi-env | `pi-env-<version>-<system>.tar.gz` | system pi-env ships for | every build (its version names it) | its system's | all eight |
 | Pi Roam | `pi-roam-<build>.tar.gz` | build | every build | no | yes |
 
@@ -50,6 +50,10 @@ small file:
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node. It pins Windows x64's and arm64's too
   (`_WINDOWS_X64`, `_WINDOWS_ARM64`: the official `.zip` and its `node.exe`). The build needs `unzip` for these;
   the piece itself is `.tar.gz` for the `tar` shipped with Windows.
+- **Project search** on macOS and Linux uses `bin/rg` and includes `LICENSE.ripgrep`. The builder checks
+  `@vscode/ripgrep-<platform>` against the repository lock's integrity. In the shared Pi Roam piece,
+  `node_modules/@vscode/ripgrep-<platform>/bin/rg` links to `../../../../node/bin/rg` for each POSIX target.
+  The Mac app replaces its link with the arm64 binary and drops the other targets before signing.
 - **Linux Node** needs `libatomic.so.1` even for `node --version`. A clean server may have glibc but no libatomic.
   Each Linux Node piece includes `lib/libatomic.so.1` from Debian 12's `libatomic1` for that architecture and
   `LICENSE.libatomic` with the notices, license and corresponding source links. After checking the official binary,
@@ -73,7 +77,7 @@ small file:
   build, so an installed agent takes each newer build (`packages/env/docs/agent.md`); no npm release of pi-env is
   needed. A server needs every system's daemon, because it deploys them to SSH hosts; a machine needs its own.
 - **Pi Roam:** the `node_modules` of `npm run release:roam:local`'s install (`scripts/release-local.ts`), without npm's
-  `.bin` links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and
+  `.bin` links and hidden lock, pi-env's `bin/`, `@esbuild/<platform>` and `@vscode/ripgrep-<platform>`: what is left is JavaScript and
   the same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
   build it starts; and relative links where the platform's files were, into the build's folder ("On disk"):
   `node_modules/@earendil-works/pi-env/bin -> ../../../pi-env`, where `src/daemons.ts` finds the daemons, and for each
@@ -84,12 +88,13 @@ small file:
   piece says it in `node_modules/@earendil-works/pi-roam/build.json` (`{ "build": "202612140837" }`), which `pi-roam
   status` shows: several builds share one version.
 
-A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
-pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
+A file's name says what is in it, and a name never comes back with other bytes: the Node pin, esbuild and ripgrep package
+versions, the pi-env version and the build are in the names. Archives use gzip. `tar -xzf` works on every system the machine
 mode serves, including Termux and minimal containers, where `tar -J` often does not. An archive has no top folder: the
-Node piece holds `bin/node`, `bin/esbuild` (both `.exe` on Windows), `LICENSE` and, on Linux, the library and its notice;
-a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on Windows, still `.tar.gz`: "both" unpacks every system's
-with `tar`); the Pi Roam piece `bin/pi-roam` and `node_modules/`, its links dangling until the `sh` installer makes
+Node piece holds `bin/node`, `bin/esbuild` (both `.exe` on Windows), `LICENSE`, the POSIX search binary and its license
+where applicable, and, on Linux, the library and its notice.
+A pi-env piece holds `pi-env-<system>/pi-env` (`pi-env.exe` on Windows, still `.tar.gz` so "both" unpacks every system's
+with `tar`). The Pi Roam piece holds `bin/pi-roam` and `node_modules/`, its links dangling until the `sh` installer makes
 the build's `node` and `pi-env` links. The archives are
 always made on one runner (Linux x64, the Mac workflow's `build-pi-roam`, below); on that runner an archive's bytes
 depend only on what it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and
@@ -135,8 +140,8 @@ every install is a combination CI tested.
 	"pieces": {
 		"pi-roam": { "file": "pi-roam-202612140837.tar.gz", "sha256": "<hex>", "size": 37910354 },
 		"node": {
-			"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "<hex>", "size": 49071233 },
-			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64-atomic-<digest>.tar.gz", "sha256": "<hex>", "size": 53929869 }
+			"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64-rg-1.18.0.tar.gz", "sha256": "<hex>", "size": 49071233 },
+			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64-rg-1.18.0-atomic-<digest>.tar.gz", "sha256": "<hex>", "size": 53929869 }
 		},
 		"piEnv": {
 			"android-arm64": { "file": "pi-env-1.10.0-build.202612140837-android-arm64.tar.gz", "sha256": "<hex>", "size": 2611216 },
@@ -247,10 +252,10 @@ not used: a server started from there is the app's.
 
 ```
 install/
-  node/node-v26.13.1-esbuild-0.28.2-darwin-arm64/bin/{node,esbuild}
+  node/node-v26.13.1-esbuild-0.28.2-darwin-arm64-rg-1.18.0/bin/{node,esbuild,rg}
   pi-env/1.10.0-build.202612140837/pi-env-<system>/pi-env   every system's daemon
   pi-roam/202612140837/{bin/pi-roam,node_modules/…}
-  pi-roam/202612140837/node   -> ../../node/node-v26.13.1-esbuild-0.28.2-darwin-arm64
+  pi-roam/202612140837/node   -> ../../node/node-v26.13.1-esbuild-0.28.2-darwin-arm64-rg-1.18.0
   pi-roam/202612140837/pi-env -> ../../pi-env/1.10.0-build.202612140837
   current                     -> pi-roam/202612140837
   previous                    -> pi-roam/202612131015     the build current named before

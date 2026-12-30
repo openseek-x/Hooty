@@ -165,6 +165,12 @@
 		"shiki": "4.4.3",
 		"ws": "8.23.2"
 	},
+	"optionalDependencies": {
+		"@vscode/ripgrep-darwin-arm64": "1.18.0",
+		"@vscode/ripgrep-darwin-x64": "1.18.0",
+		"@vscode/ripgrep-linux-arm64": "1.18.0",
+		"@vscode/ripgrep-linux-x64": "1.18.0"
+	},
 	"peerDependencies": {
 		"@testing-library/dom": "^10.4.2"
 	},

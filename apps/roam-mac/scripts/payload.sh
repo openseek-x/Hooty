@@ -79,6 +79,13 @@ for platform in "$modules"/@esbuild/*; do
 done
 rm "$modules/@esbuild/darwin-arm64/bin/esbuild"
 mv "$stage/node/bin/esbuild" "$modules/@esbuild/darwin-arm64/bin/esbuild"
+for platform in "$modules"/@vscode/ripgrep-*; do
+	[ "$platform" = "$modules/@vscode/ripgrep-darwin-arm64" ] || rm -r "$platform"
+done
+ripgrep="$modules/@vscode/ripgrep-darwin-arm64"
+rm "$ripgrep/bin/rg"
+mv "$stage/node/bin/rg" "$ripgrep/bin/rg"
+mv "$stage/node/LICENSE.ripgrep" "$ripgrep/LICENSE"
 
 # Reject leftover links before opening any plugin manifest. Chromium checks every entry of its own archive.
 links="$(cd "$assembled" && find . -type l)"

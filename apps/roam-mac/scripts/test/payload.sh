@@ -27,8 +27,10 @@ parts() {
 		mkdir -p "$scratch/node-$node/bin"
 		echo "node of $node" >"$scratch/node-$node/bin/node"
 		echo "esbuild of $node" >"$scratch/node-$node/bin/esbuild"
-		chmod 755 "$scratch/node-$node/bin/node" "$scratch/node-$node/bin/esbuild"
+		echo "rg of $node" >"$scratch/node-$node/bin/rg"
+		chmod 755 "$scratch/node-$node/bin/node" "$scratch/node-$node/bin/esbuild" "$scratch/node-$node/bin/rg"
 		echo "Node's license" >"$scratch/node-$node/LICENSE"
+		echo "ripgrep license" >"$scratch/node-$node/LICENSE.ripgrep"
 		mkdir -p "$scratch/pi-env/$node/pi-env-$node"
 		echo "daemon of $node" >"$scratch/pi-env/$node/pi-env-$node/pi-env"
 		chmod 755 "$scratch/pi-env/$node/pi-env-$node/pi-env"
@@ -42,6 +44,8 @@ parts() {
 		mkdir -p "$piece/@esbuild/$node/bin"
 		echo "{}" >"$piece/@esbuild/$node/package.json"
 		ln -s ../../../../node/bin/esbuild "$piece/@esbuild/$node/bin/esbuild"
+		mkdir -p "$piece/@vscode/ripgrep-$node/bin"
+		ln -s ../../../../node/bin/rg "$piece/@vscode/ripgrep-$node/bin/rg"
 	done
 }
 
@@ -68,8 +72,8 @@ pieces() {
 			"pieces": {
 				"pi-roam": $(piece pi-roam-202612140837.tar.gz "$scratch/pi-roam" bin node_modules),
 				"node": {
-					"darwin-arm64": $(piece node-darwin-arm64.tar.gz "$scratch/node-darwin-arm64" LICENSE bin),
-					"linux-x64": $(piece node-linux-x64.tar.gz "$scratch/node-linux-x64" LICENSE bin)
+					"darwin-arm64": $(piece node-darwin-arm64.tar.gz "$scratch/node-darwin-arm64" LICENSE LICENSE.ripgrep bin),
+					"linux-x64": $(piece node-linux-x64.tar.gz "$scratch/node-linux-x64" LICENSE LICENSE.ripgrep bin)
 				},
 				"piEnv": {
 					"darwin-arm64": $(piece pi-env-darwin-arm64.tar.gz "$scratch/pi-env/darwin-arm64" pi-env-darwin-arm64),
@@ -122,6 +126,11 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 			./pi-roam/node_modules/@esbuild/darwin-arm64/bin
 			./pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild
 			./pi-roam/node_modules/@esbuild/darwin-arm64/package.json
+			./pi-roam/node_modules/@vscode
+			./pi-roam/node_modules/@vscode/ripgrep-darwin-arm64
+			./pi-roam/node_modules/@vscode/ripgrep-darwin-arm64/LICENSE
+			./pi-roam/node_modules/@vscode/ripgrep-darwin-arm64/bin
+			./pi-roam/node_modules/@vscode/ripgrep-darwin-arm64/bin/rg
 		TREE
 	)" ] || fail "the runtime is not the build's: $(cd "$runtime" && find . | LC_ALL=C sort)"
 	[ -z "$(find "$runtime" -type l)" ] || fail "the runtime holds a link"
@@ -132,6 +141,8 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 	[ "$(cat "$runtime/node/bin/node")" = "node of darwin-arm64" ] || fail "not darwin-arm64's Node"
 	[ "$(cat "$modules/@esbuild/darwin-arm64/bin/esbuild")" = "esbuild of darwin-arm64" ] ||
 		fail "not darwin-arm64's esbuild"
+	[ "$(cat "$modules/@vscode/ripgrep-darwin-arm64/bin/rg")" = "rg of darwin-arm64" ] ||
+		fail "not darwin-arm64's rg"
 	[ "$(cat "$modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env")" = "daemon of linux-x64" ] ||
 		fail "not linux-x64's daemon"
 	commit="$(git -C "$tree" rev-parse HEAD)"

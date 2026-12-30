@@ -243,6 +243,7 @@ async function windowsBuild(t: TestContext, arch: "arm64" | "x64") {
 			{ patchelf: "unused", notice: "unused" },
 			work,
 			dir,
+			lock,
 		);
 	};
 	return { dir, build, hashes, locked };
@@ -259,6 +260,7 @@ async function nodeModules(dir: string): Promise<string> {
 		"@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env": "\x7fELF",
 		"@esbuild/darwin-arm64/bin/esbuild": "\xcf\xfa\xed\xfe",
 		"@esbuild/darwin-arm64/package.json": "{}",
+		"@vscode/ripgrep-darwin-arm64/bin/rg": "\xcf\xfa\xed\xfe",
 		"esbuild/package.json": "{}",
 		"marked/bin/marked.js": "",
 	};
@@ -326,6 +328,7 @@ describe("the Pi Roam piece", () => {
 			"node_modules/@earendil-works/pi-roam/dist/",
 			`node_modules/@earendil-works/pi-roam/dist/pi-roam.js 755 ${join(modules, "@earendil-works/pi-roam/dist/pi-roam.js")}`,
 			`node_modules/@earendil-works/pi-roam/package.json 644 ${join(modules, "@earendil-works/pi-roam/package.json")}`,
+			"node_modules/@vscode/",
 			"node_modules/esbuild/",
 			"node_modules/esbuild/node_modules/",
 			`node_modules/esbuild/package.json 644 ${join(modules, "esbuild/package.json")}`,
@@ -335,6 +338,11 @@ describe("the Pi Roam piece", () => {
 			"node_modules/@earendil-works/pi-env/bin -> ../../../pi-env",
 			"node_modules/@esbuild/",
 			...esbuildEntries,
+			...POSIX_NODE_PLATFORMS.flatMap((platform) => [
+				`node_modules/@vscode/ripgrep-${platform}/`,
+				`node_modules/@vscode/ripgrep-${platform}/bin/`,
+				`node_modules/@vscode/ripgrep-${platform}/bin/rg -> ../../../../node/bin/rg`,
+			]),
 		]);
 	});
 

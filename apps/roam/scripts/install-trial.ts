@@ -34,6 +34,10 @@ const PIECE_LINKS = new Map([
 		`node_modules/@esbuild/${platform}/bin/esbuild`,
 		"../../../../node/bin/esbuild",
 	]),
+	...POSIX_NODE_PLATFORMS.map((platform) => [
+		`node_modules/@vscode/ripgrep-${platform}/bin/rg`,
+		"../../../../node/bin/rg",
+	]),
 ] as [string, string][]);
 
 /** The variables Pi Roam must not leave in its processes' environment: the agent's commands inherit it. */
@@ -153,6 +157,8 @@ if (import.meta.main) {
 	for (const path of shipped.files) check(!nativeFile(path, await readFile(join(build, path))), `${path} is native`);
 	const esbuild = await realpath(join(build, "node_modules", "@esbuild", platform!, "bin", "esbuild"));
 	check(esbuild === (await realpath(join(install, "node", nodeName, "bin", "esbuild"))), `esbuild is ${esbuild}`);
+	const rg = await realpath(join(build, "node_modules", "@vscode", `ripgrep-${platform}`, "bin", "rg"));
+	check(rg === (await realpath(join(install, "node", nodeName, "bin", "rg"))), `rg is ${rg}`);
 	const system = platform!;
 	const daemon = join(build, "node_modules", "@earendil-works", "pi-env", "bin", `pi-env-${system}`, "pi-env");
 	check((await lstat(await realpath(daemon))).isFile(), `no daemon at ${daemon}`);

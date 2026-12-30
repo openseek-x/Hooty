@@ -10,5 +10,6 @@ chromium/libGLESv2.dylib	chromium.gles	arm64
 chromium/libvk_swiftshader.dylib	chromium.swiftshader	arm64
 chromium/libvulkan.dylib	chromium.vulkan	arm64
 pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild	esbuild	arm64
+pi-roam/node_modules/@vscode/ripgrep-darwin-arm64/bin/rg	ripgrep	arm64
 pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env	pi-env-darwin-arm64	arm64
 pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-x64/pi-env	pi-env-darwin-x64	x86_64
