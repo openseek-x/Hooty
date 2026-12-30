@@ -42,6 +42,9 @@
   <PropertyGroup Condition="'$(PiStandIn)' == 'true'">
     <DefineConstants>$(DefineConstants);PI_STAND_IN</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(HootyPortable)' == 'true'">
+    <DefineConstants>$(DefineConstants);HOOTY_PORTABLE</DefineConstants>
+  </PropertyGroup>
   <!-- WinUI alone of the Windows App SDK's components (the smallest that has WinUI 3 and WebView2; the spike's), and the
        Windows SDK's build tools, which the component package expects beside it. -->
   <ItemGroup>

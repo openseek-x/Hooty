@@ -1,4 +1,4 @@
-// 安装包身份决定窗口名和数据目录。未打包的程序只访问开发版目录。
+// 安装包身份优先。解压版使用独立实例，普通源码构建仍使用开发版目录。
 using System.Runtime.InteropServices;
 using Pi.Core;
 using Package = Windows.ApplicationModel.Package;
@@ -11,16 +11,19 @@ static partial class AppPackage
 	/// <summary>The running package; null when the app runs unpackaged.</summary>
 	public static Package? Current { get; } = Find();
 
-	/// <summary>The app's variant, its package's (unpackaged, dev).</summary>
+	/// <summary>测试用 MSIX 仍按实际包身份选择窗口和数据目录。</summary>
+#if HOOTY_PORTABLE
+	public static AppVariant Variant { get; } = Current is null
+		? AppVariant.Public with { Name = "Hooty.DesktopPortable" }
+		: AppVariant.Running(Current.Id.Name);
+#else
 	public static AppVariant Variant { get; } = AppVariant.Running(Current?.Id.Name);
+#endif
 
-	/// <summary>
-	/// The app's data folder, <c>%LocalAppData%\&lt;name&gt;</c>, the name the package's (or, unpackaged, the dev
-	/// variant's).
-	/// </summary>
+	/// <summary>无包身份时，使用构建时确定的数据目录。</summary>
 	public static string DataFolder { get; } = Path.Combine(
 		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		Current?.Id.Name ?? AppVariant.Dev.Name);
+		Current?.Id.Name ?? Variant.Name);
 
 	/// <summary>
 	/// The running package, asked of Windows first: <c>Package.Current</c> throws in a process without package

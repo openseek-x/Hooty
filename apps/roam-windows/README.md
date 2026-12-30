@@ -1,6 +1,20 @@
-# Hooty Windows 开发版
+# Hooty Windows
 
 面向 Windows 11 x64 和 ARM64。窗口使用 WinUI 3 和 WebView2，包内带有 Node、Pi、本机界面和 Chromium。正式签名需要配置证书。Windows 原生电脑控制和自动更新尚未接入。Windows 客户端需要在 Windows 上编译和验证。
+
+## Windows 解压版
+
+在 [0.0.9 发布页](https://github.com/openseek-x/Hooty/releases/tag/v0.0.9) 下载与你的 Windows 11 电脑匹配的 ZIP。打开「设置 → 系统 → 系统信息」查看系统类型。Intel 和 AMD 处理器选 x64，ARM 处理器选 ARM64。需要 WebView2 Runtime。
+
+这是**未签名**的解压版。系统可能提示未知发布者。请从本仓库下载，使用 PowerShell 的 `Get-FileHash` 核对发布页所列 SHA-256。组织管理的电脑请遵循组织安全策略。无需导入测试证书。
+
+把整个 ZIP 解压到本机可写的短路径，在 `Hooty` 文件夹中打开 `Hooty.exe`，保留所有配套文件。数据位于 `%LOCALAPPDATA%\Hooty.DesktopPortable`，移动应用目录不会移动会话。
+
+目前手动升级。请等任务结束，关闭窗口，再在旧版 `Hooty.exe` 所在目录中打开 PowerShell，停止默认实例并备份完整数据目录。解压新版本到另一目录后再启动。
+
+```powershell
+& .\runtime\node.exe .\runtime\node_modules\@earendil-works\pi-roam\dist\pi-roam.js stop --dir "$env:LOCALAPPDATA\Hooty.DesktopPortable\instances\default"
+```
 
 ## 构建与运行
 
@@ -16,7 +30,7 @@ $out = Join-Path $env:TEMP ("Hooty-" + [guid]::NewGuid())
 & "$out\app\Pi.exe"
 ```
 
-ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，ARM64 的浏览器依赖 Windows 11 对 x64 的兼容支持。输出目录必须是新路径。`app` 是一套可独立运行的程序，保留整个目录。未打包的程序一律使用 Hooty Dev 数据目录。
+ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，ARM64 的浏览器依赖 Windows 11 对 x64 的兼容支持。输出目录必须是新路径。`app` 是一套可独立运行的程序，保留整个目录。普通源码构建使用 Hooty Dev 数据目录，只有显式指定 `-Portable` 的无包身份程序才使用解压版目录。
 
 `msix` 下默认是**未签名**的开发版安装包。需要安装测试时，可传 `-Thumbprint` 指定已在当前用户证书存储中配置的代码签名证书，目标机必须信任它。脚本不创建证书、不修改信任设置。仅当明确测试正式版身份时才传 `-Variant public`。构建不会发布或生成更新订阅。
 
@@ -28,7 +42,9 @@ ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，A
 
 **0.0.8 仅正式发布 Mac**。这个版本在 `main` 上也使用 Windows 开发版身份，执行两个架构的全部测试。核对正式 DMG 和两个开发包后，只向 Release 上传 DMG 和签名的 `appcast.xml`。Windows 测试包只保留在 Actions。重跑同一版本仍按此范围执行。
 
-后续版本恢复联合发布。正式发布 Windows 前，在 GitHub Actions 的 Secrets 配置 `WINDOWS_PFX_BASE64`（含私钥的代码签名 PFX 文件的 Base64）和 `WINDOWS_PFX_PASSWORD`，在 Variables 配置 `WINDOWS_PUBLISHER`，与证书 Subject 完全一致。沿用 Mac 的 `MAC_SPARKLE_PUBLIC_KEY` 和 `SPARKLE_PRIVATE_KEY`。不要提交证书或密码。
+**0.0.9 公开 Mac DMG、Windows x64 与 ARM64 两个 ZIP 和签名更新源**。在临时证书签名之前生成 ZIP，并从它的解压目录测试首次启动、关闭重开和登录。MSIX 单独完成安装、升级和卸载验证，演练包不上传。开发分支也使用相同的 ZIP 校验流程。
+
+后续版本恢复签名联合发布。正式发布 Windows MSIX 前，在 GitHub Actions 的 Secrets 配置 `WINDOWS_PFX_BASE64`（含私钥的代码签名 PFX 文件的 Base64）和 `WINDOWS_PFX_PASSWORD`，在 Variables 配置 `WINDOWS_PUBLISHER`，与证书 Subject 完全一致。沿用 Mac 的 `MAC_SPARKLE_PUBLIC_KEY` 和 `SPARKLE_PRIVATE_KEY`。不要提交证书或密码。
 
 只有 `main` 推送或在 `main` 手动运行才走正式路径。缺证书、发布者不符、系统不信任签名或缺时间戳都会阻断联合发布。正式构建只签当前版本，在干净机器上安装、启动和卸载。全部检查通过后再向同一个 GitHub Release 草稿上传 `Hooty-<版本>.dmg`、两个 `Hooty-<版本>-windows-<架构>.msixbundle` 和 `appcast.xml`。核对四份摘要后公开，再更新 Mac 频道。Windows 用户下载对应架构的包手动升级。
 
@@ -39,6 +55,7 @@ ARM64 机器使用 `-Arch arm64`。Node、esbuild 和 pi-env 按架构选择，A
 | 版本 | 安装后的执行别名 | 数据目录 |
 | --- | --- | --- |
 | Hooty Dev | `hooty-dev-app` | `%LOCALAPPDATA%\Hooty.DesktopDev` |
+| Hooty 解压版 | 无，直接启动 `Hooty.exe` | `%LOCALAPPDATA%\Hooty.DesktopPortable` |
 | Hooty | `hooty-app` | `%LOCALAPPDATA%\Hooty.Desktop` |
 
 默认实例保存在数据目录的 `instances\default`，只监听 `127.0.0.1`。初次启动自动选端口并记住它。重开窗口时先通过命名管道认证，复用同一构建的服务。有有效登录态时不会刷新一次性登录链接。

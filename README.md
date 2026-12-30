@@ -38,7 +38,7 @@
 
 ## 快速开始
 
-**Mac 版需要 Apple 芯片和 macOS 26.2 或更高版本。** 安装包自带浏览器。
+**Mac 版需要 Apple 芯片和 macOS 26.2 或更高版本。** 安装包自带浏览器。Windows 11 用户请看 [Windows 解压版](apps/roam-windows/README.md#windows-解压版)。
 
 1. [下载 Hooty](https://github.com/openseek-x/Hooty/releases/latest)，打开 `.dmg`，将 Hooty 拖入「应用程序」。
 2. 打开「设置 → 模型」，用自己的账号或 API 密钥连接模型服务。
@@ -94,7 +94,7 @@ npm run dev
 
 用浏览器打开终端输出的 `Open` 链接。**该链接拥有本机开发实例的所有者权限，请勿分享。**
 
-Windows 11 x64 和 ARM64 的开发版构建入口见 [Windows 客户端](apps/roam-windows/README.md)。目前没有已发布的 Windows 安装包。
+Windows 11 x64 和 ARM64 的下载、开发版构建和本机数据目录见 [Windows 客户端](apps/roam-windows/README.md)。0.0.9 提供未签名的 ZIP 解压版。
 
 <details>
 <summary>运行 iPhone 客户端（iOS 26.2 及以上）</summary>
@@ -144,7 +144,7 @@ Pi 1.12.0 暂时提前引入上游 [Windows 关闭连接修复](https://github.c
 | `Pi/{PiWindow.xaml,PiWindow.xaml.cs,Pi.csproj,AppPackage.cs,app.manifest}`、`Pi.Core/{AppVariant,PiChoice,PiChannel,LocalPiChannel,HootyRuntime}.cs` | 默认使用 Hooty 或 Hooty Dev 各自的实例，拒绝目录联接，先认证并复用已运行的服务。显式选择时连接指定 Pi | 页面加载前就要确定数据目录、服务身份和 WebView2 配置 |
 | `Pi.Core/{PageModel,WindowState}.cs` | 连接到不兼容的服务时停止等待，允许恢复后重新加载 | 服务就绪前没有版本信息，窗口在登录前处理连接结果 |
 | `Package/{variants.conf,AppxManifest.xml,logos.sh,Assets,build.ps1,pack.ps1,runtime.ts}`、`Pi/Assets/`、`Pi.Core/InstalledRuntime.cs` | 准备 Windows 图标、包名和别名，组装 Node、Pi、界面、浏览器和 MSIX。安装后从签名包展开独立运行目录 | WindowsApps 中的辅助程序无法直接启动，运行包和用户数据需要分开 |
-| `ci/desktop-package.ps1`、根目录 `.github/workflows/{mac,windows}.yml`、`scripts/{desktop-version.sh,verify-desktop-assets.py}`、`apps/roam-mac/scripts/publish-github.sh` | [桌面发版](apps/roam-windows/README.md#桌面发版)统一版本，验证双架构签名和安装，核对三个安装包后只公开本版本的正式包。0.0.8 仅发布 Mac | Windows 需要在两种系统架构上验证安装身份，Mac 另有 Sparkle 更新源 |
+| `ci/{desktop-package,portable}.ps1`、`Pi.UITests/HootyTests.cs`、根目录 `.github/workflows/{mac,windows}.yml`、`scripts/{desktop-version.sh,verify-desktop-assets.py}`、`apps/roam-mac/scripts/publish-github.sh` | [桌面发版](apps/roam-windows/README.md#桌面发版)统一版本。0.0.8 仅发布 Mac，0.0.9 发布 Mac 和 Windows 双架构解压版 | 测试签名的 MSIX 仅用于实装检查。Windows 解压目录单独验证，Mac 另有 Sparkle 更新源 |
 | `Pi.Core.Tests/`、`Pi.UITests/`、`tools/vm`、`ci/test/`、根目录 `.github/workflows/windows.yml`、`package.json`、`scripts/{dev.sh,test/windows-runtime.test.mjs}` | 检查两种架构、打包边界、启动与登录，分开真实窗口和上游演示页测试 | 网页测试覆盖不到原生启动和打包流程 |
 
 | Mac 客户端文件（相对 `apps/roam-mac/`） | 改动 | 需要在原生端实现的原因 |

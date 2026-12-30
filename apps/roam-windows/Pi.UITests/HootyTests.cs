@@ -18,8 +18,9 @@ public sealed class HootyTests
 	[TestMethod]
 	public async Task ReopeningTheAppKeepsOneAuthenticatedLocalServer()
 	{
+		bool portable = Environment.GetEnvironmentVariable("HOOTY_DESKTOP_RELEASE") == "portable";
 		string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-			AppVariant.Dev.Name);
+			portable ? "Hooty.DesktopPortable" : AppVariant.Dev.Name);
 		Assert.IsFalse(Directory.Exists(folder), "Run only in a clean test account");
 		string app = Path.GetDirectoryName(PiApp.Executable)!;
 		Assert.IsFalse(Directory.Exists(Path.Combine(app, "StandIn")));
@@ -33,7 +34,7 @@ public sealed class HootyTests
 			void Open()
 			{
 				using var window = PiApp.LaunchWithWebViewData(profile);
-				WaitForHooty(window, "Hooty Dev");
+				WaitForHooty(window, portable ? "Hooty" : "Hooty Dev");
 			}
 
 			Open();

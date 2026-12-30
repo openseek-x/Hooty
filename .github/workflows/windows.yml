@@ -9,8 +9,8 @@ on:
       msix:
         type: string
         required: true
-      mac_only:
-        type: boolean
+      release:
+        type: string
         required: true
     secrets:
       WINDOWS_PFX_BASE64:
@@ -36,6 +36,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       PACKAGE_VERSION: ${{ inputs.msix }}
+      HOOTY_DESKTOP_RELEASE: ${{ inputs.release }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -61,7 +62,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'npm ci failed' }
           node scripts/fix-deps.mjs
       - name: 构建独立运行包
-        run: ./apps/roam-windows/Package/build.ps1 -Arch ${{ matrix.arch }} -Out "$env:RUNNER_TEMP\Hooty" -ProductVersion $env:VERSION -AppOnly
+        run: ./apps/roam-windows/Package/build.ps1 -Arch ${{ matrix.arch }} -Out "$env:RUNNER_TEMP\Hooty" -ProductVersion $env:VERSION -AppOnly -Portable:($env:HOOTY_DESKTOP_RELEASE -eq 'portable')
+      - name: 在签名和启动前生成并展开 Windows 解压版
+        if: inputs.release == 'portable'
+        run: ./apps/roam-windows/ci/portable.ps1 -Arch ${{ matrix.arch }} -Version $env:VERSION
       - name: 用随包 Node 和原生 daemon 验证握手、连接释放与重连
         run: |
           Set-Location "$env:RUNNER_TEMP\Hooty\app\runtime"
@@ -72,12 +76,15 @@ jobs:
       - name: 在真实窗口中首次启动、关闭和重新登录
         working-directory: apps/roam-windows
         run: |
-          $env:PI_APP = "$env:RUNNER_TEMP\Hooty\app\Pi.exe"
+          $env:PI_APP = if ($env:HOOTY_DESKTOP_RELEASE -eq 'portable') {
+            "$env:RUNNER_TEMP\Hooty\extracted\Hooty\Hooty.exe"
+          } else {
+            "$env:RUNNER_TEMP\Hooty\app\Pi.exe"
+          }
           dotnet test Pi.UITests --filter 'TestCategory=Hooty'
       - name: 签名并验证安装、启动、升级和卸载
         env:
           HOOTY_RUNNER: ${{ runner.environment }}
-          HOOTY_MAC_ONLY: ${{ inputs.mac_only }}
           WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}

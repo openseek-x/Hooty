@@ -53,6 +53,7 @@ dmg="${upload[0]}"
 [[ "$dmg" == "Hooty-$short.dmg" ]] || fail "unexpected DMG $dmg"
 case "${DESKTOP_RELEASE-public}" in
 	public) upload+=("Hooty-$short-windows-x64.msixbundle" "Hooty-$short-windows-arm64.msixbundle") ;;
+	portable) upload+=("Hooty-$short-windows-x64.zip" "Hooty-$short-windows-arm64.zip") ;;
 	mac-only) ;;
 	*) fail "unknown desktop release scope" ;;
 esac

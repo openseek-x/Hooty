@@ -9,7 +9,8 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:HOOTY_RUNNER -ne 'github-hosted' -or !$IsWindows) {
   throw 'Only for disposable GitHub-hosted Windows runners'
 }
-$release = $env:GITHUB_REF -eq 'refs/heads/main' -and $env:GITHUB_EVENT_NAME -in 'push','workflow_dispatch' -and $env:HOOTY_MAC_ONLY -ne 'true'
+if ($env:HOOTY_DESKTOP_RELEASE -notin 'mac-only','portable','public') { throw 'Unknown desktop release' }
+$release = $env:GITHUB_REF -eq 'refs/heads/main' -and $env:GITHUB_EVENT_NAME -in 'push','workflow_dispatch' -and $env:HOOTY_DESKTOP_RELEASE -eq 'public'
 $variant = if ($release) { 'public' } else { 'dev' }
 $tools = Join-Path $PSScriptRoot '..\Package'
 . "$tools\variant.ps1"
@@ -90,9 +91,16 @@ try {
   $result = [xml](Get-Content -Raw -LiteralPath "$root\results\install.trx")
   if ($result.TestRun.ResultSummary.Counters.passed -ne '1') { throw 'The MSIX test did not pass' }
   $out = New-Item -ItemType Directory -Path "$root\artifacts"
-  $name = "$($own.File)-$Version-windows-$Arch.msixbundle"
+  # 解压版只上传窗口测试前生成的原始 ZIP，测试签名的程序和 MSIX 均留在 runner。
+  if ($env:HOOTY_DESKTOP_RELEASE -eq 'portable') {
+    $name = "Hooty-$Version-windows-$Arch.zip"
+    $source = Join-Path $root $name
+  } else {
+    $name = "$($own.File)-$Version-windows-$Arch.msixbundle"
+    $source = $env:HOOTY_BUNDLE
+  }
   $asset = Join-Path $out $name
-  Move-Item -LiteralPath $env:HOOTY_BUNDLE -Destination $asset
+  Move-Item -LiteralPath $source -Destination $asset
   $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset).Hash.ToLowerInvariant()
   "$digest  $name" | Set-Content -Encoding ascii -LiteralPath "$asset.sha256"
   Write-Host "Verified $name ($PackageVersion) SHA256 $digest"

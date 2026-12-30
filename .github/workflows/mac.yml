@@ -94,7 +94,7 @@ jobs:
     with:
       version: ${{ needs.plan.outputs.version }}
       msix: ${{ needs.plan.outputs.msix }}
-      mac_only: ${{ needs.plan.outputs.release == 'mac-only' }}
+      release: ${{ needs.plan.outputs.release }}
     secrets:
       WINDOWS_PFX_BASE64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.release == 'public' && secrets.WINDOWS_PFX_BASE64 || '' }}
       WINDOWS_PFX_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.release == 'public' && secrets.WINDOWS_PFX_PASSWORD || '' }}
@@ -243,7 +243,8 @@ jobs:
         env:
           VERSION: ${{ needs.plan.outputs.version }}
           MSIX_VERSION: ${{ needs.plan.outputs.msix }}
-        run: python3 -I scripts/verify-desktop-assets.py "$RUNNER_TEMP/assets" dev "$VERSION" "$MSIX_VERSION"
+          SCOPE: ${{ needs.plan.outputs.release == 'portable' && 'dev-portable' || 'dev' }}
+        run: python3 -I scripts/verify-desktop-assets.py "$RUNNER_TEMP/assets" "$SCOPE" "$VERSION" "$MSIX_VERSION"
 
   publish:
     needs: [plan, verify, windows, mac]
@@ -298,6 +299,8 @@ jobs:
             test "$(cat "$folder/version")" = "$VERSION"
             if [[ "$DESKTOP_RELEASE" == public ]]; then
               cp "$RUNNER_TEMP/assets/Hooty-$VERSION-windows-"{x64,arm64}.msixbundle "$folder/"
+            elif [[ "$DESKTOP_RELEASE" == portable ]]; then
+              cp "$RUNNER_TEMP/assets/Hooty-$VERSION-windows-"{x64,arm64}.zip "$folder/"
             fi
             SPARKLE_BIN="$bin" ./scripts/publish-github.sh "$folder" mac "$MAC_REPO" "$MAC_FEED_URL" "$RUNNER_TEMP/notes.md"
           else

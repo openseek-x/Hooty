@@ -31,7 +31,9 @@ esac
 		["v1.20.100", "tagged", "1.20.100", "public"],
 		["v0.0.7", "next", "0.0.8", "mac-only"],
 		["v0.0.8", "tagged", "0.0.8", "mac-only"],
-		["v0.0.8", "next", "0.0.9", "public"],
+		["v0.0.8", "next", "0.0.9", "portable"],
+		["v0.0.9", "tagged", "0.0.9", "portable"],
+		["v0.0.9", "next", "0.0.10", "public"],
 	]) {
 		const output = execFileSync(
 			"bash",
@@ -69,7 +71,9 @@ function release(t, variant) {
 		writeFileSync(join(assets, name), data);
 		writeFileSync(join(assets, `${name}.sha256`), `${hash}  ${name}\n`);
 	}
-	const dmg = variant === "dev" ? "Hooty-Dev-2.0.0.dmg" : "Hooty-2.0.0.dmg";
+	const dmg = variant.startsWith("dev")
+		? "Hooty-Dev-2.0.0.dmg"
+		: "Hooty-2.0.0.dmg";
 	add(dmg, "image");
 	function bundle(name, arch = name, subject = publisher) {
 		const manifest = "AppxMetadata/AppxBundleManifest.xml";
@@ -89,6 +93,30 @@ function release(t, variant) {
 			),
 		);
 	}
+	function portable(name, arch = name, version = "2.0.0") {
+		const app = join(dir, "Hooty");
+		const runtime = join(app, "runtime");
+		const dist = join(runtime, "node_modules/@earendil-works/pi-roam/dist");
+		mkdirSync(dist, { recursive: true });
+		mkdirSync(join(runtime, "chromium"), { recursive: true });
+		const exe = Buffer.alloc(70);
+		exe.write("MZ");
+		exe.writeUInt32LE(64, 60);
+		exe.write("PE", 64);
+		exe.writeUInt16LE(arch === "x64" ? 0x8664 : 0xaa64, 68);
+		writeFileSync(join(app, "Hooty.exe"), exe);
+		writeFileSync(join(app, "version.txt"), version);
+		writeFileSync(join(runtime, "node.exe"), exe);
+		writeFileSync(
+			join(runtime, "chromium/chrome-headless-shell.exe"),
+			"browser",
+		);
+		writeFileSync(join(dist, "pi-roam.js"), "launcher");
+		add(
+			`Hooty-2.0.0-windows-${name}.zip`,
+			execFileSync("zip", ["-qr", "-", "Hooty"], { cwd: dir }),
+		);
+	}
 	function check(version = msix) {
 		return spawnSync(
 			"python3",
@@ -106,8 +134,25 @@ function release(t, variant) {
 			},
 		);
 	}
-	return { bundle, check, dmg: join(assets, dmg) };
+	return { bundle, portable, check, dmg: join(assets, dmg) };
 }
+
+it("解压版要求两个架构与版本匹配，拒绝掺入演练包", (t) => {
+	for (const scope of ["portable", "dev-portable"]) {
+		const { portable, bundle, check } = release(t, scope);
+		portable("arm64");
+		assert.match(check().stderr, /Expected exactly/);
+		portable("x64", "arm64");
+		assert.match(check().stderr, /Unexpected portable architecture/);
+		portable("x64", "x64", "1.0.0");
+		assert.match(check().stderr, /Unexpected portable version/);
+		portable("x64");
+		const result = check();
+		assert.equal(result.status, 0, result.stderr);
+		bundle("arm64");
+		assert.match(check().stderr, /Expected exactly/);
+	}
+});
 
 it("开发包必须双架构齐全，包内架构、版本和 SHA-256 均与本次运行一致", (t) => {
 	const { bundle, check, dmg } = release(t, "dev");

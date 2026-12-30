@@ -7,7 +7,8 @@ param(
   [string]$Archives,
   [ValidatePattern('^\d+\.\d+\.\d+$')] [string]$ProductVersion,
   [ValidatePattern('^[0-9a-fA-F]{40}$')] [string]$Thumbprint,
-  [switch]$AppOnly
+  [switch]$AppOnly,
+  [switch]$Portable
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\pe.ps1"
@@ -23,6 +24,7 @@ if ($Archives) { $extra = @('--archives', (Resolve-Path -LiteralPath $Archives).
 $platform = if ($Arch -eq 'arm64') { 'ARM64' } else { 'x64' }
 $properties = @()
 if ($ProductVersion) { $properties += "-p:Version=$ProductVersion" }
+if ($Portable) { $properties += '-p:HootyPortable=true' }
 $now = [datetime]::UtcNow
 $version = '{0}.{1}.{2}.0' -f $now.Year, ($now.Month * 100 + $now.Day), ($now.Hour * 100 + $now.Minute)
 $own = Variant $Variant

@@ -21,8 +21,10 @@ function channel(t) {
 	write("version", "0.1.2\n");
 	write("upload", "Hooty-0.1.2.dmg\nappcast.xml\n");
 	write("Hooty-0.1.2.dmg", "fixture");
-	for (const arch of ["x64", "arm64"])
+	for (const arch of ["x64", "arm64"]) {
 		write(`Hooty-0.1.2-windows-${arch}.msixbundle`, arch);
+		write(`Hooty-0.1.2-windows-${arch}.zip`, arch);
+	}
 	const feed = (build, signature) =>
 		`<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><sparkle:version>${build}</sparkle:version><enclosure url="https://github.com/test/fixture/releases/download/v0.1.2/Hooty-0.1.2.dmg" length="7" sparkle:edSignature="${signature}"/></item></channel></rss>`;
 	write("appcast.xml", feed("202612270945", "original"));
@@ -181,6 +183,17 @@ it("reserves the tested commit without forcing a tag, and publishes the DMG befo
 		/release upload v0\.1\.2 .*\.dmg .*\nrelease view v0\.1\.2 .*--json assets .*\nrelease edit v0\.1\.2 .*--draft=false\nrelease view mac .*\nrelease upload mac .*appcast\.xml/,
 	);
 	assert.match(retry.stdout, /serves build 202612270945/);
+});
+
+it("解压版只公开两份 ZIP、DMG 和更新源，拒绝额外的测试包", (t) => {
+	const scope = { DESKTOP_RELEASE: "portable" };
+	const result = channel(t)(scope);
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.actions, /windows-x64\.zip .*windows-arm64\.zip/);
+	assert.doesNotMatch(result.actions, /msixbundle/);
+	const extra = channel(t)({ ...scope, EXTRA: "1" });
+	assert.notEqual(extra.status, 0);
+	assert.doesNotMatch(extra.actions, /release edit|release upload mac/);
 });
 
 it("repairs a failed feed from the signed public pair even when a rebuild differs", (t) => {
