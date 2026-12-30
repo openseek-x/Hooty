@@ -101,7 +101,7 @@ async function install(work: string, arch: "x64" | "arm64") {
 	await rm(join(modules, ".package-lock.json"));
 	execFileSync(
 		process.execPath,
-		[join(REPOSITORY, "scripts/fix-deps.mjs"), scope],
+		[join(REPOSITORY, "scripts/fix-deps.mjs"), scope, "--desktop"],
 		{ timeout: 60_000, stdio: "inherit" },
 	);
 	const [pack] = JSON.parse(

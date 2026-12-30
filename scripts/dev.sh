@@ -22,7 +22,8 @@ case "${1:-}" in
     node_modules/.bin/biome check --error-on-warnings plugins/hooty-browser extensions/hooty-chrome \
       scripts/browser-backup.test.mjs scripts/test/bundled-browser.test.mjs scripts/pi-upgrade.mjs scripts/test/pi-upgrade.test.mjs \
       apps/roam-mac/scripts/{bundle-chromium.ts,hooty-plugins.ts,pins/chromium.ts,smoke-browser.mjs} \
-      apps/roam-windows/Package/runtime.ts scripts/test/windows-runtime.test.mjs
+      apps/roam-windows/Package/runtime.ts scripts/test/windows-runtime.test.mjs \
+      scripts/pi-env scripts/test/pi-env.test.mjs
     node_modules/.bin/tsc --noEmit --ignoreConfig --target esnext --module nodenext --types node --strict \
       --allowImportingTsExtensions --skipLibCheck apps/roam-mac/scripts/{bundle-chromium,hooty-plugins}.ts \
       apps/roam-windows/Package/runtime.ts

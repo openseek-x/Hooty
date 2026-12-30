@@ -5,6 +5,7 @@
 import { hash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { installDaemons } from "./pi-env/daemons.mjs";
 
 // 不带参数时修本仓库的 node_modules；带一个参数时修那个目录（打包时对独立安装的 node_modules/@earendil-works 用）。
 const scope = process.argv[2]
@@ -56,3 +57,7 @@ for (const name of existsSync(scope) ? readdirSync(scope) : []) {
 	fixed.push(name);
 }
 if (fixed.length > 0) console.log(`已改用编译好的文件：${fixed.join("、")}`);
+
+// 组装桌面包时仅替换独立安装的 daemon，源码目录只修复打包内联的 JS。
+if (process.argv[3] === "--desktop") installDaemons(join(scope, "pi-env"), "desktop");
+else if (!process.argv[2]) installDaemons(join(scope, "pi-env"), "development");

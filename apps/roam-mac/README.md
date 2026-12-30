@@ -158,10 +158,12 @@ For a **local browser QA image only**, set `HOOTY_BROWSER_QA=1` for both `script
 
 Use the pinned arm64 Node on PATH (see `scripts/pins/pins.env`), Xcode, jq, unzip and the repository dependencies
 (`npm ci --ignore-scripts`, then `node scripts/fix-deps.mjs` at the repository root). The Hooty release job is
-`.github/workflows/mac.yml`; it takes pi-env from the installed package. Only the build machine downloads the
+`.github/workflows/mac.yml`. Only the build machine downloads the
 official Chrome for Testing Headless Shell archive. To build with a pre-fetched archive, set
 `HOOTY_BUILD_CHROMIUM_ZIP` to its absolute path. Both paths verify the same size and SHA-256 before extraction.
 This does not make the npm and Node build steps offline.
+
+使用 Pi 1.12.0 时，本地打包还需按 [pi-env 升级说明](../../README.md#pi-env-升级说明)准备八份原生程序。桌面构建流水线会自动准备。
 
 To update the browser, review its license, provenance and notices, update `scripts/pins/chromium.ts` and the
 unsigned file-tree digest in `scripts/pins/pins.env` (see `sign-app.sh`), and review all native files against

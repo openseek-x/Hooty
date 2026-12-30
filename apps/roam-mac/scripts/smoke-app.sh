@@ -82,6 +82,8 @@ echo "smoke: copied as the app copies in $(echo "$copied" | sed -n 3p) ms, every
 
 # No system Chrome, Playwright cache, external browser path, plug-in downloads or persistent browser data needed.
 bounded 90 "${bare[@]}" "$node" "$scripts/smoke-browser.mjs"
+# 从实际签名和复制后的运行包加载 pi-env，检查本机握手、连接释放和 Agent 重连。
+(cd "$copy/pi-roam" && bounded 120 "${bare[@]}" "$node" --expose-gc --test --test-timeout=60000 "$scripts/../../../scripts/pi-env/runtime.test.mjs")
 
 # 2. The copy's Pi Roam, started twice: the first start after the copy is the cold one.
 milliseconds() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }

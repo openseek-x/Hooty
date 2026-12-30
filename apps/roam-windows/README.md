@@ -6,6 +6,8 @@
 
 准备 PowerShell 7、Node.js 26.15.1、npm、.NET 10 SDK、含对应架构 C++ 桌面工具链和 Windows SDK 的 Visual Studio Build Tools，以及 WebView2 Runtime。在仓库根目录执行以下命令。安装依赖前，先停止使用这个工作目录的源码服务。
 
+使用 Pi 1.12.0 时，本地打包还需按 [pi-env 升级说明](../../README.md#pi-env-升级说明)准备八份原生程序。桌面构建流水线会自动准备。
+
 ```powershell
 npm ci --ignore-scripts
 node scripts/fix-deps.mjs

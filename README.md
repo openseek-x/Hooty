@@ -124,8 +124,20 @@ Windows 11 x64 和 ARM64 的开发版构建入口见 [Windows 客户端](apps/ro
 
 </details>
 
+### pi-env 升级说明
+
+Pi 1.12.0 暂时提前引入上游 [Windows 关闭连接修复](https://github.com/earendil-works/pi/commit/4595411f84cdc2246bc374bd0a3d40ca0eba7203) 和 [独立机器重连修复](https://github.com/earendil-works/pi/commit/ed3cf65fb402dc48990b019e97b828b0b3e85ea9)。npm 客户端仍为 1.12.0，修复版原生程序的 `--version` 为 `pi-env 1.12.0-build.202612300100`。
+
+- **从源码运行**时，普通安装不需要 Rust。要使用本机修复版，请准备 rustup 和本机编译工具，先运行 `node scripts/pi-env/build.mjs`，停用当前目录的源码实例后运行 `npm run setup`。未准备的目标仍使用 npm 原件，安装时会提示。可运行 `node --expose-gc --test --test-timeout=60000 scripts/pi-env/runtime.test.mjs` 验证当前程序。
+- **本地打包**前，从同一次可信桌面构建下载八份 `pi-env-*` 产物，按产物名分别解压到 `.local/pi-env/pi-env-<系统>-<架构>/`，每个目录直接放 `build.json` 和 `pi-env` 或 `pi-env.exe`。也可按 [构建矩阵](.github/workflows/mac.yml) 在对应平台运行 `node scripts/pi-env/build.mjs <系统>-<架构>` 后汇总。缺件、版本或校验值不符会停止打包。独立安装的远端 Agent 需单独升级。
+- **切回官方版**时，先确认配套正式版含两笔修复。按整版升级流程同步 npm 和锁文件，撤掉 daemon 构建、下载及替换步骤，改用正式版本运行连接回归。单独核对 pi-durable 写入保护。详见[构建、验证和回滚记录](apps/roam/docs/development-records/2026-12-30-修复pi-env连接释放与重连.md)。
+
 <details>
 <summary>对上游的改动</summary>
+
+| pi-env 相关文件 | 改动 | 需要在打包时实现的原因 |
+| --- | --- | --- |
+| `scripts/{pi-env/,fix-deps.mjs,dev.sh,test/pi-env.test.mjs}`、`.github/workflows/{mac,windows}.yml`、`apps/roam-mac/scripts/{pieces-hooty.ts,smoke-app.sh}`、`apps/roam-windows/{Package/runtime.ts,Pi.UITests/HootyInstallTests.cs}` | 固定上游源码和两笔修复，核对各目标产物，在桌面运行包中测试连接释放和重连 | socket 和独立 Agent 的重连由原生程序处理，插件无法改变这些行为 |
 
 | Windows 客户端文件（相对 `apps/roam-windows/`） | 改动 | 需要在原生端实现的原因 |
 | --- | --- | --- |

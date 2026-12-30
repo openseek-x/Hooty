@@ -1,8 +1,8 @@
 // Builds the pieces (manifest.json + files/) for Hooty's macOS internal test channel from this checkout. Unlike the
 // upstream `install-pieces.ts`, it needs neither the upstream repository's workspace packages nor prebuilt
 // `packages/env/bin` daemons: Hooty's Pi Roam is built here, packed and installed in an isolated folder from npm
-// (Hooty's dependencies are npm packages), the pi-env daemons come from that installed `@earendil-works/pi-env`, and
-// Hooty's UI and browser plugins ship together, with the pinned macOS Chromium engine.
+// (Hooty's dependencies are npm packages). Hooty's UI and browser plugins ship together with the pinned macOS Chromium engine.
+// 先在独立安装的 @earendil-works/pi-env 中校验并替换八份原生程序，再按原有格式打包。
 //
 // Run with the pinned Node (scripts/pins/pins.env's NODE_VERSION), from anywhere:
 //
@@ -55,9 +55,10 @@ function git(args: readonly string[]): string {
 }
 
 /** The bundles inline the checkout's dependencies. The installed API also loads its own copies at runtime. */
-function fixDependencies(modules: string): void {
-	execFileSync(process.execPath, [join(REPOSITORY, "scripts", "fix-deps.mjs"), join(modules, "@earendil-works")], {
+function fixDependencies(modules: string, ...options: string[]): void {
+	execFileSync(process.execPath, [join(REPOSITORY, "scripts", "fix-deps.mjs"), join(modules, "@earendil-works"), ...options], {
 		stdio: "inherit",
+		timeout: 60_000,
 	});
 }
 
@@ -146,7 +147,7 @@ try {
 	if (found?.isDirectory() !== true) throw new Error(`pieces-hooty: the install has no ${installedRoam}`);
 
 	// 3. Apply the same patches to the isolated installation.
-	fixDependencies(modules);
+	fixDependencies(modules, "--desktop");
 
 	// 4. The desktop runtime always contains both first-party plugins, independent of local dev settings.
 	await bundleHootyPlugins(REPOSITORY, installedRoam, CHROMIUM_VERSION);

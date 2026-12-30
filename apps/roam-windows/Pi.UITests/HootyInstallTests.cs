@@ -1,5 +1,6 @@
 // 仅供一次性 Windows runner 使用。测试从开始菜单入口启动签名后的真实安装包。
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Pi.Core;
 using Windows.ApplicationModel;
 using Windows.Management.Deployment;
@@ -66,6 +67,12 @@ public sealed class HootyInstallTests
 				var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
 					"Packages", package.Id.FamilyName, "LocalCache");
 				var copy = Directory.GetDirectories(cache, "hooty-*").Single();
+				// 核对实际解包并启动的缓存，防止安装或升级误用旧程序。
+				var arch = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
+				var daemon = Path.Combine("runtime", "node_modules", "@earendil-works", "pi-env", "bin", $"pi-env-windows-{arch}", "pi-env.exe");
+				CollectionAssert.AreEqual(
+					SHA256.HashData(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(PiApp.Executable)!, daemon))),
+					SHA256.HashData(File.ReadAllBytes(Path.Combine(copy, daemon))));
 				var installed = new HootyRuntime(copy, folder);
 				Assert.IsFalse(string.IsNullOrWhiteSpace(await HootyTests.Command(installed, "--version")));
 				Step("Close window");

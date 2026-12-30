@@ -34,8 +34,62 @@ jobs:
       - id: version
         run: bash scripts/desktop-version.sh >> "$GITHUB_OUTPUT"
 
+  # 每个目标只编译一次。桌面包都要携带远端系统的 daemon，不能只构建宿主架构。
+  daemons:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-26, system: darwin-arm64 }
+          - { runner: macos-26, system: darwin-x64 }
+          - { runner: windows-2025, system: windows-x64 }
+          - { runner: windows-11-arm, system: windows-arm64 }
+          - { runner: ubuntu-24.04, system: linux-x64 }
+          - { runner: ubuntu-24.04-arm, system: linux-arm64 }
+          - { runner: ubuntu-24.04, system: android-x64, ndk: x86_64 }
+          - { runner: ubuntu-24.04, system: android-arm64, ndk: aarch64 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: 准备 Linux 静态链接工具
+        if: startsWith(matrix.system, 'linux-')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          echo "CC_$(uname -m)_unknown_linux_musl=musl-gcc" >> "$GITHUB_ENV"
+      - name: 在 Android 24 目标上使用上游固定的 NDK
+        if: startsWith(matrix.system, 'android-')
+        run: |
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          if [[ ! -d "$ndk" ]]; then
+            { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'
+          fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          arch=${{ matrix.ndk }}
+          cc="$bin/$arch-linux-android24-clang"
+          test -x "$cc"
+          echo "CC_${arch}_linux_android=$cc" >> "$GITHUB_ENV"
+          echo "AR_${arch}_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_${arch^^}_LINUX_ANDROID_LINKER=$cc" >> "$GITHUB_ENV"
+      - name: 构建 pi-env 并在原生目标上运行连接测试
+        run: node scripts/pi-env/build.mjs ${{ matrix.system }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pi-env-${{ matrix.system }}
+          path: .local/pi-env/pi-env-${{ matrix.system }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
   windows:
-    needs: plan
+    needs: [plan, daemons]
     uses: ./.github/workflows/windows.yml
     with:
       version: ${{ needs.plan.outputs.version }}
@@ -46,6 +100,7 @@ jobs:
       WINDOWS_PFX_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.release == 'public' && secrets.WINDOWS_PFX_PASSWORD || '' }}
 
   verify:
+    needs: daemons
     runs-on: macos-26
     timeout-minutes: 45
     outputs:
@@ -67,11 +122,17 @@ jobs:
           bash apps/roam-mac/scripts/select-xcode.sh
           mkdir -p "$RUNNER_TEMP/computer/Hooty.app/Contents"
           PI_VARIANT=public apps/roam-mac/scripts/build-computer.sh "$RUNNER_TEMP/computer/Hooty.app"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pi-env-*
+          path: .local/pi-env
+          digest-mismatch: error
       - name: 安装依赖并检查浏览器环境
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
           node scripts/fix-deps.mjs
+          node --expose-gc --test --test-timeout=60000 scripts/pi-env/runtime.test.mjs
           # 浏览器插件使用随应用发布的引擎。外层网页和 MV3 扩展测试需要完整的 Chrome for Testing。
           read -r version engine digest <<<"$(node --input-type=module -e '
             import * as pin from "./apps/roam-mac/scripts/pins/chromium.ts";
@@ -102,7 +163,7 @@ jobs:
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
   mac:
-    needs: plan
+    needs: [plan, daemons]
     if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 90
@@ -118,6 +179,11 @@ jobs:
         with:
           node-version: 26.15.1
           package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pi-env-*
+          path: .local/pi-env
+          digest-mismatch: error
       - name: 选择 Xcode 并准备依赖
         run: |
           set -euo pipefail
@@ -170,6 +236,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/assets
+          pattern: '{macos-arm64,windows-x64,windows-arm64}'
           merge-multiple: true
           digest-mismatch: error
       - name: 核对三端测试包，不写标签或 Release
@@ -203,6 +270,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/assets
+          pattern: '{macos-arm64,windows-x64,windows-arm64}'
           merge-multiple: true
           digest-mismatch: error
       - name: 复核正式安装包并生成更新说明

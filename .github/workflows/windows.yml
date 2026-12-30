@@ -50,6 +50,11 @@ jobs:
       - name: 测试本地实例选择、登录通道和启动行为
         working-directory: apps/roam-windows
         run: dotnet test Pi.Core.Tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pi-env-*
+          path: .local/pi-env
+          digest-mismatch: error
       - name: 准备构建依赖
         run: |
           npm ci --ignore-scripts
@@ -57,6 +62,10 @@ jobs:
           node scripts/fix-deps.mjs
       - name: 构建独立运行包
         run: ./apps/roam-windows/Package/build.ps1 -Arch ${{ matrix.arch }} -Out "$env:RUNNER_TEMP\Hooty" -ProductVersion $env:VERSION -AppOnly
+      - name: 用随包 Node 和原生 daemon 验证握手、连接释放与重连
+        run: |
+          Set-Location "$env:RUNNER_TEMP\Hooty\app\runtime"
+          & .\node.exe --expose-gc --test --test-timeout=60000 "$env:GITHUB_WORKSPACE\scripts\pi-env\runtime.test.mjs"
       - name: 用随包 Node 和 Chromium 验证点击和截图
         run: |
           & "$env:RUNNER_TEMP\Hooty\app\runtime\node.exe" apps/roam-mac/scripts/smoke-browser.mjs
